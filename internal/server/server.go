@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
@@ -69,6 +70,7 @@ type Server struct {
 	Settings *settings.Store
 	Launcher *launcher.Launcher
 	Door     *door.Door
+	Apps     *apps.Manager
 
 	launcherPort int
 	launcher     *http.Server
@@ -114,7 +116,7 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 	}
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
 		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL})
-	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts})
+	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts, Apps: s.doorApps})
 	return s, claim, nil
 }
 
@@ -166,6 +168,9 @@ func Run(ctx context.Context, o Options, ready func(*Server)) error {
 	defer claim.Release()
 	defer s.shutdown(context.WithoutCancel(ctx))
 	if err := s.listen(ctx, claim); err != nil {
+		return err
+	}
+	if err := s.openApps(ctx); err != nil {
 		return err
 	}
 	if o.LAN || s.Settings.Get().LAN {
@@ -294,6 +299,9 @@ func (s *Server) Hosts() []string {
 }
 
 func (s *Server) shutdown(ctx context.Context) {
+	if s.Apps != nil {
+		s.Apps.Close(ctx)
+	}
 	s.mu.Lock()
 	door := s.door
 	s.door = nil

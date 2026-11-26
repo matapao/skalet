@@ -59,7 +59,7 @@ func Get(name string) (*File, bool) {
 // Serve answers with the embedded file at name, or 404. Files are revalidated by their ETag.
 func Serve(w http.ResponseWriter, r *http.Request, name string) {
 	file, ok := Get(name)
-	if !ok {
+	if !ok || file == nil {
 		http.NotFound(w, r)
 		return
 	}

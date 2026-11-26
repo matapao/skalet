@@ -43,6 +43,15 @@ func NewBoot() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
 }
 
+// Read is the claim in file: its owner, or an error when there is none.
+func Read(file string) (*Owner, error) {
+	current, err := read(file)
+	if err == nil && current == invalid {
+		return nil, errNoClaim
+	}
+	return current, err
+}
+
 func read(file string) (*Owner, error) {
 	data, err := os.ReadFile(file) // #nosec G304 -- <data>/service.json, a fixed name in the data folder
 	if errors.Is(err, os.ErrNotExist) {

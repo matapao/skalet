@@ -22,7 +22,10 @@ func TestWriteAtomicReplacesTheFileWholeAndPrivately(t *testing.T) {
 	if string(data) != "{\n  \"n\": 2\n}\n" {
 		t.Fatalf("%q", data)
 	}
-	info, _ := os.Stat(path)
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if runtime.GOOS != "windows" && info.Mode().Perm() != 0o600 {
 		t.Fatalf("mode %v", info.Mode().Perm())
 	}

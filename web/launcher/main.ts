@@ -1,6 +1,7 @@
 // The launcher: Skalet's main page for its owner, on loopback. It lists the installed apps and opens them, and turns
 // the network on or off for guests.
 import { api } from '../shared/api.ts';
+import { renderApps } from './apps.ts';
 import { byId, el, showError } from '../shared/dom.ts';
 
 type Health = { skalet: string; name: string };
@@ -12,7 +13,10 @@ function renderNetwork(status: Status) {
   toggle.checked = status.lan;
   toggle.addEventListener('change', () => {
     toggle.disabled = true;
-    api<Status>('/api/settings', { lan: toggle.checked }).then(renderNetwork, (error: unknown) => {
+    api<Status>('/api/settings', { lan: toggle.checked }).then((changed) => {
+      renderNetwork(changed);
+      void renderApps(byId('apps')).catch(showError);
+    }, (error: unknown) => {
       showError(error);
       toggle.checked = !toggle.checked;
       toggle.disabled = false;
@@ -31,7 +35,7 @@ async function start() {
   byId('version').textContent = 'Skalet ' + health.skalet;
   document.title = health.name;
   renderNetwork(status);
-  byId('apps').replaceChildren(el('p', { class: 'muted' }, 'No apps are installed yet.'));
+  await renderApps(byId('apps'));
 }
 
 start().catch(showError);

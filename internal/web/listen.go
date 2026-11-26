@@ -45,12 +45,6 @@ func Private(remote string) bool {
 	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
 }
 
-// FromLoopback reports whether a remote address is this device.
-func FromLoopback(remote string) bool {
-	address, err := netip.ParseAddrPort(remote)
-	return err == nil && address.Addr().Unmap().IsLoopback()
-}
-
 // Limit caps a listener's open connections at n, closing the rest at once rather than queueing them.
 func Limit(l net.Listener, n int) net.Listener { return &limitListener{l, make(chan struct{}, n)} }
 

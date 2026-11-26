@@ -20,8 +20,16 @@ import (
 const usage = `Usage: skalet [command] [flags]
 
 Commands:
-  serve      run Skalet (the default)
-  version    print Skalet's version
+  serve                  run Skalet (the default)
+  list                   the installed apps
+  install <folder|.tgz>  install an app, or update it to a newer version (--force: any version)
+  update <folder|.tgz>   the same as install
+  remove <id>            remove an app; its data moves aside (--purge: removed too)
+  start|stop|restart <id>
+  logs <id>              an app's log
+  version                print Skalet's version
+
+Every command takes --data DIR (default SKALET_DATA or ~/.skalet).
 
 Flags of serve:
 `
@@ -39,6 +47,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch command {
 	case "serve":
 		err = serve(args, stdout, stderr)
+	case "list", "install", "update", "remove", "start", "stop", "restart", "logs":
+		err = appCommand(command, args, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, version.Version)
 	case "help":

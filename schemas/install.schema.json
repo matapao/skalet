@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/install.json",
+  "title": "POST /api/apps: install or update an app from a package on this device",
+  "type": "object",
+  "properties": {
+    "source": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "an absolute path: a folder or a .tgz" },
+    "force": { "type": "boolean", "description": "install even when the version is not newer than the installed one" }
+  },
+  "required": ["source"],
+  "additionalProperties": false
+}

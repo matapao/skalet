@@ -1,0 +1,193 @@
+// Package front serves one of an app's listeners on an origin of its own: a port Skalet binds itself, on loopback for
+// the owner or on the network for guests. A front checks the audience, the Host header and requests from other
+// origins, answers /.well-known/skalet and /.skalet/ itself, and passes everything else to the app: its static files,
+// or its service behind a proxy.
+package front
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"net"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"path"
+	"strings"
+	"time"
+
+	"skalet.app/skalet/internal/discovery"
+	"skalet.app/skalet/internal/web"
+	"skalet.app/skalet/internal/webui"
+)
+
+// Target is the app a front serves.
+type Target interface {
+	// Static is the folder a static app's files are in, or "" for a service.
+	Static() string
+	// Backend starts the app's service if it isn't running and returns where the listener's backend is, and the
+	// proxy token of this run.
+	Backend(ctx context.Context, listener string) (address, token string, err error)
+	// Info is /.skalet/app.json: the app as pages of this audience see it.
+	Info(audience, host string) any
+}
+
+// Options are what a front reads from the running Skalet.
+type Options struct {
+	Name   func() string   // this Skalet's name, for /.well-known/skalet
+	Hosts  func() []string // the names a lan front answers by: LAN addresses, skalet.local, loopback
+	Spaces http.Handler    // /.skalet/spaces and below, once Spaces runs; nil before
+}
+
+// Front is one listener of one app.
+type Front struct {
+	App      string
+	Listener string
+	Audience string // "owner" or "lan"
+	Port     int
+	target   Target
+	o        Options
+	server   *http.Server
+}
+
+// Open binds the front's port and serves it: on 127.0.0.1 for the owner, on every interface for guests.
+func Open(ctx context.Context, app, listener, audience string, port int, target Target, o Options) (*Front, error) {
+	bind := "127.0.0.1"
+	if audience == "lan" {
+		bind = web.EveryInterface
+	}
+	socket, got, err := web.Listen(ctx, bind, port)
+	if err != nil {
+		return nil, err
+	}
+	f := &Front{App: app, Listener: listener, Audience: audience, Port: got, target: target, o: o}
+	f.server = &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
+	go func() { _ = f.server.Serve(web.Limit(socket, 256)) }()
+	return f, nil
+}
+
+// Close stops the front, letting requests in flight finish for a moment.
+func (f *Front) Close(ctx context.Context) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
+	defer cancel()
+	if f.server.Shutdown(ctx) != nil {
+		_ = f.server.Close()
+	}
+}
+
+func (f *Front) hosts() []string {
+	if f.Audience == "lan" {
+		return f.o.Hosts()
+	}
+	return []string{"127.0.0.1", "localhost"}
+}
+
+func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	web.Secure(w)
+	if f.Audience == "lan" && !web.Private(r.RemoteAddr) {
+		web.ReplyError(w, web.Fail(http.StatusForbidden, "Skalet answers devices on its own network only."))
+		return
+	}
+	if err := web.CheckHost(r, f.Port, f.hosts()); err != nil {
+		web.ReplyError(w, err)
+		return
+	}
+	pathname := r.URL.Path
+	if pathname == discovery.Path && r.Method == http.MethodGet {
+		discovery.Handler(f.o.Name)(w, r)
+		return
+	}
+	if pathname == "/.skalet" || strings.HasPrefix(pathname, "/.skalet/") {
+		f.serveSkalet(w, r, strings.TrimPrefix(pathname, "/.skalet"))
+		return
+	}
+	if web.CrossOriginWrite(r) {
+		web.ReplyError(w, web.Fail(http.StatusForbidden, "Requests from other origins may not change anything here."))
+		return
+	}
+	if root := f.target.Static(); root != "" {
+		f.serveStatic(w, r, root)
+		return
+	}
+	f.proxy(w, r)
+}
+
+// serveSkalet answers Skalet's own paths on every front.
+func (f *Front) serveSkalet(w http.ResponseWriter, r *http.Request, rest string) {
+	switch {
+	case rest == "/app.json" && r.Method == http.MethodGet:
+		web.Reply(w, http.StatusOK, f.target.Info(f.Audience, r.Host))
+	case (rest == "/spaces.js" || rest == "/net.js") && r.Method == http.MethodGet:
+		// Pages in an opaque-origin sandbox import these modules too: a CORS request.
+		w.Header().Set("access-control-allow-origin", "*")
+		webui.Serve(w, r, strings.TrimPrefix(rest, "/"))
+	case (rest == "/spaces" || strings.HasPrefix(rest, "/spaces/")) && f.o.Spaces != nil:
+		f.o.Spaces.ServeHTTP(w, r)
+	default:
+		web.ReplyError(w, web.Fail(http.StatusNotFound, "Skalet has no such path."))
+	}
+}
+
+// serveStatic serves the app's folder. A folder without index.html is not listed.
+func (f *Front) serveStatic(w http.ResponseWriter, r *http.Request, root string) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		web.ReplyError(w, web.Fail(http.StatusMethodNotAllowed, "A static app only answers GET."))
+		return
+	}
+	files := os.DirFS(root) // fs.FS takes clean relative paths only: nothing outside root
+	name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+	if name == "" {
+		name = "."
+	}
+	if info, err := fs.Stat(files, name); err == nil && info.IsDir() {
+		if _, err := fs.Stat(files, path.Join(name, "index.html")); err != nil {
+			http.NotFound(w, r)
+			return
+		}
+	}
+	http.FileServerFS(files).ServeHTTP(w, r)
+}
+
+// proxy passes the request, or the WebSocket, to the app's service: Host as the client sent it, the forwarded
+// headers Skalet's own (a client's are dropped), and the run's proxy token.
+func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
+	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+	address, token, err := f.target.Backend(ctx, f.Listener)
+	cancel()
+	if err != nil {
+		var known *web.Error
+		if !errors.As(err, &known) {
+			err = web.Fail(http.StatusServiceUnavailable, err.Error())
+		}
+		web.ReplyError(w, err)
+		return
+	}
+	proxy := &httputil.ReverseProxy{
+		Rewrite: func(out *httputil.ProxyRequest) {
+			out.SetURL(&url.URL{Scheme: "http", Host: address})
+			out.Out.Host = out.In.Host
+			out.SetXForwarded()
+			out.Out.Header.Set("forwarded", forwarded(out.In))
+			out.Out.Header.Set("x-skalet-proxy", token)
+			out.Out.Header.Set("x-skalet-audience", f.Audience)
+			out.Out.Header.Set("x-skalet-listener", f.Listener)
+		},
+		FlushInterval: -1,
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			web.ReplyError(w, web.Fail(http.StatusBadGateway, "The app didn't answer."))
+		},
+	}
+	proxy.ServeHTTP(w, r)
+}
+
+// forwarded is RFC 7239's Forwarded header for a request: who sent it, the host it named, plain http.
+func forwarded(r *http.Request) string {
+	client, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		client = "unknown"
+	} else if strings.Contains(client, ":") {
+		client = `"[` + client + `]"`
+	}
+	return "for=" + client + `;host="` + strings.ReplaceAll(r.Host, `"`, "") + `";proto=http`
+}

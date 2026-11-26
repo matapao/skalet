@@ -1,0 +1,163 @@
+package apps
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"skalet.app/skalet/internal/device"
+	"skalet.app/skalet/internal/paths"
+)
+
+// scriptApp writes a package whose service is a shell script, for this platform.
+func scriptApp(t *testing.T, id, script string) string {
+	t.Helper()
+	if runtime.GOOS == "windows" {
+		t.Skip("the test apps are shell scripts")
+	}
+	dir := filepath.Join(t.TempDir(), id)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	manifest := fmt.Sprintf(`{"manifest":"app.v0","id":%q,"name":%q,"version":"0.1.0","description":"A test app.",
+"requires":{"skalet":">=0.1.0"},"run":{"service":[{"native":{%q:"run.sh"}}]},
+"listeners":{"main":{"audience":"owner"}}}`, id, id, device.Platform())
+	if err := os.WriteFile(filepath.Join(dir, "skalet.json"), []byte(manifest), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "run.sh"), []byte("#!/bin/sh\n"+script), 0o700); err != nil { // #nosec G306 -- the test app's program
+		t.Fatal(err)
+	}
+	return dir
+}
+
+func manager(t *testing.T) (*Manager, paths.Data) {
+	t.Helper()
+	data := paths.Data(filepath.Join(t.TempDir(), "data"))
+	account := paths.Account(filepath.Join(t.TempDir(), "account"))
+	if err := paths.Private(string(account)); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0",
+		Name: func() string { return "skalet-test" }, Hosts: func() []string { return []string{"127.0.0.1"} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close(context.Background()) })
+	return m, data
+}
+
+func TestACrashingServiceBacksOffThenStops(t *testing.T) {
+	saved := backoff
+	backoff = []time.Duration{10 * time.Millisecond}
+	t.Cleanup(func() { backoff = saved })
+	m, _ := manager(t)
+	a, err := m.Install(context.Background(), scriptApp(t, "crasher", "exit 3\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Ensure(context.Background()); err == nil {
+		t.Fatal("a service that ends at once came up healthy")
+	}
+	deadline := time.Now().Add(20 * time.Second)
+	for {
+		state, problem := a.State()
+		if state == Crashed {
+			if !strings.Contains(problem, "stopped after") {
+				t.Fatal(problem)
+			}
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("still %s: %s", state, problem)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if err := a.Ensure(context.Background()); err == nil || !strings.Contains(err.Error(), "stopped after crashing") {
+		t.Fatal("a crashed app started again without its owner:", err)
+	}
+	// The owner's start counts again from nothing.
+	_ = a.Start(context.Background())
+	if state, _ := a.State(); state == Crashed {
+		t.Fatal("the owner's start didn't reset the crashes")
+	}
+}
+
+func TestStoppingEndsTheWholeProcessGroup(t *testing.T) {
+	m, data := manager(t)
+	marker := filepath.Join(t.TempDir(), "child.pid")
+	script := "sleep 300 &\necho $! > " + marker + "\nexec python3 -I -c 'import http.server,os;" +
+		"a=os.environ[\"SKALET_LISTEN_MAIN\"].rsplit(\":\",1);" +
+		"http.server.HTTPServer((a[0],int(a[1])),http.server.SimpleHTTPRequestHandler).serve_forever()'\n"
+	a, err := m.Install(context.Background(), scriptApp(t, "group", script), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := a.Ensure(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	text, err := os.ReadFile(marker) // #nosec G304 -- the test's marker
+	if err != nil {
+		t.Fatal(err)
+	}
+	child, _ := strconv.Atoi(strings.TrimSpace(string(text)))
+	if err := a.Stop(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for syscall.Kill(child, 0) == nil {
+		if time.Now().After(deadline) {
+			t.Fatal("the service's child outlived it")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	if state, _ := a.State(); state != Stopped {
+		t.Fatal(state)
+	}
+	if log, _ := os.ReadFile(filepath.Join(data.Logs(), "group.log")); !strings.Contains(string(log), "stopped") { // #nosec G304 -- the test's log
+		t.Fatal(string(log))
+	}
+}
+
+func TestPortsAreAnAppsForGood(t *testing.T) {
+	m, data := manager(t)
+	first, err := m.Install(context.Background(), scriptApp(t, "first", "sleep 1\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := m.Install(context.Background(), scriptApp(t, "second", "sleep 1\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if first.Ports["main"] == second.Ports["main"] {
+		t.Fatal("two apps share a port")
+	}
+	port := first.Ports["main"]
+	m.Close(context.Background())
+	again, err := Open(context.Background(), Options{Data: data, Account: m.o.Account, Version: "0.1.0",
+		Name: func() string { return "" }, Hosts: func() []string { return nil }, Offline: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	reopened, err := again.Get("first")
+	if err != nil || reopened.Ports["main"] != port {
+		t.Fatalf("the app's port moved: %d, was %d (%v)", reopened.Ports["main"], port, err)
+	}
+	if err := again.Remove(context.Background(), "first", true); err != nil {
+		t.Fatal(err)
+	}
+	third, err := again.Install(context.Background(), scriptApp(t, "third", "sleep 1\n"), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if third.Ports["main"] == port {
+		t.Fatal("a removed app's port, and so its origin, went to another app")
+	}
+}

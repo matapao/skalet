@@ -125,6 +125,3 @@ func inside(folder, path string) bool {
 	rel, err := filepath.Rel(folder, path)
 	return err == nil && (rel == "." || (rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))))
 }
-
-// Inside reports whether path is folder or inside it, as written: no links are resolved.
-func Inside(folder, path string) bool { return inside(filepath.Clean(folder), filepath.Clean(path)) }

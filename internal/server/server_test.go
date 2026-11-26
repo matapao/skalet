@@ -170,7 +170,7 @@ func TestASecondStartPointsAtTheFirst(t *testing.T) {
 	// A second Skalet is another process: the claim says so, with the parent's PID, which is alive. (A claim with
 	// this process's own PID and another boot is stale, as after a reboot.)
 	claim := filepath.Join(r.data, "service.json")
-	var owner map[string]any
+	owner := map[string]any{}
 	data, err := os.ReadFile(claim) // #nosec G304 -- the test's folder
 	if err != nil || json.Unmarshal(data, &owner) != nil {
 		t.Fatal(string(data), err)

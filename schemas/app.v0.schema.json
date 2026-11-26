@@ -1,0 +1,138 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/app.v0.json",
+  "title": "skalet.json: an app's manifest, version app.v0",
+  "type": "object",
+  "properties": {
+    "$schema": { "type": "string", "maxLength": 200 },
+    "manifest": { "const": "app.v0" },
+    "id": { "$ref": "#/$defs/id" },
+    "name": { "type": "string", "minLength": 1, "maxLength": 60, "x-skalet-prepare": "trim" },
+    "version": { "$ref": "#/$defs/version" },
+    "description": { "type": "string", "minLength": 1, "maxLength": 300, "x-skalet-prepare": "trim" },
+    "icon": { "type": "string", "maxLength": 240, "pattern": "^[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*(?:/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)*\\.(?:svg|png)$" },
+    "homepage": { "type": "string", "maxLength": 2048, "pattern": "^https://[^\\s/?#@]+(?:[/?#][^\\s]*)?$" },
+    "requires": {
+      "type": "object",
+      "properties": { "skalet": { "$ref": "#/$defs/atLeast" } },
+      "required": ["skalet"],
+      "additionalProperties": false
+    },
+    "run": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "static": {
+              "type": "object",
+              "properties": { "root": { "$ref": "#/$defs/path" } },
+              "required": ["root"],
+              "additionalProperties": false
+            }
+          },
+          "required": ["static"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "service": { "type": "array", "items": { "$ref": "#/$defs/way" }, "minItems": 1, "maxItems": 4 } },
+          "required": ["service"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "listeners": {
+      "type": "object",
+      "propertyNames": { "$ref": "#/$defs/listenerName" },
+      "additionalProperties": { "$ref": "#/$defs/listener" },
+      "minProperties": 1,
+      "maxProperties": 8
+    },
+    "open": { "$ref": "#/$defs/listenerName" },
+    "harnesses": { "type": "array", "items": { "enum": ["claude-code", "codex"] }, "maxItems": 2 },
+    "spaces": { "$ref": "#/$defs/spaces" },
+    "basedOn": {
+      "type": "object",
+      "properties": { "id": { "$ref": "#/$defs/id" }, "version": { "$ref": "#/$defs/version" } },
+      "required": ["id", "version"],
+      "additionalProperties": false
+    }
+  },
+  "required": ["manifest", "id", "name", "version", "description", "requires", "run", "listeners"],
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+    "version": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})(?:-[0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*)?$"
+    },
+    "atLeast": { "type": "string", "pattern": "^>=(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})\\.(?:0|[1-9][0-9]{0,5})$" },
+    "path": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*(?:/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)*$"
+    },
+    "listenerName": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
+    "listener": {
+      "type": "object",
+      "properties": {
+        "audience": { "enum": ["owner", "lan"] },
+        "health": { "type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._~/?&=%-]*$" }
+      },
+      "required": ["audience"],
+      "additionalProperties": false
+    },
+    "way": {
+      "type": "object",
+      "properties": {
+        "node": {
+          "type": "object",
+          "properties": { "entry": { "$ref": "#/$defs/path" }, "engine": { "$ref": "#/$defs/atLeast" } },
+          "required": ["entry", "engine"],
+          "additionalProperties": false
+        },
+        "native": {
+          "type": "object",
+          "propertyNames": { "enum": ["linux-arm64", "linux-arm", "linux-x64", "darwin-arm64", "darwin-x64", "win32-x64", "win32-arm64"] },
+          "additionalProperties": { "$ref": "#/$defs/path" },
+          "minProperties": 1
+        },
+        "args": { "type": "array", "items": { "type": "string", "maxLength": 1000 }, "maxItems": 16 },
+        "minMemoryMB": { "type": "integer", "minimum": 1, "maximum": 1048576 }
+      },
+      "oneOf": [{ "required": ["node"] }, { "required": ["native"] }],
+      "additionalProperties": false
+    },
+    "spaces": {
+      "type": "object",
+      "properties": {
+        "builtin": { "type": "array", "items": { "enum": ["shared-state-v1"] }, "maxItems": 1 },
+        "rules": { "type": "array", "items": { "$ref": "#/$defs/rulesId" }, "maxItems": 32 },
+        "binary": { "type": "boolean" },
+        "open": { "type": "array", "items": { "enum": ["owner", "lan"] }, "minItems": 1, "maxItems": 2 },
+        "join": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/listenerName" },
+          "additionalProperties": { "type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._~/-]*$" }
+        },
+        "limits": {
+          "type": "object",
+          "properties": {
+            "participants": { "type": "integer", "minimum": 1, "maximum": 64 },
+            "observers": { "type": "integer", "minimum": 0, "maximum": 16 },
+            "jsonBytes": { "type": "integer", "minimum": 256, "maximum": 65536 },
+            "binaryBytes": { "type": "integer", "minimum": 0, "maximum": 1048576 },
+            "messagesPerSecond": { "type": "integer", "minimum": 1, "maximum": 240 },
+            "openSpaces": { "type": "integer", "minimum": 1, "maximum": 32 },
+            "graceSeconds": { "type": "integer", "minimum": 5, "maximum": 600 },
+            "agentIntervalMs": { "type": "integer", "minimum": 1000, "maximum": 60000 }
+          },
+          "additionalProperties": false
+        }
+      },
+      "additionalProperties": false
+    },
+    "rulesId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,60}-v[0-9]{1,4}$" }
+  }
+}
