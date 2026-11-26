@@ -117,3 +117,24 @@ func TestTrimIsJavaScripts(t *testing.T) {
 		t.Errorf("U+0085 is not white space in JavaScript, got %q", got)
 	}
 }
+
+func TestNumbersPastFloat64EqualTheirOwnTextOnly(t *testing.T) {
+	decode := func(text string) any {
+		value, err := Decode([]byte(text))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return value
+	}
+	huge := decode(`{"n":1e400}`)
+	if !Equal(huge, decode(`{"n":1e400}`)) || Equal(huge, decode(`{"n":1e401}`)) || Equal(huge, decode(`{"n":1}`)) {
+		t.Fatal("1e400 is equal to itself alone")
+	}
+	if !Equal(decode(`1.0`), decode(`1`)) {
+		t.Fatal("numbers within float64 compare by value")
+	}
+	// The validator still refuses such a number wherever it checks a number.
+	if err := check(t, mustCompile(t, `{"enum":[1e400]}`), `1e400`); err == nil {
+		t.Fatal("took a number past float64's range")
+	}
+}

@@ -49,7 +49,8 @@ func typeOf(value any) string {
 	return "unknown"
 }
 
-// Equal compares decoded JSON values, numbers by value and objects whatever their key order.
+// Equal compares decoded JSON values, numbers by value and objects whatever their key order. A number past float64's
+// range (1e400) equals only the same text.
 func Equal(a, b any) bool {
 	an, aNumber := a.(json.Number)
 	bn, bNumber := b.(json.Number)
@@ -59,7 +60,10 @@ func Equal(a, b any) bool {
 		}
 		af, aErr := an.Float64()
 		bf, bErr := bn.Float64()
-		return aErr == nil && bErr == nil && af == bf
+		if aErr != nil || bErr != nil {
+			return aErr != nil && bErr != nil && an == bn
+		}
+		return af == bf
 	}
 	switch av := a.(type) {
 	case []any:

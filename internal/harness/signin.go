@@ -331,13 +331,13 @@ var vt = regexp.MustCompile(`\x1b\[[\x30-\x3f]*[\x20-\x2f]*[\x40-\x7e]|\x1b\][^\
 
 func stripVT(text string) string { return vt.ReplaceAllString(text, "") }
 
-// lastLine is the last line said, without a terminal's control sequences, at most 300 characters.
+// lastLine is the last line said, without a terminal's control sequences, at most 300 bytes.
 func lastLine(said []byte) string {
 	lines := strings.Split(strings.TrimSpace(stripVT(string(said))), "\n")
 	for _, line := range slices.Backward(lines) {
 		if line = strings.TrimSpace(line); line != "" {
 			if len(line) > 300 {
-				line = line[:300]
+				line = strings.ToValidUTF8(line[:300], "") // not half a character at the cut
 			}
 			return line
 		}

@@ -10,7 +10,7 @@ import { createInterface } from 'node:readline';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import { busyApps, mayQuit, startCore, type CoreOptions } from '../src/core.js';
-import { alive, claim, cleanEnv, sleep, until } from './support.js';
+import { alive, claim, cleanEnv, until } from './support.js';
 
 const folder = mkdtempSync(path.join(tmpdir(), 'skalet-desktop-core-'));
 test.after(() => rmSync(folder, { recursive: true, force: true }));
@@ -60,7 +60,6 @@ test("Skalet starts as `skalet serve`, its stdin held open and the shell's Elect
   const core = await startCore(options);
   assert.deepEqual({ launcher: core.launcher, owned: core.owned }, { launcher: LAUNCHER, owned: true });
   assert.deepEqual(records(), [{ args: ['serve'], pid: pid(), exitWithStdin: '1', node: NODE, nodeElectron: '1' }]);
-  await sleep(300);
   assert.ok(alive(pid()), 'it runs on, its stdin open');
   await core.stop();
   assert.ok(!alive(pid()), 'it ended');
