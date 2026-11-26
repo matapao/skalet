@@ -6,7 +6,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-const FLOOR = 74; // per cent of statements: 75.1 to 75.2 on macOS when set (2026-11), and CI measures on Linux
+const FLOOR = 74; // per cent of statements: 75.7 to 75.9 on macOS when set (2026-11), and CI measures on Linux
 
 const dir = mkdtempSync(path.join(tmpdir(), 'skalet-go-coverage-'));
 try {

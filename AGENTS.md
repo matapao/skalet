@@ -25,8 +25,9 @@ Node 26 and pnpm 12. No framework. This file is for the people and coding agents
 - Tests are deterministic. They run in random order with the seed printed; rerun one with
   `node --test --test-random-seed=<seed> …` or `go test -shuffle=<seed> …`. Every TypeScript test process starts with
   `test/setup.ts` (the shell's own in `desktop/test/`): TZ=UTC, fast-check's fixed seed (`FC_SEED=<n>` to rerun or
-  explore), and no Web Storage (Node 26's sessionStorage would carry state from one test to the next). No retries, no `.only`, no snapshots written in CI, no network beyond loopback, no model calls, no sleeps
-  for timing. The shell's e2e files are steps of one session and keep their order.
+  explore), and no Web Storage (Node 26's sessionStorage would carry state from one test to the next). No retries, no
+  `.only`, no snapshots written in CI, no network beyond loopback, no model calls, no sleeps for timing. The shell's
+  e2e files are steps of one session and keep their order.
 - Go parsers of outside input have fuzz targets (`FuzzXxx`, whose seeds `go test` runs); explore with
   `go test -run '^$' -fuzz '^FuzzRead$' ./internal/ws`. `fuzz.yml` fuzzes each weekly. TypeScript parsers have
   fast-check properties.
