@@ -1,0 +1,52 @@
+/* The sidebar: Vindu's sidebar and composer (workspace.ts), and suggested messages over the composer. */
+.sidebar { position: fixed; top: 0; right: 0; bottom: 0; z-index: 30; width: min(25rem, 100vw); display: flex; flex-direction: column;
+  background: var(--card); border-left: 1px solid var(--line); box-shadow: -16px 0 48px rgb(0 0 0 / 0.12); }
+.side-head { display: flex; align-items: center; gap: 0.25rem; padding: 0.6rem 0.6rem 0.6rem 0.75rem;
+  border-bottom: 1px solid var(--line); }
+.side-title { flex: 1; margin: 0 0.35rem; font-size: 1rem; font-weight: 600; overflow-wrap: anywhere; }
+.side-back { border: 0; background: transparent; font-size: 1.4rem; line-height: 1; min-width: 2rem; min-height: 2rem; padding: 0;
+  border-radius: 999px; }
+.side-back:hover { background: var(--paper); }
+.side-list, .side-thread { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0.5rem 0.9rem; }
+.side-task { width: 100%; display: flex; flex-direction: column; align-items: start; gap: 0.15rem; text-align: start;
+  padding: 0.7rem 0.35rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: transparent;
+  overflow-wrap: anywhere; }
+.side-task:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); }
+.side-task small { color: var(--muted); font-size: 0.78rem; }
+.message { margin: 0.55rem 0; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message[data-role=user] { width: fit-content; max-width: 88%; margin-left: auto; padding: 0.45rem 0.85rem; border-radius: 16px;
+  border-bottom-right-radius: 6px; background: var(--accent); color: var(--accent-ink); }
+.message[data-role=note] { font-size: 0.82rem; color: var(--muted); }
+.message small, .message a { display: block; font-size: 0.72rem; color: var(--muted); }
+.message a { color: var(--accent); font-size: 0.85rem; margin-top: 0.2rem; }
+.chips { display: flex; flex-wrap: wrap; gap: 0.4rem; padding: 0 0.9rem; }
+.chips:empty { display: none; }
+.chip { border-radius: 999px; padding: 0.3rem 0.75rem; font-size: 0.82rem; background: var(--card); }
+.chip:hover { border-color: var(--accent); }
+.composer { flex: none; display: flex; flex-direction: column; gap: 0.25rem; margin: 0.6rem 0.75rem 0.75rem; padding: 0.5rem 0.55rem 0.45rem 0.75rem;
+  border: 1px solid var(--line); border-radius: 18px; background: var(--card); box-shadow: var(--shadow); }
+.composer:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+.composer-input { width: 100%; min-height: 2em; max-height: 10.5rem; resize: none; overflow-y: auto; border: 0; outline: none;
+  background: transparent; padding: 0.3rem 0.1rem; line-height: 1.45; }
+.composer-tools { display: flex; align-items: center; justify-content: end; gap: 0.4rem; }
+.composer-controls { flex: 1; min-width: 0; display: flex; gap: 0.25rem; overflow: hidden; }
+.tool { min-width: 0; max-width: 8rem; border: 0; border-radius: 999px; padding: 0.2rem 0.55rem; background: var(--paper); color: var(--muted);
+  font-size: 0.78rem; cursor: pointer; }
+.tool:hover { color: var(--ink); }
+.composer-stop { width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 0; background: var(--ink); color: var(--card);
+  font-size: 0.7rem; }
+.composer-send { width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink);
+  font-size: 1rem; font-weight: 700; }
+.composer-send:disabled { opacity: 0.35; }
+.composer-error { margin: 0; color: var(--danger); font-size: 0.82rem; }
+
+/* Popped out: the sidebar is its window's whole page. */
+.alone .top, .alone main, .alone footer, .alone .suggestions { display: none; }
+.alone .sidebar { position: static; width: 100%; height: 100vh; border: 0; box-shadow: none; }
+
+/* Suggestions, when the owner has turned them on: a few chips, floating at the bottom. */
+.suggestions { position: fixed; left: 50%; bottom: 1.25rem; transform: translateX(-50%); z-index: 10; display: flex; gap: 0.5rem;
+  flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 2rem); }
+.suggestion { display: flex; gap: 0.5rem; align-items: center; padding: 0.35rem 0.4rem 0.35rem 1rem; border-radius: 999px;
+  background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 28px rgb(16 24 20 / 0.14); font-size: 0.9rem; }
+.suggestion button { border-radius: 999px; padding: 0.3rem 0.8rem; }

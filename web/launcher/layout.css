@@ -1,0 +1,12 @@
+/* The launcher: the apps as boxes, first and alone; the sidebar and the settings one click away, top right. */
+body { min-height: 100vh; display: flex; flex-direction: column; }
+.top { display: flex; align-items: center; gap: 1rem; padding: 1rem clamp(1rem, 4vw, 2.5rem); }
+.top h1 { margin: 0; font-size: 1.15rem; font-weight: 650; letter-spacing: -0.01em; }
+.actions { margin-left: auto; display: flex; gap: 0.35rem; }
+.round { width: 2.5rem; height: 2.5rem; padding: 0; border-radius: 999px; display: grid; place-items: center;
+  border-color: transparent; background: transparent; color: var(--ink); }
+.round:hover, .round[aria-expanded=true] { background: var(--card); border-color: var(--line); box-shadow: var(--shadow); }
+.round svg { width: 1.3rem; height: 1.3rem; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+main { flex: 1; width: 100%; max-width: 72rem; margin: 0 auto; padding: 1.5rem clamp(1rem, 4vw, 2.5rem) 7rem; }
+footer { text-align: center; padding: 1rem; color: var(--muted); font-size: 0.8rem; }

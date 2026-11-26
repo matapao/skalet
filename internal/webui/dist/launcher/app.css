@@ -120,7 +120,7 @@ code {
   color: var(--danger);
 }
 
-/* web/launcher/app.css */
+/* web/launcher/layout.css */
 body {
   min-height: 100vh;
   display: flex;
@@ -185,6 +185,8 @@ footer {
   color: var(--muted);
   font-size: 0.8rem;
 }
+
+/* web/launcher/apps.css */
 .tiles {
   list-style: none;
   margin: 0;
@@ -345,6 +347,8 @@ footer {
   color: var(--accent);
   box-shadow: none;
 }
+
+/* web/launcher/dialogs.css */
 dialog {
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -535,6 +539,8 @@ dialog::backdrop {
   border-radius: 6px;
   background: var(--card);
 }
+
+/* web/launcher/sidebar.css */
 .sidebar {
   position: fixed;
   top: 0;
@@ -777,3 +783,5 @@ dialog::backdrop {
   border-radius: 999px;
   padding: 0.3rem 0.8rem;
 }
+
+/* web/launcher/app.css */
