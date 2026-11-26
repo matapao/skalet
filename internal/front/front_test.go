@@ -62,6 +62,8 @@ func TestTheProxySetsItsOwnForwardingHeaders(t *testing.T) {
 			http.Redirect(w, r, "http://"+r.Host+"/there", http.StatusFound)
 			return
 		}
+		_, port, _ := net.SplitHostPort(r.Host)
+		w.Header().Set("content-security-policy", "connect-src ws://localhost:"+port+" ws://"+r.Host+" ws://127.0.0.1:"+port+"1")
 		// #nosec G705 -- the test's own backend echoes what it got
 		_, _ = fmt.Fprintf(w, "%s|%s|%s|%s|%s|%s|%s|%s", r.Host, r.Header.Get("x-skalet-proxy"), r.Header.Get("x-forwarded-for"),
 			r.Header.Get("x-skalet-audience"), r.Header.Get("forwarded"), r.Header.Get("x-forwarded-host"),
@@ -77,6 +79,21 @@ func TestTheProxySetsItsOwnForwardingHeaders(t *testing.T) {
 		!strings.Contains(parts[4], `host="127.0.0.1:`+strconv.Itoa(f.Port)+`"`) || parts[5] != "127.0.0.1:"+strconv.Itoa(f.Port) ||
 		parts[6] != "http://"+service || parts[7] != "http://"+service+"/page?x=1" {
 		t.Fatal(body)
+	}
+	// Its policy names the front for the page's socket, and leaves alone what only starts like its address.
+	head, err := http.NewRequestWithContext(context.Background(), "GET", front+"/", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answer, err := http.DefaultClient.Do(head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = answer.Body.Close()
+	_, port, _ := net.SplitHostPort(service)
+	if policy := answer.Header.Get("content-security-policy"); policy != "connect-src ws://127.0.0.1:"+strconv.Itoa(f.Port)+
+		" ws://127.0.0.1:"+strconv.Itoa(f.Port)+" ws://127.0.0.1:"+port+"1" {
+		t.Fatal(policy)
 	}
 	// A redirect to the service's own address goes to the front's.
 	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}

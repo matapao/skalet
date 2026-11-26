@@ -153,7 +153,8 @@ func (f *Front) serveStatic(w http.ResponseWriter, r *http.Request, root string)
 // and the front's own origin in Origin and Referer made the service's, so a service that guards its Host and Origin
 // (as against DNS rebinding) takes what came through the front, which has refused other origins' writes already. Where
 // the client was and the host it named are in the forwarded headers, Skalet's own (a client's are dropped), with the
-// run's proxy token. A redirect to the service's own address goes to the front's.
+// run's proxy token. Answering, the service's own address becomes the front's: in a redirect, and in a content
+// security policy, which may name it for the page's socket.
 func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	address, token, err := f.target.Backend(ctx, f.Listener)
@@ -187,6 +188,12 @@ func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 			if location := response.Header.Get("location"); location == service || strings.HasPrefix(location, service+"/") {
 				response.Header.Set("location", own+strings.TrimPrefix(location, service))
 			}
+			for _, name := range []string{"content-security-policy", "content-security-policy-report-only"} {
+				policies := response.Header.Values(name)
+				for i, policy := range policies {
+					policies[i] = ownAddress(policy, address, r.Host)
+				}
+			}
 			return nil
 		},
 		FlushInterval: -1,
@@ -195,6 +202,31 @@ func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 		},
 	}
 	proxy.ServeHTTP(w, r)
+}
+
+// ownAddress puts the front's host for the service's own address, as 127.0.0.1 or localhost name it, in a policy's
+// sources: only where the address ends there, so 127.0.0.1:41 isn't taken for the start of 127.0.0.1:4110.
+func ownAddress(policy, service, front string) string {
+	_, port, _ := net.SplitHostPort(service)
+	for _, host := range []string{"127.0.0.1:" + port, "localhost:" + port} {
+		var out strings.Builder
+		for rest := policy; ; {
+			at := strings.Index(rest, host)
+			if at < 0 {
+				out.WriteString(rest)
+				break
+			}
+			end := at + len(host)
+			if end < len(rest) && rest[end] >= '0' && rest[end] <= '9' {
+				out.WriteString(rest[:end])
+			} else {
+				out.WriteString(rest[:at] + front)
+			}
+			rest = rest[end:]
+		}
+		policy = out.String()
+	}
+	return policy
 }
 
 // forwarded is RFC 7239's Forwarded header for a request: who sent it, the host it named, plain http.
