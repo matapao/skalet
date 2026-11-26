@@ -77,7 +77,8 @@ Spaces is Skalet's network layer, shared by every app, as a device's network car
 and authoritative rules, over WebSocket for pages, a local socket for an app's own service, and MCP for agents. Skalet
 carries what apps send and never interprets it. Pages use `/.skalet/spaces.js`, whose solo space runs on the page
 itself when no space is joined, so one build works alone and together; `/.skalet/net.js` adds the codecs,
-interpolation and `sync()` for real-time apps on the binary lane. `examples/shared-notes` is the smallest app on it.
+interpolation and `sync()` for real-time apps on the binary lane. `examples/shared-notes` is the smallest app on it,
+and `skills/spaces/` is what agents read to build on it, which the MCP door serves them too.
 
 ## Harnesses
 

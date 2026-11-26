@@ -42,6 +42,7 @@ pnpm build:binaries linux/arm64  # cross-compiled binaries in bin/ (os/arch[/arm
 | `web/launcher`, `web/door` | the launcher's and the door's pages |
 | `web/spaces`, `web/net` | `skalet.spaces`, the browser SDK with its solo space; `@skalet/net`, zirbel-net moved |
 | `desktop/` | the Electron shell |
+| `skills/` | what agents read to build on Skalet (`spaces/`), embedded and served by the MCP door |
 | `examples/` | small apps the tests install |
 | `test/` | contract tests; `scenarios/`, Spaces scenarios as data, which Go and TypeScript both run |
 
