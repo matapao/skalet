@@ -10,13 +10,13 @@ const STEPS = ['typecheck', 'lint', 'format:check', 'check:files', 'check:go', '
 const { scripts = {} } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'));
 const coverage = process.argv.includes('--coverage');
 const steps = STEPS.map((step) => (step === 'test' && coverage && scripts['test:coverage'] ? 'test:coverage' : step));
-// The pnpm that runs this script (npm_execpath): a JavaScript file runs on this Node, and pnpm 12's own program (its
-// native binary) runs as it is. Without one, pnpm from PATH: a .cmd on Windows, which starts only through a shell.
-const execpath = process.env.npm_execpath;
+// pnpm 12 is a program of its own (npm_execpath names it); an earlier pnpm is a script for this Node to run.
+const exec = process.env.npm_execpath;
 const pnpm = (args) => {
-  if (execpath && /\.[cm]?js$/.test(execpath)) return spawnSync(process.execPath, [execpath, ...args], { stdio: 'inherit' });
-  if (execpath) return spawnSync(execpath, args, { stdio: 'inherit' });
-  return spawnSync('pnpm', args, { stdio: 'inherit', shell: process.platform === 'win32' });
+  if (exec && !/\.[cm]?js$/.test(exec)) return spawnSync(exec, args, { stdio: 'inherit' });
+  return exec
+    ? spawnSync(process.execPath, [exec, ...args], { stdio: 'inherit' })
+    : spawnSync('pnpm', args, { stdio: 'inherit', shell: process.platform === 'win32' });
 };
 
 const results = [];

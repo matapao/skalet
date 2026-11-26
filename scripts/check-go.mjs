@@ -4,11 +4,15 @@
 // which reads the vulnerability database as it is now: the Security workflow runs it daily and before a release.
 import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { dirname, resolve } from 'node:path';
 
 // ---- This repository's settings: the only lines that differ between repositories. ----
 // Modules that may use only Go's standard library: check:go fails on any module dependency.
 const STDLIB_ONLY = true;
+// What nilaway reports that is left out, by module and file, each with why: nilaway takes no comment that excuses one.
+const NILAWAY_EXCLUDE = {
+  // 'module/dir': ['file.go'], with why
+};
 // ---- End of this repository's settings. ----
 
 const tools = {
@@ -54,7 +58,9 @@ for (const dir of modules) {
   run('go vet', dir, 'go', ['vet', './...']);
   run('golangci-lint', dir, 'go', ['run', tools.golangci, 'run', './...']);
   run('deadcode', dir, 'go', ['run', tools.deadcode, '-test', './...'], { failOnOutput: true });
-  run('nilaway', dir, 'go', ['run', tools.nilaway, `-include-pkgs=${module}`, './...']);
+  const excluded = (NILAWAY_EXCLUDE[dir] ?? []).map((file) => resolve(dir, file));
+  const exclude = excluded.length ? [`-exclude-errors-in-files=${excluded.join(',')}`] : [];
+  run('nilaway', dir, 'go', ['run', tools.nilaway, `-include-pkgs=${module}`, ...exclude, './...']);
   if (live) run('govulncheck', dir, 'go', ['run', tools.govulncheck, './...']);
 }
 if (!live) process.stdout.write('· govulncheck: with --live (it reads the vulnerability database as it is now)\n');
