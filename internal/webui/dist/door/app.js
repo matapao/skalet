@@ -1,27 +1,29 @@
 // web/shared/api.ts
 var ApiError = class extends Error {
+  status;
   constructor(status, message) {
     super(message);
     this.status = status;
   }
-  status;
 };
-async function api(path, body, method = body === void 0 ? "GET" : "POST") {
-  const init = { method, headers: body === void 0 ? {} : { "content-type": "application/json" } };
-  if (body !== void 0) init.body = JSON.stringify(body);
-  const response = await fetch(path, init);
-  const text = await response.text();
+function readAnswer(status, text) {
   let value = null;
   try {
     value = text ? JSON.parse(text) : null;
   } catch {
-    throw new ApiError(response.status, "Skalet sent an answer that is not JSON.");
+    throw new ApiError(status, "Skalet sent an answer that is not JSON.");
   }
-  if (!response.ok) {
+  if (status < 200 || status > 299) {
     const message = value && typeof value === "object" && "error" in value && typeof value.error === "string" ? value.error : "Skalet could not complete that request.";
-    throw new ApiError(response.status, message);
+    throw new ApiError(status, message);
   }
   return value;
+}
+async function api(path, body, method = body === void 0 ? "GET" : "POST") {
+  const init = { method, headers: body === void 0 ? {} : { "content-type": "application/json" } };
+  if (body !== void 0) init.body = JSON.stringify(body);
+  const response = await fetch(path, init);
+  return readAnswer(response.status, await response.text());
 }
 
 // web/shared/dom.ts

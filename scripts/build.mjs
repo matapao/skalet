@@ -40,7 +40,7 @@ function listing(dir, base = dir) {
   return readdirSync(dir).flatMap((name) => {
     const full = path.join(dir, name);
     return statSync(full).isDirectory() ? listing(full, base) : [path.relative(base, full)];
-  }).filter((name) => !name.endsWith('.gitkeep')).sort();
+  }).filter((name) => !name.endsWith('.gitkeep')).sort((a, b) => a.localeCompare(b, 'en'));
 }
 
 if (check) {
