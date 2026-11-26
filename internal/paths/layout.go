@@ -2,7 +2,7 @@ package paths
 
 import "path/filepath"
 
-// Data is the data folder's layout (docs/plan.md §5.1).
+// Data is the data folder's layout.
 type Data string
 
 // Claim is the single-instance claim's file.
@@ -29,7 +29,7 @@ func (d Data) Logs() string { return filepath.Join(string(d), "logs") }
 // Staging holds installs in progress.
 func (d Data) Staging() string { return filepath.Join(string(d), "staging") }
 
-// Account is the account folder's layout (docs/plan.md §5.2).
+// Account is the account folder's layout.
 type Account string
 
 // Claude is Claude Code's config folder (CLAUDE_CONFIG_DIR).

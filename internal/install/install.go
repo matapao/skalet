@@ -25,7 +25,7 @@ type Limits struct {
 	Depth     int   // folders deep
 }
 
-// Default are the limits on every package (docs/plan.md §6.1).
+// Default are the limits on every package.
 var Default = Limits{Entries: 20_000, FileBytes: 100 << 20, Total: 512 << 20, Tarball: 256 << 20, Path: 240, Depth: 32}
 
 // unpacking counts what a package holds as it is written.

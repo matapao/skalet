@@ -111,7 +111,7 @@ func Upgrade(r *http.Request) bool {
 	return HeaderHas(r.Header, "Connection", "upgrade") && strings.EqualFold(r.Header.Get("Upgrade"), "websocket")
 }
 
-// CrossOriginWrite reports what every front refuses (docs/plan.md §3.3): a request that may change state (anything but
+// CrossOriginWrite reports what every front refuses: a request that may change state (anything but
 // GET, HEAD and OPTIONS), or a WebSocket upgrade, from another origin. Apps on one Skalet share a host, so the browser
 // counts them as one site and sends each one's cookies to every other; this is what keeps one app's pages from acting
 // on another's. An opaque origin ("null") is another origin.

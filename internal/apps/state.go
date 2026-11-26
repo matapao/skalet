@@ -49,7 +49,7 @@ func readState(path, schema string, value any) error {
 	return json.Unmarshal(data, value)
 }
 
-// App ports come from this range, and an app keeps its own for good (docs/plan.md §5.3).
+// App ports come from this range, and an app keeps its own for good.
 const (
 	firstPort = 4110
 	lastPort  = 4999

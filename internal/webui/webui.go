@@ -1,5 +1,6 @@
-// Package webui serves the web build embedded in the binary: the launcher's and the door's pages, and later the
-// Rooms SDK. pnpm build writes dist/ from web/, and the build is committed so `go install` makes a whole Skalet.
+// Package webui serves the web build embedded in the binary: the launcher's and the door's pages, and the modules
+// every app's front serves at /.skalet/ (spaces.js, net.js). pnpm build writes dist/ from web/, and the build is
+// committed so `go install` makes a whole Skalet.
 package webui
 
 import (

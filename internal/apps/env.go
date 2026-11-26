@@ -23,7 +23,7 @@ var keptOnWindows = []string{"SystemRoot", "SYSTEMROOT", "windir", "ComSpec", "P
 // envName is a listener's name as a variable has it: my-pages is MY_PAGES.
 func envName(listener string) string { return strings.ToUpper(strings.ReplaceAll(listener, "-", "_")) }
 
-// environment is an app's whole environment (docs/plan/manifest.md §3): Skalet's kept variables, then Skalet's own,
+// environment is an app's whole environment: Skalet's kept variables, then Skalet's own,
 // then what the harness hand-over and Spaces add.
 func (a *App) environment(ctx context.Context, backends map[string]int, token string, extra map[string]string) []string {
 	vars := map[string]string{}

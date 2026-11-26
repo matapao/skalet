@@ -30,7 +30,7 @@ import (
 	"skalet.app/skalet/internal/web"
 )
 
-// Default ports (docs/plan.md §5.3).
+// Default ports.
 const (
 	DefaultPort     = 4100
 	DefaultDoorPort = 4101

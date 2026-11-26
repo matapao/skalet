@@ -28,7 +28,7 @@ const (
 	Crashed  = "crashed" // stopped after crashing too often, until the owner starts it again
 )
 
-// Timing of a run (docs/plan.md §6.3).
+// Timing of a run.
 var (
 	startTimeout = 60 * time.Second
 	stopGrace    = 10 * time.Second

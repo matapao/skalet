@@ -29,7 +29,7 @@ type Options struct {
 	Apps func(host string) []App
 }
 
-// Door is the guests' handler. Rooms adds its joining route with Handle.
+// Door is the guests' handler. Spaces adds its joining route with Handle.
 type Door struct {
 	o   Options
 	mux *http.ServeMux
