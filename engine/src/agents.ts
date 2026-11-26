@@ -1,4 +1,4 @@
-// The engine's two harnesses as Celler runs them, as docs/plan/harnesses.md §5 says: Claude Code and Codex where Skalet
+// The engine's two harnesses as Celler runs them: Claude Code and Codex where Skalet
 // found them (SKALET_CLAUDE_PATH, SKALET_CODEX_PATH), signed in in the folders Skalet handed over (CLAUDE_CONFIG_DIR,
 // CODEX_HOME), in Skalet's words; and what the agent is told it is.
 import { AgentRuntime, claudeAgent, codexAgent, type ClaudeWords, type CodexWords, type Host } from 'celler/harness';

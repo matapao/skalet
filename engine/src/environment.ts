@@ -1,4 +1,4 @@
-// What Skalet gives the engine as it starts it (docs/plan/manifest.md §3), checked: where to listen, its proxy token, its
+// What Skalet gives the engine as it starts it, checked: where to listen, its proxy token, its
 // private folder, Skalet's owner tools, and the harnesses' folders, which Skalet hands over to an app that asks for them.
 // Celler reads the harnesses' own variables itself (CLAUDE_CONFIG_DIR, SKALET_CLAUDE_PATH, CODEX_HOME, SKALET_CODEX_PATH).
 import { isAbsolute } from 'node:path';
