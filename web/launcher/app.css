@@ -121,6 +121,12 @@ dialog::backdrop { background: rgb(10 14 12 / 0.32); backdrop-filter: blur(3px);
 .composer-input { width: 100%; min-height: 2em; max-height: 10.5rem; resize: none; overflow-y: auto; border: 0; outline: none;
   background: transparent; padding: 0.3rem 0.1rem; line-height: 1.45; }
 .composer-tools { display: flex; align-items: center; justify-content: end; gap: 0.4rem; }
+.composer-controls { flex: 1; min-width: 0; display: flex; gap: 0.25rem; overflow: hidden; }
+.tool { min-width: 0; max-width: 8rem; border: 0; border-radius: 999px; padding: 0.2rem 0.55rem; background: var(--paper); color: var(--muted);
+  font-size: 0.78rem; cursor: pointer; }
+.tool:hover { color: var(--ink); }
+.composer-stop { width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 0; background: var(--ink); color: var(--card);
+  font-size: 0.7rem; }
 .composer-send { width: 2rem; height: 2rem; padding: 0; border-radius: 999px; border: 0; background: var(--accent); color: var(--accent-ink);
   font-size: 1rem; font-weight: 700; }
 .composer-send:disabled { opacity: 0.35; }

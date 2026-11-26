@@ -686,6 +686,37 @@ dialog::backdrop {
   justify-content: end;
   gap: 0.4rem;
 }
+.composer-controls {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  gap: 0.25rem;
+  overflow: hidden;
+}
+.tool {
+  min-width: 0;
+  max-width: 8rem;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.2rem 0.55rem;
+  background: var(--paper);
+  color: var(--muted);
+  font-size: 0.78rem;
+  cursor: pointer;
+}
+.tool:hover {
+  color: var(--ink);
+}
+.composer-stop {
+  width: 2rem;
+  height: 2rem;
+  padding: 0;
+  border-radius: 999px;
+  border: 0;
+  background: var(--ink);
+  color: var(--card);
+  font-size: 0.7rem;
+}
 .composer-send {
   width: 2rem;
   height: 2rem;

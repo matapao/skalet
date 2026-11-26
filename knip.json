@@ -19,6 +19,9 @@
       ],
       "ignoreBinaries": [
         "go"
+      ],
+      "ignore": [
+        "engine/**"
       ]
     },
     "desktop": {

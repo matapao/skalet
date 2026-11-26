@@ -1,9 +1,12 @@
 // The sidebar behind the top bar's first button: Skalet's own thread, where the owner asks for things, and the session
-// of every app, each with its thread of what happened. It is Vindu's sidebar and composer (workspace.ts), with
-// suggested messages over the composer as Zirbel's chat has them. It stays out until the owner opens it, and open while
-// they work; it pops out into a window of its own (/?sidebar), beside the apps.
+// of every app, each with its thread of what happened. It is Vindu's sidebar and composer (workspace.ts), with Zirbel's
+// tools and suggested messages: a request goes to the harness picked (through Skalet's engine), its reply coming as
+// the run goes, or to Skalet's own rules. It stays out until the owner opens it, and open while they work; it pops out
+// into a window of its own (/?sidebar), beside the apps.
 import { api } from '../shared/api.ts';
 import { byId, el, showError } from '../shared/dom.ts';
+import { runTurn } from './assistant.ts';
+import { composerTools, RULES, type Choice } from './composer-tools.ts';
 import { mountWorkspace, type WorkspaceMessage } from './workspace.ts';
 
 type Entry = { at: string; kind: string; text: string };
@@ -42,6 +45,11 @@ export function sidebar(changed: () => void, alone = false) {
     onSelectTask: (id) => void show(id).catch(showError),
     onBack: () => void list().catch(showError),
     onSend: async (draft) => {
+      const choice = tools.choice();
+      if (choice.harness !== RULES) {
+        await ask(draft.trim(), choice);
+        return;
+      }
       const answer = await api<Answer>('/api/ask', { text: draft.trim() });
       workspace.setDraft('');
       if (answer.open) window.open(answer.open, '_blank', 'noopener');
@@ -56,6 +64,48 @@ export function sidebar(changed: () => void, alone = false) {
   });
 
   workspace.input.id = 'ask';
+  const tools = composerTools(workspace.tools);
+
+  /** A request to a harness, its reply drawn as it comes; Skalet keeps both in its thread, which is drawn after. */
+  async function ask(text: string, choice: Choice) {
+    workspace.setDraft('');
+    const { sessions } = await api<{ sessions: Session[] }>('/api/sessions');
+    const before = (sessions.find((one) => one.id === SKALET)?.entries ?? []).map(message);
+    const sent: WorkspaceMessage = { id: 'sent', role: 'user', text };
+    const notes: WorkspaceMessage[] = [];
+    let reply: WorkspaceMessage = { id: 'reply', role: 'assistant', text: '…' };
+    const draw = () => workspace.setMessages([...before, sent, ...notes, reply]);
+    draw();
+    const kept = 'skalet.sidebar.session.' + choice.harness;
+    const session = localStorage.getItem(kept);
+    let openedNow = '';
+    const turn = runTurn({ harness: choice.harness, prompt: text, ...(choice.model ? { model: choice.model } : {}),
+      ...(choice.effort ? { effort: choice.effort } : {}), ...(session ? { session } : {}) }, {
+      text: (said) => {
+        reply = { ...reply, text: said };
+        draw();
+      },
+      tool: ({ tool, summary }) => {
+        notes.push({ id: 'tool' + notes.length, role: 'note', text: summary || tool });
+        draw();
+      },
+      open: (url) => {
+        openedNow = url;
+        window.open(url, '_blank', 'noopener');
+      },
+      session: (id) => localStorage.setItem(kept, id),
+    });
+    tools.running(turn.stop);
+    const end = await turn.done.finally(() => tools.running(null));
+    if (end.ended === 'session-not-found') localStorage.removeItem(kept);
+    const after = await show(SKALET);
+    const last = after.find((one) => one.id === SKALET)?.entries.findLast((item) => item.kind === 'reply');
+    if (openedNow && last) {
+      opened.set(last.at, openedNow);
+      await show(SKALET);
+    }
+    changed();
+  }
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Suggested messages' });
   panel.insertBefore(chips, panel.querySelector('form'));
   const close = () => {
@@ -123,7 +173,7 @@ export function sidebar(changed: () => void, alone = false) {
       status: (session.entries.at(-1)?.text ?? '') + ' · ' + time(session.updated) })));
   }
 
-  const opening = () => list().then(() => show(SKALET)).then(() => workspace.input.focus(), showError);
+  const opening = () => Promise.all([list().then(() => show(SKALET)), tools.load()]).then(() => workspace.input.focus(), showError);
   if (alone) {
     panel.hidden = false;
     void opening();

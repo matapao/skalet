@@ -299,13 +299,13 @@ function poll(id, show, after = POLL_MS) {
   }, after));
 }
 async function renderHarnesses(box) {
-  const { harnesses } = await api("/api/harnesses");
+  const { harnesses: harnesses2 } = await api("/api/harnesses");
   const show = (harness) => {
     document.getElementById("harness-" + harness.id)?.replaceWith(row(harness, show));
     if (harness.signIn?.state === "waiting") poll(harness.id, show);
   };
-  box.replaceChildren(el("ul", { class: "harnesses" }, ...harnesses.map((harness) => row(harness, show))));
-  for (const harness of harnesses) if (harness.signIn?.state === "waiting") poll(harness.id, show);
+  box.replaceChildren(el("ul", { class: "harnesses" }, ...harnesses2.map((harness) => row(harness, show))));
+  for (const harness of harnesses2) if (harness.signIn?.state === "waiting") poll(harness.id, show);
 }
 
 // web/launcher/settings.ts
@@ -330,8 +330,8 @@ function doorLine(status) {
 function settings(version, changed) {
   const dialog = dialogById("settings");
   const body = byId("settings-body");
-  const harnesses = el("div", {}, el("p", { class: "muted" }, "Looking for them\u2026"));
-  async function fill() {
+  const harnesses2 = el("div", {}, el("p", { class: "muted" }, "Looking for them\u2026"));
+  async function fill2() {
     const status = await api("/api/settings");
     let door = doorLine(status);
     const save = async (update) => {
@@ -346,7 +346,7 @@ function settings(version, changed) {
       group(
         "Harnesses",
         el("p", { class: "muted" }, "Claude Code and Codex run agents for the apps that ask for them. Sign in to each once, here."),
-        harnesses
+        harnesses2
       ),
       group("Suggestions", toggle(
         "suggestions-on",
@@ -359,9 +359,120 @@ function settings(version, changed) {
   }
   byId("settings-button").addEventListener("click", () => {
     dialog.showModal();
-    fill().catch(showError);
-    renderHarnesses(harnesses).catch(showError);
+    fill2().catch(showError);
+    renderHarnesses(harnesses2).catch(showError);
   });
+}
+
+// web/launcher/assistant.ts
+async function harnesses() {
+  return api("/api/assistant/harnesses");
+}
+function parse(block) {
+  let name = "message";
+  const data = [];
+  for (const line of block.split("\n")) {
+    if (line.startsWith("event:")) name = line.slice(6).trim();
+    else if (line.startsWith("data:")) data.push(line.slice(5).trim());
+  }
+  return { name, data: data.join("\n") };
+}
+function runTurn(request, events) {
+  let turn = "";
+  let stopped = false;
+  const stop = () => {
+    stopped = true;
+    if (turn) void fetch("/api/assistant/turns/" + turn, { method: "DELETE" }).catch(() => void 0);
+  };
+  const done = (async () => {
+    const response = await fetch("/api/assistant/turns", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(request)
+    });
+    if (!response.ok || !response.body) {
+      const said = await response.json().catch(() => ({}));
+      return { ok: false, text: "", error: said.error ?? "Skalet could not start the request." };
+    }
+    const reader = response.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffered = "";
+    for (; ; ) {
+      const { value, done: ended } = await reader.read();
+      if (ended) break;
+      buffered += value.replaceAll("\r\n", "\n");
+      let at;
+      while ((at = buffered.indexOf("\n\n")) >= 0) {
+        const { name, data } = parse(buffered.slice(0, at));
+        buffered = buffered.slice(at + 2);
+        const value2 = data ? JSON.parse(data) : {};
+        if (name === "turn" && typeof value2.turn === "string") {
+          turn = value2.turn;
+          if (stopped) stop();
+        } else if (name === "text" && typeof value2.text === "string") events.text?.(value2.text);
+        else if (name === "tool") {
+          events.tool?.({ tool: typeof value2.tool === "string" ? value2.tool : "", summary: typeof value2.summary === "string" ? value2.summary : "" });
+        } else if (name === "open" && typeof value2.url === "string") events.open?.(value2.url);
+        else if (name === "session" && typeof value2.session === "string") events.session?.(value2.session);
+        else if (name === "done") return value2;
+      }
+    }
+    return stopped ? { ok: false, text: "", cancelled: true } : { ok: false, text: "", error: "The request ended without its reply." };
+  })();
+  return { done, stop };
+}
+
+// web/launcher/composer-tools.ts
+var RULES = "skalet";
+var KEPT = "skalet.sidebar.harness";
+function fill(select, setting, fallback) {
+  const options = setting?.options ?? [];
+  select.replaceChildren(el("option", { value: "" }, fallback), ...options.map((option) => el("option", { value: option.value }, option.name)));
+  select.hidden = options.length === 0;
+}
+function composerTools(tools) {
+  const harness = el("select", { class: "tool", "aria-label": "Who answers" });
+  const model = el("select", { class: "tool", "aria-label": "Model" });
+  const effort = el("select", { class: "tool", "aria-label": "Reasoning effort" });
+  const stop = el("button", { type: "button", class: "composer-stop", "aria-label": "Stop", title: "Stop" }, "\u25A0");
+  stop.hidden = true;
+  tools.prepend(el("div", { class: "composer-controls" }, harness, model, effort));
+  tools.append(stop);
+  let offered = [];
+  let stopping = null;
+  stop.addEventListener("click", () => stopping?.());
+  function picked() {
+    const chosen = offered.find((one) => one.id === harness.value);
+    fill(model, chosen?.model, "Default model");
+    fill(effort, chosen?.effort, "Default effort");
+  }
+  harness.addEventListener("change", () => {
+    localStorage.setItem(KEPT, harness.value);
+    picked();
+  });
+  return {
+    /** Asks the engine what it offers, and picks the harness chosen last, else the first one ready. */
+    async load() {
+      const { harnesses: list, problem } = await harnesses();
+      offered = list;
+      harness.replaceChildren(...list.map((one) => {
+        const option = el("option", { value: one.id }, one.ready ? one.name : one.name + (one.signIn ? " \xB7 sign in in Settings" : " \xB7 not here"));
+        option.disabled = !one.ready;
+        return option;
+      }), el("option", { value: RULES }, "Skalet"));
+      const ready = list.filter((one) => one.ready).map((one) => one.id);
+      const kept = localStorage.getItem(KEPT);
+      harness.value = kept && (kept === RULES || ready.includes(kept)) ? kept : ready[0] ?? RULES;
+      harness.title = problem ?? (ready.length ? "" : "Sign in to Claude Code or Codex in Settings, and they answer here.");
+      picked();
+    },
+    choice: () => ({ harness: harness.value || RULES, model: model.value, effort: effort.value }),
+    /** Shows Stop while a turn runs, which stop ends; null when none does. */
+    running(stop_) {
+      stopping = stop_;
+      stop.hidden = !stop_;
+      tools.querySelector(".composer-send")?.toggleAttribute("hidden", Boolean(stop_));
+    }
+  };
 }
 
 // web/launcher/workspace.ts
@@ -513,6 +624,11 @@ function sidebar(changed, alone = false) {
     onSelectTask: (id) => void show(id).catch(showError),
     onBack: () => void list().catch(showError),
     onSend: async (draft) => {
+      const choice = tools.choice();
+      if (choice.harness !== RULES) {
+        await ask(draft.trim(), choice);
+        return;
+      }
       const answer = await api("/api/ask", { text: draft.trim() });
       workspace.setDraft("");
       if (answer.open) window.open(answer.open, "_blank", "noopener");
@@ -526,6 +642,51 @@ function sidebar(changed, alone = false) {
     }
   });
   workspace.input.id = "ask";
+  const tools = composerTools(workspace.tools);
+  async function ask(text, choice) {
+    workspace.setDraft("");
+    const { sessions } = await api("/api/sessions");
+    const before = (sessions.find((one) => one.id === SKALET)?.entries ?? []).map(message);
+    const sent = { id: "sent", role: "user", text };
+    const notes = [];
+    let reply = { id: "reply", role: "assistant", text: "\u2026" };
+    const draw = () => workspace.setMessages([...before, sent, ...notes, reply]);
+    draw();
+    const kept = "skalet.sidebar.session." + choice.harness;
+    const session = localStorage.getItem(kept);
+    let openedNow = "";
+    const turn = runTurn({
+      harness: choice.harness,
+      prompt: text,
+      ...choice.model ? { model: choice.model } : {},
+      ...choice.effort ? { effort: choice.effort } : {},
+      ...session ? { session } : {}
+    }, {
+      text: (said) => {
+        reply = { ...reply, text: said };
+        draw();
+      },
+      tool: ({ tool, summary: summary2 }) => {
+        notes.push({ id: "tool" + notes.length, role: "note", text: summary2 || tool });
+        draw();
+      },
+      open: (url) => {
+        openedNow = url;
+        window.open(url, "_blank", "noopener");
+      },
+      session: (id) => localStorage.setItem(kept, id)
+    });
+    tools.running(turn.stop);
+    const end = await turn.done.finally(() => tools.running(null));
+    if (end.ended === "session-not-found") localStorage.removeItem(kept);
+    const after = await show(SKALET);
+    const last = after.find((one) => one.id === SKALET)?.entries.findLast((item) => item.kind === "reply");
+    if (openedNow && last) {
+      opened.set(last.at, openedNow);
+      await show(SKALET);
+    }
+    changed();
+  }
   const chips = el("div", { class: "chips", role: "group", "aria-label": "Suggested messages" });
   panel.insertBefore(chips, panel.querySelector("form"));
   const close = () => {
@@ -563,10 +724,10 @@ function sidebar(changed, alone = false) {
       status.lan ? "Keep guests out" : "Let guests in",
       "What can you do?"
     ];
-    chips.replaceChildren(...asks.map((ask) => {
-      const chip = el("button", { type: "button", class: "chip" }, ask);
+    chips.replaceChildren(...asks.map((ask2) => {
+      const chip = el("button", { type: "button", class: "chip" }, ask2);
       chip.addEventListener("click", () => {
-        workspace.setDraft(ask);
+        workspace.setDraft(ask2);
         workspace.input.form?.requestSubmit();
       });
       return chip;
@@ -592,7 +753,7 @@ function sidebar(changed, alone = false) {
       status: (session.entries.at(-1)?.text ?? "") + " \xB7 " + time(session.updated)
     })));
   }
-  const opening = () => list().then(() => show(SKALET)).then(() => workspace.input.focus(), showError);
+  const opening = () => Promise.all([list().then(() => show(SKALET)), tools.load()]).then(() => workspace.input.focus(), showError);
   if (alone) {
     panel.hidden = false;
     void opening();
