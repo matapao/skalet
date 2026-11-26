@@ -23,7 +23,9 @@ export function checkBinaryTo(to: unknown): BinaryTo {
 
 /** The peer byte for a destination. */
 export function peerOf(to: BinaryTo): number {
-  return to === 'all' ? PEER.all : to === 'leader' ? PEER.leader : to === 'rules' ? PEER.rules : to;
+  if (to === 'all') return PEER.all;
+  if (to === 'leader') return PEER.leader;
+  return to === 'rules' ? PEER.rules : to;
 }
 
 export function checkChannel(channel: unknown): number {

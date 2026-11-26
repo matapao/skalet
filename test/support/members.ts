@@ -88,7 +88,10 @@ export class Member {
   socket: WebSocket | null = null;
   readonly WebSocket: WebSocketConstructor;
 
-  constructor(readonly key: string) {
+  readonly key: string;
+
+  constructor(key: string) {
+    this.key = key;
     this.WebSocket = watched(this);
   }
 

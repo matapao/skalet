@@ -265,7 +265,7 @@ func TestJSONMessagesAndBinaryFramesHaveBudgetsOfTheirOwn(t *testing.T) {
 	a := dial(t, r, ProtocolBin)
 	a.hello(space, "A", Participant, "bin.v1")
 	// Far more binary frames than JSON messages a second: the frames count apart.
-	for i := 0; i < 100; i++ {
+	for i := range 100 {
 		_ = a.conn.WriteBinary(appendMessage([]byte{0}, 16, 1, []byte{byte(i)}, false), time.Now().Add(time.Second))
 	}
 	a.request("space.resync", nil)
@@ -276,7 +276,7 @@ func TestJSONMessagesAndBinaryFramesHaveBudgetsOfTheirOwn(t *testing.T) {
 	case <-time.After(100 * time.Millisecond):
 	}
 	// Past the binary lane's own budget, the connection closes.
-	for i := 0; i < binaryFramesPerSecond; i++ {
+	for range binaryFramesPerSecond {
 		_ = a.conn.WriteBinary([]byte{0}, time.Now().Add(time.Second))
 	}
 	select {

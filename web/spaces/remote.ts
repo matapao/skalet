@@ -332,7 +332,9 @@ export class RemoteSpace implements Space {
       }
       case 'space.leader': {
         // 0 (or null) is no leader: the last participant left.
-        const leader = isMemberNumber(p.leader) ? p.leader : p.leader === 0 || p.leader === null ? null : undefined;
+        let leader: number | null | undefined;
+        if (isMemberNumber(p.leader)) leader = p.leader;
+        else if (p.leader === 0 || p.leader === null) leader = null;
         if (this.features.includes(FEATURE.leader) && leader !== undefined && leader !== this.leader) {
           this.leader = leader;
           this.#events.emit('leader', leader);
@@ -340,7 +342,7 @@ export class RemoteSpace implements Space {
         break;
       }
       case 'space.message': {
-        const from = isMemberNumber(p.from) ? p.from : p.from === 'rules' ? 'rules' : null;
+        const from = isMemberNumber(p.from) || p.from === 'rules' ? p.from : null;
         const channel = whole(p.channel);
         if (from === null || channel === null || channel > 255) break;
         this.#events.emit('message', from, channel, (p.data ?? null) as Json);
@@ -432,7 +434,9 @@ export class RemoteSpace implements Space {
     this.#open({ resume: token }).catch((error: unknown) => {
       if (this.#ended) return;
       if (error instanceof SpaceError && error.rpc !== undefined) {
-        const reason = error.code === 'expired' ? 'credential-expired' : error.code === 'closed' ? 'closed' : 'refused';
+        let reason: ClosedReason = 'refused';
+        if (error.code === 'expired') reason = 'credential-expired';
+        else if (error.code === 'closed') reason = 'closed';
         this.#end(reason, error.message, 0);
       } else this.#scheduleRetry();
     });

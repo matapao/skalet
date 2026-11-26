@@ -18,7 +18,11 @@ interface Held {
 }
 
 /** The SDK's name for a destination. */
-const dest = (to: number): BinaryTo => (to === ALL ? 'all' : to === LEADER ? 'leader' : to === RULES ? 'rules' : to);
+function dest(to: number): BinaryTo {
+  if (to === ALL) return 'all';
+  if (to === LEADER) return 'leader';
+  return to === RULES ? 'rules' : to;
+}
 
 export abstract class Sender extends Emitter<ConnectionEvents> {
   id = 0;

@@ -57,7 +57,9 @@ export function memorySockets(accept: Accept): { WebSocket: WebSocketConstructor
     constructor(url: string, protocols?: string | string[]) {
       this.url = url;
       sockets.add(this);
-      const offered = protocols === undefined ? [] : typeof protocols === 'string' ? [protocols] : [...protocols];
+      let offered: string[] = [];
+      if (typeof protocols === 'string') offered = [protocols];
+      else if (protocols !== undefined) offered = [...protocols];
       this.#server = new Server(this, url);
       setTimeout(() => {
         if (this.readyState !== 0) return;

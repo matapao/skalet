@@ -96,8 +96,10 @@ function lossy(f: Uint8Array, percent: number, S: { lost: number }): Uint8Array 
   return keep.pos > 1 ? keep.view().slice() : null;
 }
 
-const asBytes = (data: unknown): Uint8Array | null =>
-  data instanceof Uint8Array ? data : data instanceof ArrayBuffer ? new Uint8Array(data) : null;
+function asBytes(data: unknown): Uint8Array | null {
+  if (data instanceof Uint8Array) return data;
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : null;
+}
 
 export function netsim(o: NetSim, WebSocket?: WebSocketConstructor): SimSocket {
   const found = WebSocket ?? (globalThis as { WebSocket?: WebSocketConstructor }).WebSocket;

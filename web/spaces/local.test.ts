@@ -105,7 +105,7 @@ test('boundedJson holds Zirbel’s bounds: depth 8 below the root, 256 values, s
   assert.equal(boundedJson('x'.repeat(2049)), false);
   assert.equal(boundedJson({ ['k'.repeat(128)]: 1 }), true);
   assert.equal(boundedJson({ ['k'.repeat(129)]: 1 }), false);
-  // eslint-disable-next-line no-sparse-arrays
+  // eslint-disable-next-line no-sparse-arrays -- a hole is what this checks
   assert.equal(boundedJson([1, , 3]), false, 'holes');
   assert.equal(boundedJson(new Date()), false);
   assert.equal(boundedJson(Object.create(null) as object), true);

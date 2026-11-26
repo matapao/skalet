@@ -130,7 +130,10 @@ class Net extends Sender implements Connection {
       }),
       space.on('closed', (c) => this.#final(c.reason, c.message)),
       bin.on('message', (from, channel, bytes, reliable) => {
-        const peer = from === 'rules' ? RULES : from === 'skalet' ? 0 : from;
+        let peer: number;
+        if (from === 'rules') peer = RULES;
+        else if (from === 'skalet') peer = 0;
+        else peer = from;
         this.dispatch(peer, channel, bytes, 0, bytes.length, reliable);
       }),
     ];

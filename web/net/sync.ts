@@ -81,11 +81,13 @@ class Sync extends Emitter<SessionEvents> implements Session, Ctx {
   readonly #end: () => void;
   #last = clock();
 
-  constructor(
-    readonly app: Hooks,
-    readonly o: SyncOptions,
-  ) {
+  readonly app: Hooks;
+  readonly o: SyncOptions;
+
+  constructor(app: Hooks, o: SyncOptions) {
     super();
+    this.app = app;
+    this.o = o;
     this.mode = o.mode ?? 'snapshot';
     if (!MODES.includes(this.mode)) throw new RangeError('@skalet/net: sync() modes are ' + MODES.join(', '));
     const base = o.json ? json : pack,
@@ -95,12 +97,9 @@ class Sync extends Emitter<SessionEvents> implements Session, Ctx {
       this.#settle = resolve;
     });
     app.me?.(1);
-    this.#m =
-      this.mode === 'lockstep'
-        ? new Lockstep(this)
-        : this.mode === 'actions' || this.mode === 'events'
-          ? new Log(this, this.mode === 'events')
-          : new Snapshots(this, this.mode === 'predict');
+    if (this.mode === 'lockstep') this.#m = new Lockstep(this);
+    else if (this.mode === 'actions' || this.mode === 'events') this.#m = new Log(this, this.mode === 'events');
+    else this.#m = new Snapshots(this, this.mode === 'predict');
     this.#end = loop((now) => {
       // A timer's frame in a hidden page can run after the next frame began.
       const dt = Math.min(Math.max(now - this.#last, 0), 1000);

@@ -32,6 +32,13 @@ export function scenarios(): Scenario[] {
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
 const text = (value: unknown): string => (typeof value === 'string' ? value : '');
 
+/** The binary lane's peer byte for a destination. */
+function peerByte(to: 'all' | 'leader' | 'rules' | number): number {
+  if (to === 'all') return 0;
+  if (to === 'leader') return 255;
+  return to === 'rules' ? 254 : to;
+}
+
 /** Where a scenario runs: a real Skalet's owner front, or the page itself (solo). */
 export type Where = { readonly front: string } | 'solo';
 
@@ -58,10 +65,13 @@ class Run {
   #link = '';
   #invite = '';
 
-  constructor(
-    readonly s: Scenario,
-    readonly where: Where,
-  ) {}
+  readonly s: Scenario;
+  readonly where: Where;
+
+  constructor(s: Scenario, where: Where) {
+    this.s = s;
+    this.where = where;
+  }
 
   async open(): Promise<void> {
     if (this.where === 'solo') return;
@@ -147,7 +157,7 @@ class Run {
       channel = Number(step.channel);
     if (size !== null && size > member.joined.limits.binaryBytes) {
       // Past the SDK's own check, which refuses it: straight onto the member's socket, as another client might.
-      const peer = to === 'all' ? 0 : to === 'leader' ? 255 : to === 'rules' ? 254 : to;
+      const peer = peerByte(to);
       let lenflags = bytes.length * 2;
       const head = [0, channel, peer];
       for (; lenflags >= 128; lenflags = Math.floor(lenflags / 128)) head.push((lenflags % 128) | 128);
@@ -170,7 +180,8 @@ class Run {
     const size = (data as { size?: unknown } | null)?.size;
     if (size === undefined) return null;
     const limit = member.joined.limits.binaryBytes;
-    return size === 'limit' ? limit : size === 'limit+1' ? limit + 1 : Number(size);
+    if (size === 'limit') return limit;
+    return size === 'limit+1' ? limit + 1 : Number(size);
   }
 
   async drop(member: Member): Promise<void> {

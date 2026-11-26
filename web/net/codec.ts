@@ -220,7 +220,8 @@ export class Writer {
 
 function unit(v: number, min: number, max: number): number {
   const t = (v - min) / (max - min);
-  return t > 0 ? (t < 1 ? t : 1) : 0; // NaN becomes 0
+  if (!(t > 0)) return 0; // NaN too
+  return Math.min(t, 1);
 }
 
 /**

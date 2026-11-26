@@ -293,7 +293,9 @@ function checkBinaryTo(to) {
   throw new RangeError("Spaces: send bytes to 'all', 'leader', 'rules' or a member's n (1 to 253).");
 }
 function peerOf(to) {
-  return to === "all" ? PEER.all : to === "leader" ? PEER.leader : to === "rules" ? PEER.rules : to;
+  if (to === "all") return PEER.all;
+  if (to === "leader") return PEER.leader;
+  return to === "rules" ? PEER.rules : to;
 }
 function checkChannel(channel) {
   if (typeof channel === "number" && Number.isInteger(channel) && channel >= 0 && channel <= 255) return channel;
@@ -648,7 +650,7 @@ var BridgedSpace = class _BridgedSpace {
         break;
       }
       case "binary": {
-        const from = isMemberNumber(m.from) ? m.from : m.from === "rules" || m.from === "skalet" ? m.from : null;
+        const from = isMemberNumber(m.from) || m.from === "rules" || m.from === "skalet" ? m.from : null;
         if (from !== null && typeof m.channel === "number" && m.bytes instanceof Uint8Array) {
           this.#lane?.receive(from, m.channel, m.bytes, m.reliable !== false);
         }
@@ -1096,6 +1098,7 @@ var SharedState = class {
 
 // web/spaces/local.ts
 var ME = 1;
+var RULES_REFUSED = `Spaces: a local space's rules are null or '${SHARED_STATE}'.`;
 var NO_RULES = "This space has no rules to act on.";
 var LocalSpace = class {
   id = randomHex(6);
@@ -1119,7 +1122,7 @@ var LocalSpace = class {
   constructor(options) {
     const rules = options.rules ?? null;
     if (rules !== null && rules !== SHARED_STATE) {
-      throw new RangeError("Spaces: a local space's rules are null or '" + SHARED_STATE + "'.");
+      throw new RangeError(RULES_REFUSED);
     }
     const chars = stateChars(options.stateChars);
     const name = checkName(options.name ?? DEFAULT_NAME);
@@ -1248,7 +1251,11 @@ function lengthBytes(len, unreliable) {
 
 // web/spaces/outbox.ts
 var OFFLINE_BYTES = 1 << 20;
-var toOf = (peer) => peer === PEER.all ? "all" : peer === PEER.leader ? "leader" : peer === PEER.rules ? "rules" : peer;
+function toOf(peer) {
+  if (peer === PEER.all) return "all";
+  if (peer === PEER.leader) return "leader";
+  return peer === PEER.rules ? "rules" : peer;
+}
 var Outbox = class {
   #sent = [];
   #waiting = [];
@@ -1692,7 +1699,9 @@ var RemoteSpace = class _RemoteSpace {
         break;
       }
       case "space.leader": {
-        const leader = isMemberNumber(p.leader) ? p.leader : p.leader === 0 || p.leader === null ? null : void 0;
+        let leader;
+        if (isMemberNumber(p.leader)) leader = p.leader;
+        else if (p.leader === 0 || p.leader === null) leader = null;
         if (this.features.includes(FEATURE.leader) && leader !== void 0 && leader !== this.leader) {
           this.leader = leader;
           this.#events.emit("leader", leader);
@@ -1700,7 +1709,7 @@ var RemoteSpace = class _RemoteSpace {
         break;
       }
       case "space.message": {
-        const from = isMemberNumber(p.from) ? p.from : p.from === "rules" ? "rules" : null;
+        const from = isMemberNumber(p.from) || p.from === "rules" ? p.from : null;
         const channel = whole(p.channel);
         if (from === null || channel === null || channel > 255) break;
         this.#events.emit("message", from, channel, p.data ?? null);
@@ -1783,7 +1792,9 @@ var RemoteSpace = class _RemoteSpace {
     this.#open({ resume: token }).catch((error) => {
       if (this.#ended) return;
       if (error instanceof SpaceError && error.rpc !== void 0) {
-        const reason = error.code === "expired" ? "credential-expired" : error.code === "closed" ? "closed" : "refused";
+        let reason = "refused";
+        if (error.code === "expired") reason = "credential-expired";
+        else if (error.code === "closed") reason = "closed";
         this.#end(reason, error.message, 0);
       } else this.#scheduleRetry();
     });

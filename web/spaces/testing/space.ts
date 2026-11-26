@@ -68,7 +68,10 @@ export class TestSpace {
   dropped = 0;
   readonly shared: SharedState | null;
 
-  constructor(readonly o: SpaceOptions) {
+  readonly o: SpaceOptions;
+
+  constructor(o: SpaceOptions) {
+    this.o = o;
     const config = o.config as { stateChars?: unknown } | undefined;
     this.shared = o.rules === 'shared-state-v1' ? new SharedState(stateChars(config?.stateChars)) : null;
   }
@@ -231,7 +234,9 @@ export class TestSpace {
   /** A binary message: peer 0 everyone else, 255 the leader, 254 the rules (none here), or a member's n. */
   route(from: Held, peer: number, channel: number, payload: Uint8Array, unreliable: boolean): void {
     if (peer === 254) return;
-    const to = peer === 0 ? 'all' : peer === 255 ? 'leader' : peer;
+    let to: 'all' | 'leader' | number = peer;
+    if (peer === 0) to = 'all';
+    else if (peer === 255) to = 'leader';
     for (const m of this.targets(from, to)) {
       if (m.link) m.link.message(channel, from.n, payload, unreliable);
       else if (unreliable) this.dropped++;

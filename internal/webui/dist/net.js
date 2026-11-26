@@ -489,7 +489,9 @@ function checkBinaryTo(to) {
   throw new RangeError("Spaces: send bytes to 'all', 'leader', 'rules' or a member's n (1 to 253).");
 }
 function peerOf(to) {
-  return to === "all" ? PEER.all : to === "leader" ? PEER.leader : to === "rules" ? PEER.rules : to;
+  if (to === "all") return PEER.all;
+  if (to === "leader") return PEER.leader;
+  return to === "rules" ? PEER.rules : to;
 }
 function checkChannel(channel) {
   if (typeof channel === "number" && Number.isInteger(channel) && channel >= 0 && channel <= 255) return channel;
@@ -844,7 +846,7 @@ var BridgedSpace = class _BridgedSpace {
         break;
       }
       case "binary": {
-        const from = isMemberNumber(m.from) ? m.from : m.from === "rules" || m.from === "skalet" ? m.from : null;
+        const from = isMemberNumber(m.from) || m.from === "rules" || m.from === "skalet" ? m.from : null;
         if (from !== null && typeof m.channel === "number" && m.bytes instanceof Uint8Array) {
           this.#lane?.receive(from, m.channel, m.bytes, m.reliable !== false);
         }
@@ -1292,6 +1294,7 @@ var SharedState = class {
 
 // web/spaces/local.ts
 var ME = 1;
+var RULES_REFUSED = `Spaces: a local space's rules are null or '${SHARED_STATE}'.`;
 var NO_RULES = "This space has no rules to act on.";
 var LocalSpace = class {
   id = randomHex(6);
@@ -1315,7 +1318,7 @@ var LocalSpace = class {
   constructor(options) {
     const rules = options.rules ?? null;
     if (rules !== null && rules !== SHARED_STATE) {
-      throw new RangeError("Spaces: a local space's rules are null or '" + SHARED_STATE + "'.");
+      throw new RangeError(RULES_REFUSED);
     }
     const chars = stateChars(options.stateChars);
     const name = checkName(options.name ?? DEFAULT_NAME);
@@ -1444,7 +1447,11 @@ function lengthBytes(len, unreliable) {
 
 // web/spaces/outbox.ts
 var OFFLINE_BYTES = 1 << 20;
-var toOf = (peer) => peer === PEER.all ? "all" : peer === PEER.leader ? "leader" : peer === PEER.rules ? "rules" : peer;
+function toOf(peer) {
+  if (peer === PEER.all) return "all";
+  if (peer === PEER.leader) return "leader";
+  return peer === PEER.rules ? "rules" : peer;
+}
 var Outbox = class {
   #sent = [];
   #waiting = [];
@@ -1888,7 +1895,9 @@ var RemoteSpace = class _RemoteSpace {
         break;
       }
       case "space.leader": {
-        const leader = isMemberNumber(p.leader) ? p.leader : p.leader === 0 || p.leader === null ? null : void 0;
+        let leader;
+        if (isMemberNumber(p.leader)) leader = p.leader;
+        else if (p.leader === 0 || p.leader === null) leader = null;
         if (this.features.includes(FEATURE.leader) && leader !== void 0 && leader !== this.leader) {
           this.leader = leader;
           this.#events.emit("leader", leader);
@@ -1896,7 +1905,7 @@ var RemoteSpace = class _RemoteSpace {
         break;
       }
       case "space.message": {
-        const from = isMemberNumber(p.from) ? p.from : p.from === "rules" ? "rules" : null;
+        const from = isMemberNumber(p.from) || p.from === "rules" ? p.from : null;
         const channel = whole(p.channel);
         if (from === null || channel === null || channel > 255) break;
         this.#events.emit("message", from, channel, p.data ?? null);
@@ -1979,7 +1988,9 @@ var RemoteSpace = class _RemoteSpace {
     this.#open({ resume: token }).catch((error) => {
       if (this.#ended) return;
       if (error instanceof SpaceError && error.rpc !== void 0) {
-        const reason = error.code === "expired" ? "credential-expired" : error.code === "closed" ? "closed" : "refused";
+        let reason = "refused";
+        if (error.code === "expired") reason = "credential-expired";
+        else if (error.code === "closed") reason = "closed";
         this.#end(reason, error.message, 0);
       } else this.#scheduleRetry();
     });
@@ -2213,7 +2224,8 @@ var Writer = class {
 };
 function unit(v, min, max) {
   const t = (v - min) / (max - min);
-  return t > 0 ? t < 1 ? t : 1 : 0;
+  if (!(t > 0)) return 0;
+  return Math.min(t, 1);
 }
 var Reader = class {
   buf = EMPTY;
@@ -2371,7 +2383,11 @@ var Emitter2 = class {
 };
 
 // web/net/sender.ts
-var dest = (to) => to === ALL ? "all" : to === LEADER ? "leader" : to === RULES ? "rules" : to;
+function dest(to) {
+  if (to === ALL) return "all";
+  if (to === LEADER) return "leader";
+  return to === RULES ? "rules" : to;
+}
 var Sender = class extends Emitter2 {
   id = 0;
   leaderId = 0;
@@ -2599,7 +2615,10 @@ var Net = class extends Sender {
       }),
       space.on("closed", (c) => this.#final(c.reason, c.message)),
       bin.on("message", (from, channel, bytes, reliable) => {
-        const peer = from === "rules" ? RULES : from === "skalet" ? 0 : from;
+        let peer;
+        if (from === "rules") peer = RULES;
+        else if (from === "skalet") peer = 0;
+        else peer = from;
         this.dispatch(peer, channel, bytes, 0, bytes.length, reliable);
       })
     ];
@@ -2841,7 +2860,10 @@ function lossy(f, percent, S) {
   S.lost += lost;
   return keep.pos > 1 ? keep.view().slice() : null;
 }
-var asBytes = (data) => data instanceof Uint8Array ? data : data instanceof ArrayBuffer ? new Uint8Array(data) : null;
+function asBytes(data) {
+  if (data instanceof Uint8Array) return data;
+  return data instanceof ArrayBuffer ? new Uint8Array(data) : null;
+}
 function netsim(o, WebSocket) {
   const found = WebSocket ?? globalThis.WebSocket;
   if (!found) throw new Error("@skalet/net: this environment has no WebSocket");
@@ -3834,28 +3856,6 @@ function loop(fn) {
 }
 var namesSpace = (href) => /[#&]skalet\.space=/.test(href);
 var Sync = class extends Emitter2 {
-  constructor(app, o) {
-    super();
-    this.app = app;
-    this.o = o;
-    this.mode = o.mode ?? "snapshot";
-    if (!MODES.includes(this.mode)) throw new RangeError("@skalet/net: sync() modes are " + MODES.join(", "));
-    const base = o.json ? json : pack, drawn = o.f32 && !o.json && (this.mode === "snapshot" || this.mode === "predict") ? pack32 : base;
-    this.codec = { state: o.codecs?.state ?? drawn, input: o.codecs?.input ?? drawn, action: o.codecs?.action ?? base };
-    this.ready = new Promise((resolve) => {
-      this.#settle = resolve;
-    });
-    app.me?.(1);
-    this.#m = this.mode === "lockstep" ? new Lockstep(this) : this.mode === "actions" || this.mode === "events" ? new Log(this, this.mode === "events") : new Snapshots(this, this.mode === "predict");
-    this.#end = loop((now) => {
-      const dt = Math.min(Math.max(now - this.#last, 0), 1e3);
-      this.#last = Math.max(this.#last, now);
-      this.#m.frame(now, dt);
-    });
-    this.#join();
-  }
-  app;
-  o;
   mode;
   codec;
   ready;
@@ -3874,6 +3874,30 @@ var Sync = class extends Emitter2 {
   #unhook = null;
   #end;
   #last = clock();
+  app;
+  o;
+  constructor(app, o) {
+    super();
+    this.app = app;
+    this.o = o;
+    this.mode = o.mode ?? "snapshot";
+    if (!MODES.includes(this.mode)) throw new RangeError("@skalet/net: sync() modes are " + MODES.join(", "));
+    const base = o.json ? json : pack, drawn = o.f32 && !o.json && (this.mode === "snapshot" || this.mode === "predict") ? pack32 : base;
+    this.codec = { state: o.codecs?.state ?? drawn, input: o.codecs?.input ?? drawn, action: o.codecs?.action ?? base };
+    this.ready = new Promise((resolve) => {
+      this.#settle = resolve;
+    });
+    app.me?.(1);
+    if (this.mode === "lockstep") this.#m = new Lockstep(this);
+    else if (this.mode === "actions" || this.mode === "events") this.#m = new Log(this, this.mode === "events");
+    else this.#m = new Snapshots(this, this.mode === "predict");
+    this.#end = loop((now) => {
+      const dt = Math.min(Math.max(now - this.#last, 0), 1e3);
+      this.#last = Math.max(this.#last, now);
+      this.#m.frame(now, dt);
+    });
+    this.#join();
+  }
   get me() {
     return this.id;
   }

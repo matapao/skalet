@@ -72,10 +72,13 @@ class Conn implements Link {
   #un: Uint8Array[] = [];
   #scheduled = false;
 
-  constructor(
-    readonly end: ServerEnd,
-    readonly server: SpacesServer,
-  ) {}
+  readonly end: ServerEnd;
+  readonly server: SpacesServer;
+
+  constructor(end: ServerEnd, server: SpacesServer) {
+    this.end = end;
+    this.server = server;
+  }
 
   text(json: string): void {
     if (this.closed) return;

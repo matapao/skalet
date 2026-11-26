@@ -24,6 +24,8 @@ import type {
 } from './types.ts';
 
 const ME = 1;
+/** Why a local space refuses its rules: out here SHARED_STATE is a string, which the check below narrows away. */
+const RULES_REFUSED = `Spaces: a local space's rules are null or '${SHARED_STATE}'.`;
 /** What Skalet answers an act in a space without rules. */
 const NO_RULES = 'This space has no rules to act on.';
 
@@ -51,7 +53,7 @@ export class LocalSpace implements Space {
   constructor(options: JoinOptions) {
     const rules = options.rules ?? null;
     if (rules !== null && rules !== SHARED_STATE) {
-      throw new RangeError("Spaces: a local space's rules are null or '" + SHARED_STATE + "'.");
+      throw new RangeError(RULES_REFUSED);
     }
     const chars = stateChars(options.stateChars);
     const name = checkName(options.name ?? DEFAULT_NAME);

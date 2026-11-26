@@ -306,7 +306,7 @@ class BridgedSpace implements Space {
         break;
       }
       case 'binary': {
-        const from = isMemberNumber(m.from) ? m.from : m.from === 'rules' || m.from === 'skalet' ? m.from : null;
+        const from = isMemberNumber(m.from) || m.from === 'rules' || m.from === 'skalet' ? m.from : null;
         if (from !== null && typeof m.channel === 'number' && m.bytes instanceof Uint8Array) {
           this.#lane?.receive(from, m.channel, m.bytes, m.reliable !== false);
         }

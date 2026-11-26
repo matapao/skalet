@@ -65,7 +65,7 @@ export function bridge(frame: FrameLike, space: Space): () => void {
     doc = '',
     on = true;
   const post = (message: Record<string, unknown>): void => {
-    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a MessagePort has no target origin
+    // A MessagePort has no target origin.
     port?.postMessage(message);
   };
   const unsubscribe = [

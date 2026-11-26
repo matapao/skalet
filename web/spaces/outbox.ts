@@ -19,8 +19,11 @@ interface Sent {
 }
 
 /** The SDK's name for a peer byte. */
-export const toOf = (peer: number): BinaryTo =>
-  peer === PEER.all ? 'all' : peer === PEER.leader ? 'leader' : peer === PEER.rules ? 'rules' : peer;
+export function toOf(peer: number): BinaryTo {
+  if (peer === PEER.all) return 'all';
+  if (peer === PEER.leader) return 'leader';
+  return peer === PEER.rules ? 'rules' : peer;
+}
 
 export class Outbox {
   #sent: Sent[] = [];
