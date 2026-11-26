@@ -4,6 +4,7 @@ import (
 	"strings"
 
 	"skalet.app/skalet/internal/apps"
+	"skalet.app/skalet/internal/harness"
 	"skalet.app/skalet/internal/manifest"
 )
 
@@ -54,9 +55,15 @@ func (s *Server) suggestions(app string) []Suggestion {
 				break
 			}
 		}
-		if app != "" && len(a.Manifest.Harnesses) > 0 {
-			list = append(list, Suggestion{ID: "harness:" + a.ID(), Text: name + " works with " +
-				strings.Join(a.Manifest.Harnesses, " and ") + ": sign in once on the accounts page, and every app can use it."})
+		if app != "" {
+			for _, id := range a.Manifest.Harnesses {
+				// As last checked, without running the harness's program now.
+				d, signedIn := harness.Find(id), s.Harnesses.Known(id)
+				if d != nil && (signedIn == nil || !*signedIn) {
+					list = append(list, Suggestion{ID: "harness:" + a.ID() + ":" + id, Text: name + " works with " + d.Name +
+						": sign in to it once under Harnesses, and every app that asks for it can use it."})
+				}
+			}
 		}
 	}
 	if len(guests) > 0 && !s.Settings.Get().LAN {

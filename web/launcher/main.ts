@@ -1,7 +1,8 @@
-// The launcher: Skalet's main page for its owner, on loopback. It lists the installed apps and opens them, and turns
-// the network on or off for guests.
+// The launcher: Skalet's main page for its owner, on loopback. It lists the installed apps and opens them, signs the
+// owner in to the harnesses, and turns the network on or off for guests.
 import { api } from '../shared/api.ts';
 import { renderApps } from './apps.ts';
+import { renderHarnesses } from './harnesses.ts';
 import { sessionsButton } from './sessions.ts';
 import { hideSuggestions, showSuggestions } from './suggestions.ts';
 import { byId, el, showError } from '../shared/dom.ts';
@@ -37,6 +38,8 @@ async function start() {
   byId('version').textContent = 'Skalet ' + health.skalet;
   document.title = health.name;
   renderNetwork(status);
+  // Checking the harnesses runs their programs: the apps don't wait for it.
+  void renderHarnesses(byId('harnesses')).catch(showError);
   await renderApps(byId('apps'));
   let suggesting = status.suggestions;
   const refresh = () => {

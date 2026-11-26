@@ -6,10 +6,10 @@ var ApiError = class extends Error {
   }
   status;
 };
-async function api(path, body, method = body === void 0 ? "GET" : "POST") {
+async function api(path2, body, method = body === void 0 ? "GET" : "POST") {
   const init = { method, headers: body === void 0 ? {} : { "content-type": "application/json" } };
   if (body !== void 0) init.body = JSON.stringify(body);
-  const response = await fetch(path, init);
+  const response = await fetch(path2, init);
   const text = await response.text();
   let value = null;
   try {
@@ -51,15 +51,15 @@ function icon(app) {
   return box;
 }
 function action(label, run, refresh, kind = "") {
-  const button = el("button", kind ? { class: kind } : {}, label);
-  button.addEventListener("click", () => {
-    button.disabled = true;
+  const button2 = el("button", kind ? { class: kind } : {}, label);
+  button2.addEventListener("click", () => {
+    button2.disabled = true;
     run().then(refresh, (error) => {
       showError(error);
-      button.disabled = false;
+      button2.disabled = false;
     });
   });
-  return button;
+  return button2;
 }
 function row(app, refresh) {
   const guests = app.listeners.filter((listener) => listener.audience === "lan" && listener.url).map((listener) => el("p", { class: "muted" }, "Guests: ", el("a", { href: listener.url ?? "" }, listener.url ?? "")));
@@ -116,6 +116,120 @@ async function renderApps(box) {
   box.replaceChildren(list2, install);
 }
 
+// web/launcher/harnesses.ts
+var POLL_MS = 2e3;
+var polls = /* @__PURE__ */ new Map();
+var path = (harness, rest = "") => "/api/harnesses/" + harness.id + rest;
+function summary(harness) {
+  if (harness.signedIn) return "Signed in.";
+  if (harness.problem) return harness.problem;
+  return harness.signedIn === false ? "Not signed in." : "Whether you are signed in is unknown.";
+}
+function button(label, run, kind = "") {
+  const node = el("button", kind ? { class: kind } : {}, label);
+  node.addEventListener("click", () => {
+    node.disabled = true;
+    run().catch((error) => {
+      showError(error);
+      node.disabled = false;
+    });
+  });
+  return node;
+}
+function signInBox(harness, signIn, show) {
+  if (signIn.state === "failed") return el("p", { class: "problem" }, signIn.error ?? "The sign-in didn't finish.");
+  if (signIn.state !== "waiting") return null;
+  const box = el("div", { class: "sign-in" });
+  box.append(signIn.url ? el(
+    "p",
+    {},
+    "Sign in on ",
+    el("a", { href: signIn.url, target: "_blank", rel: "noopener noreferrer" }, "its page"),
+    signIn.elsewhere ? ", from any device." : "."
+  ) : el("p", { class: "muted" }, "Waiting for its page\u2026"));
+  if (signIn.userCode) box.append(el("p", {}, "Enter this code there: ", el("code", { class: "one-time" }, signIn.userCode)));
+  if (signIn.takesCode) {
+    const input = el("input", { type: "text", id: "code-" + harness.id, autocomplete: "off", spellcheck: "false" });
+    const send = el("button", { class: "primary", type: "submit" }, "Send");
+    const form = el(
+      "form",
+      { class: "row" },
+      el("label", { for: input.id }, "If the page shows a code, paste it here:"),
+      input,
+      send
+    );
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      send.disabled = true;
+      api(path(harness, "/sign-in/code"), { code: input.value }).then(() => poll(harness.id, show, 300), (error) => {
+        showError(error);
+        send.disabled = false;
+      });
+    });
+    box.append(form);
+  }
+  box.append(button("Cancel", () => api(path(harness, "/sign-in"), void 0, "DELETE").then(show)));
+  return box;
+}
+function where(harness, show) {
+  const input = el("input", { type: "text", id: "program-" + harness.id, spellcheck: "false", placeholder: "/full/path/to/" + harness.id });
+  const use = el("button", { type: "submit" }, "Use");
+  const form = el("form", { class: "row" }, el("label", { for: input.id }, "Its program:"), input, use);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    use.disabled = true;
+    api(path(harness, "/program"), { program: input.value.trim() }, "PUT").then(show, (error) => {
+      showError(error);
+      use.disabled = false;
+    });
+  });
+  const details = el("details", {}, el("summary", {}, harness.program ? "Use another program" : "Show Skalet where it is"), form);
+  if (harness.chosen) {
+    details.append(button("Look for it again", () => api(path(harness, "/program"), { program: null }, "PUT").then(show)));
+  }
+  return details;
+}
+function row2(harness, show) {
+  const about = el(
+    "div",
+    {},
+    el("strong", {}, harness.name),
+    " ",
+    el("span", {}, summary(harness)),
+    harness.program ? el("p", { class: "muted" }, (harness.version ?? "") + " \xB7 " + harness.program) : null
+  );
+  const buttons = el("div", { class: "row" });
+  const waiting = harness.signIn?.state === "waiting";
+  if (harness.program && harness.version && !harness.signedIn && !waiting) {
+    const start2 = (elsewhere) => () => api(path(harness, "/sign-in"), { elsewhere }).then(show);
+    buttons.append(button("Sign in", start2(false), "primary"));
+    if (harness.elsewhere) buttons.append(button("Sign in from another device", start2(true)));
+  }
+  if (!harness.program) {
+    buttons.append(el("a", { href: harness.install, target: "_blank", rel: "noopener noreferrer", class: "button" }, "How to install"));
+  }
+  const item = el("li", { id: "harness-" + harness.id }, about, buttons);
+  const signIn = harness.signIn && signInBox(harness, harness.signIn, show);
+  if (signIn) item.append(signIn);
+  item.append(where(harness, show));
+  return item;
+}
+function poll(id, show, after = POLL_MS) {
+  clearTimeout(polls.get(id));
+  polls.set(id, setTimeout(() => {
+    api("/api/harnesses/" + id).then(show, showError);
+  }, after));
+}
+async function renderHarnesses(box) {
+  const { harnesses } = await api("/api/harnesses");
+  const show = (harness) => {
+    document.getElementById("harness-" + harness.id)?.replaceWith(row2(harness, show));
+    if (harness.signIn?.state === "waiting") poll(harness.id, show);
+  };
+  box.replaceChildren(el("ul", { class: "harnesses" }, ...harnesses.map((harness) => row2(harness, show))));
+  for (const harness of harnesses) if (harness.signIn?.state === "waiting") poll(harness.id, show);
+}
+
 // web/launcher/sessions.ts
 var time = (at) => new Date(at).toLocaleString(void 0, { dateStyle: "short", timeStyle: "short" });
 function thread(panel, session, back) {
@@ -160,30 +274,30 @@ async function list(panel, onSuggestions) {
   );
 }
 function sessionsButton(onSuggestions) {
-  const button = byId("sessions-button");
+  const button2 = byId("sessions-button");
   const panel = byId("sessions");
   const close = () => {
     panel.hidden = true;
-    button.setAttribute("aria-expanded", "false");
+    button2.setAttribute("aria-expanded", "false");
   };
-  button.addEventListener("click", () => {
+  button2.addEventListener("click", () => {
     if (!panel.hidden) {
       close();
       return;
     }
     panel.hidden = false;
-    button.setAttribute("aria-expanded", "true");
+    button2.setAttribute("aria-expanded", "true");
     list(panel, onSuggestions).then(() => panel.querySelector("button")?.focus(), showError);
   });
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && !panel.hidden) {
       close();
-      button.focus();
+      button2.focus();
     }
   });
   document.addEventListener("click", (event) => {
-    const path = event.composedPath();
-    if (!panel.hidden && !path.includes(panel) && !path.includes(button)) close();
+    const path2 = event.composedPath();
+    if (!panel.hidden && !path2.includes(panel) && !path2.includes(button2)) close();
   });
 }
 
@@ -253,6 +367,7 @@ async function start() {
   byId("version").textContent = "Skalet " + health.skalet;
   document.title = health.name;
   renderNetwork(status);
+  void renderHarnesses(byId("harnesses")).catch(showError);
   await renderApps(byId("apps"));
   let suggesting = status.suggestions;
   const refresh = () => {

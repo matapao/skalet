@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/harness-program.json",
+  "title": "PUT /api/harnesses/{id}/program: where a harness's program is, by its full path, or null to look for it again",
+  "type": "object",
+  "properties": {
+    "program": { "type": ["string", "null"], "minLength": 1, "maxLength": 4096 }
+  },
+  "required": ["program"],
+  "additionalProperties": false
+}

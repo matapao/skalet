@@ -29,7 +29,7 @@ func FindNode(ctx context.Context) (Node, bool) {
 	defer cancel()
 	// #nosec G204 -- the Node the owner's system or shell names
 	cmd := exec.CommandContext(ctx, node.Program, "-p", "process.versions.node")
-	cmd.Env = append(os.Environ(), node.env()...)
+	cmd.Env = append(os.Environ(), node.Env()...)
 	out, err := cmd.Output()
 	version := strings.TrimSpace(string(out))
 	if err != nil || version == "" || strings.ContainsAny(version, " \n") {
@@ -39,8 +39,8 @@ func FindNode(ctx context.Context) (Node, bool) {
 	return node, true
 }
 
-// env is what running this Node needs in a process's environment.
-func (n Node) env() []string {
+// Env is what running this Node needs in a process's environment.
+func (n Node) Env() []string {
 	if n.Electron {
 		return []string{"ELECTRON_RUN_AS_NODE=1"}
 	}

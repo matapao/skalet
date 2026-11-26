@@ -185,7 +185,7 @@ func (a *App) spawn(ctx context.Context) (*process, error) {
 		node, _ := a.m.findNode(ctx)
 		program = node.Program
 		args = append([]string{filepath.Join(a.Dir, filepath.FromSlash(choice.Way.Node.Entry))}, args...)
-		for _, pair := range node.env() {
+		for _, pair := range node.Env() {
 			name, value, _ := cutPair(pair)
 			extra[name] = value
 		}

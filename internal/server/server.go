@@ -20,6 +20,7 @@ import (
 	"skalet.app/skalet/internal/activity"
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
+	"skalet.app/skalet/internal/harness"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
 	"skalet.app/skalet/internal/paths"
@@ -76,6 +77,8 @@ type Server struct {
 	Spaces   *spaces.Kernel
 	local    *spaces.Local
 	Activity *activity.Store
+	// Harnesses are the drivers of the agent harnesses on this device: Claude Code and Codex.
+	Harnesses *harness.Harnesses
 
 	launcherPort int
 	launcher     *http.Server
@@ -120,6 +123,8 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		return nil, nil, err
 	}
 	s.Activity = activity.Open(s.Data.State("activity.json"))
+	s.Harnesses = harness.New(harness.Options{Account: s.Account, Node: node,
+		Note: func(kind, text string) { s.Activity.Note("harnesses", "Harnesses", kind, text) }})
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
 		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy})
 	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts, Apps: s.doorApps})
@@ -314,6 +319,9 @@ func (s *Server) Hosts() []string {
 }
 
 func (s *Server) shutdown(ctx context.Context) {
+	if s.Harnesses != nil {
+		s.Harnesses.Close()
+	}
 	if s.Spaces != nil {
 		s.Spaces.Dispose()
 	}

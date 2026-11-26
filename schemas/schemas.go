@@ -1,5 +1,5 @@
 // Package schemas holds Skalet's contracts as JSON Schemas, written by hand: the source of what every external input
-// may be. Go validates against them here; TypeScript's types come from the same files (scripts/schema-types.mjs).
+// may be. Go validates against them here.
 package schemas
 
 import (

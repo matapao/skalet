@@ -2,10 +2,12 @@ package server
 
 import (
 	"context"
+	"maps"
 	"net/http"
 
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
+	"skalet.app/skalet/internal/harness"
 	"skalet.app/skalet/internal/spaces"
 	"skalet.app/skalet/internal/version"
 	"skalet.app/skalet/internal/web"
@@ -33,6 +35,7 @@ func (s *Server) openApps(ctx context.Context) error {
 	s.Launcher.Handle("POST /.skalet/mcp", door.ServeHTTP)
 	s.Launcher.Handle("GET /.skalet/mcp", door.ServeHTTP)
 	apps.Routes(s.Launcher, m)
+	harness.Routes(s.Launcher, s.Harnesses)
 	s.Launcher.Handle("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
 		web.Reply(w, http.StatusOK, map[string]any{"sessions": s.Activity.Sessions()})
 	})
@@ -44,12 +47,19 @@ func (s *Server) openApps(ctx context.Context) error {
 	return nil
 }
 
-// appEnv is what an app's service gets to reach Spaces' local socket.
+// appEnv is what an app's service gets of the harnesses its manifest asks for, and to reach Spaces' local socket.
 func (s *Server) appEnv(a *apps.App) map[string]string {
-	if s.local == nil {
-		return nil
+	env := s.Harnesses.HandOver(a.Manifest.Harnesses)
+	if s.local != nil {
+		maps.Copy(env, s.local.LocalEnv(a.ID()))
 	}
-	return s.local.LocalEnv(a.ID())
+	return env
+}
+
+// node is the Node that apps run on, for a harness whose program is npm's wrapper of it.
+func node(ctx context.Context) (string, []string, bool) {
+	found, ok := apps.FindNode(ctx)
+	return found.Program, found.Env(), ok
 }
 
 // spacesFront is Spaces on one of an app's fronts.

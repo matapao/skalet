@@ -161,6 +161,51 @@ code {
 .problem {
   color: var(--danger);
 }
+.harnesses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 1rem;
+}
+.harnesses li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.4rem 0.75rem;
+  align-items: center;
+}
+.harnesses li > .sign-in,
+.harnesses li > details,
+.harnesses li > .problem {
+  grid-column: 1 / -1;
+  margin: 0;
+}
+.harnesses p {
+  margin: 0.2rem 0 0;
+}
+.harnesses summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.harnesses input[type=text] {
+  min-width: 18rem;
+}
+.sign-in {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  padding: 0.6rem 0.8rem;
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+}
+.one-time {
+  font-size: 1.2rem;
+  letter-spacing: 0.08em;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
 .install {
   margin-top: 1rem;
 }
