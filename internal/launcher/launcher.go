@@ -7,6 +7,8 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"strings"
+	"sync"
 
 	"skalet.app/skalet/internal/discovery"
 	"skalet.app/skalet/internal/settings"
@@ -30,8 +32,9 @@ type Options struct {
 
 // Launcher is the owner's handler. Other parts of Skalet add their API routes to it with Handle.
 type Launcher struct {
-	o   Options
-	mux *http.ServeMux
+	o       Options
+	mux     *http.ServeMux
+	tokened sync.Map // the paths HandleTokened added
 }
 
 // Health is GET /api/health: which Skalet answers, so a second start can tell it is the one that owns the folder.
@@ -81,6 +84,15 @@ func (l *Launcher) Handle(pattern string, handler http.HandlerFunc) {
 	l.mux.HandleFunc(pattern, handler)
 }
 
+// HandleTokened adds a route that a bearer token of its own guards: an MCP door, which programs call. The origin check
+// is for pages, and a page can't send another origin that header without a preflight, which the launcher never
+// allows; a program's fetch may look like a page's (Node's sends Sec-Fetch-Mode), so these routes go without it.
+func (l *Launcher) HandleTokened(pattern string, handler http.HandlerFunc) {
+	l.mux.HandleFunc(pattern, handler)
+	_, path, _ := strings.Cut(pattern, " ")
+	l.tokened.Store(path, true)
+}
+
 func (l *Launcher) status() Status {
 	current := l.o.Settings.Get()
 	status := Status{Name: current.Name, LAN: current.LAN, Suggestions: current.Suggestions}
@@ -116,7 +128,7 @@ func (l *Launcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, err)
 		return
 	}
-	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+	if _, tokened := l.tokened.Load(r.URL.Path); !tokened && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		if err := web.CheckOrigin(r, false); err != nil {
 			web.ReplyError(w, err)
 			return

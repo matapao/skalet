@@ -186,3 +186,38 @@ func TestPortsAreAnAppsForGood(t *testing.T) {
 		t.Fatal("a removed app's port, and so its origin, went to another app")
 	}
 }
+
+func TestSkaletsOwnAppsAreItsAlone(t *testing.T) {
+	data := paths.Data(filepath.Join(t.TempDir(), "data"))
+	account := paths.Account(filepath.Join(t.TempDir(), "account"))
+	if err := paths.Private(string(account)); err != nil {
+		t.Fatal(err)
+	}
+	m, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0", System: []string{"own"},
+		Name: func() string { return "skalet-test" }, Hosts: func() []string { return []string{"127.0.0.1"} }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { m.Close(context.Background()) })
+	noted := notes(m)
+	source := scriptApp(t, "own", "sleep 300\n")
+	if _, err := m.Install(context.Background(), source, true); err == nil {
+		t.Fatal("a package installed over one of Skalet's own")
+	}
+	a, err := m.InstallSystem(context.Background(), source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m.List()) != 0 || a.View().Open != nil || noted() != "" {
+		t.Fatalf("Skalet's own app was listed, given a front, or noted: %d %v %q", len(m.List()), a.View().Open, noted())
+	}
+	if found, err := m.Get("own"); err != nil || found != a {
+		t.Fatal("Skalet couldn't find its own app:", err)
+	}
+	if err := m.Remove(context.Background(), "own", false); err == nil {
+		t.Fatal("Skalet's own app was removed")
+	}
+	if _, err := m.InstallSystem(context.Background(), scriptApp(t, "theirs", "sleep 300\n")); err == nil {
+		t.Fatal("a package became one of Skalet's own")
+	}
+}

@@ -7,6 +7,7 @@ import (
 
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
+	"skalet.app/skalet/internal/engine"
 	"skalet.app/skalet/internal/harness"
 	"skalet.app/skalet/internal/spaces"
 	"skalet.app/skalet/internal/version"
@@ -18,12 +19,18 @@ func (s *Server) openApps(ctx context.Context) error {
 	s.Spaces = spaces.New()
 	m, err := apps.Open(ctx, apps.Options{Data: s.Data, Account: s.Account, Version: version.Version,
 		Name: func() string { return s.Settings.Get().Name }, Hosts: s.Hosts, LANHost: firstLAN,
-		Env: s.appEnv, Spaces: s.spacesFront, Changed: s.appChanged,
+		Env: s.appEnv, Spaces: s.spacesFront, Changed: s.appChanged, System: []string{engine.ID},
 		Note: func(id, name, kind, text string) { s.Activity.Note("app:"+id, name, kind, text) }})
 	if err != nil {
 		return err
 	}
 	s.Apps = m
+	// The sidebar's engine, as this binary carries it; a binary built without it answers by rule.
+	if bundle := engine.Bundle(); bundle != nil {
+		if err := engine.Install(ctx, m, s.Data, version.Version, bundle); err != nil {
+			s.Activity.Note("skalet", "Skalet", "engine", "The sidebar's engine couldn't be installed: "+err.Error())
+		}
+	}
 	local, err := s.Spaces.Listen(ctx, s.Account.Run(), localApps{m}, func() string {
 		return web.Loopback(s.launcherPort) + "/.skalet/mcp"
 	})
@@ -32,8 +39,8 @@ func (s *Server) openApps(ctx context.Context) error {
 	}
 	s.local = local
 	door := &spaces.MCPDoor{K: s.Spaces, Guides: guides()}
-	s.Launcher.Handle("POST /.skalet/mcp", door.ServeHTTP)
-	s.Launcher.Handle("GET /.skalet/mcp", door.ServeHTTP)
+	s.Launcher.HandleTokened("POST /.skalet/mcp", door.ServeHTTP)
+	s.Launcher.HandleTokened("GET /.skalet/mcp", door.ServeHTTP)
 	apps.Routes(s.Launcher, m)
 	harness.Routes(s.Launcher, s.Harnesses)
 	s.Launcher.Handle("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
@@ -43,14 +50,24 @@ func (s *Server) openApps(ctx context.Context) error {
 		web.Reply(w, http.StatusOK, map[string]any{"suggestions": s.suggestions(r.URL.Query().Get("app"))})
 	})
 	s.Launcher.Handle("POST /api/ask", s.ask)
+	s.Launcher.HandleTokened("POST "+OwnerPath, s.owner.ServeHTTP)
+	s.Launcher.HandleTokened("GET "+OwnerPath, s.owner.ServeHTTP)
+	s.Launcher.Handle("GET /api/assistant/harnesses", s.assistantHarnesses)
+	s.Launcher.Handle("POST /api/assistant/turns", s.assistantTurn)
+	s.Launcher.Handle("DELETE /api/assistant/turns/{turn}", s.assistantCancel)
 	s.Door.Handle("POST /api/door/join", s.joinByCode)
 	s.OnLAN(m.SetLAN)
 	return nil
 }
 
 // appEnv is what an app's service gets of the harnesses its manifest asks for, and to reach Spaces' local socket.
+// Skalet's engine also gets the owner's tools, which no other app does.
 func (s *Server) appEnv(a *apps.App) map[string]string {
 	env := s.Harnesses.HandOver(a.Manifest.Harnesses)
+	if a.ID() == engine.ID {
+		env["SKALET_OWNER_TOOLS_URL"] = web.Loopback(s.launcherPort) + OwnerPath
+		env["SKALET_OWNER_TOOLS_TOKEN"] = s.owner.token
+	}
 	if s.local != nil {
 		maps.Copy(env, s.local.LocalEnv(a.ID()))
 	}

@@ -79,6 +79,8 @@ type Server struct {
 	Activity *activity.Store
 	// Harnesses are the drivers of the agent harnesses on this device: Claude Code and Codex.
 	Harnesses *harness.Harnesses
+	// owner are the owner's tools, which only Skalet's engine is given.
+	owner *ownerTools
 
 	launcherPort int
 	launcher     *http.Server
@@ -123,6 +125,7 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		return nil, nil, err
 	}
 	s.Activity = activity.Open(s.Data.State("activity.json"))
+	s.owner = &ownerTools{s: s, token: newTurn() + newTurn() + newTurn() + newTurn()}
 	s.Harnesses = harness.New(harness.Options{Account: s.Account, Node: node,
 		Note: func(kind, text string) { s.Activity.Note("harnesses", "Harnesses", kind, text) }})
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },

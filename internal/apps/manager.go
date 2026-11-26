@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -36,6 +37,9 @@ type Options struct {
 	// Note records what happened to an app, for the launcher's sessions: kind is installed, updated, removed, started,
 	// stopped or crashed.
 	Note func(id, name, kind, text string)
+	// System are the ids of Skalet's own apps, as its engine: InstallSystem installs them, from Skalet's own bundle.
+	// No package installs over one, and none is removed, listed or given a front: Skalet reaches its backend itself.
+	System []string
 	// Offline: only installs and removes, with no fronts and no processes, as the skalet command does when no Skalet
 	// runs.
 	Offline bool
@@ -120,9 +124,12 @@ func (m *Manager) findNode(ctx context.Context) (Node, bool) {
 	return m.node, m.hasNode
 }
 
-// openFronts opens an app's owner fronts, and its lan fronts while the LAN is on.
+// system is whether an id is one of Skalet's own apps.
+func (m *Manager) system(id string) bool { return slices.Contains(m.o.System, id) }
+
+// openFronts opens an app's owner fronts, and its lan fronts while the LAN is on. Skalet's own apps get none.
 func (m *Manager) openFronts(ctx context.Context, a *App) error {
-	if m.o.Offline {
+	if m.o.Offline || m.system(a.Manifest.ID) {
 		return nil
 	}
 	for _, name := range a.Manifest.ListenerNames() {
@@ -202,11 +209,11 @@ func (m *Manager) sorted() []*App {
 	return list
 }
 
-// List is every installed app, by id.
+// List is every installed app, by id, but Skalet's own.
 func (m *Manager) List() []*App {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return m.sorted()
+	return slices.DeleteFunc(m.sorted(), func(a *App) bool { return m.system(a.Manifest.ID) })
 }
 
 // Get is an installed app.
@@ -222,6 +229,15 @@ func (m *Manager) Get(id string) (*App, error) {
 // Install installs a package, or updates the installed app with the same id to a newer version (any version with
 // force). Its data stays across an update; its old version stays until the new one is in place.
 func (m *Manager) Install(ctx context.Context, source string, force bool) (*App, error) {
+	return m.install(ctx, source, force, false)
+}
+
+// InstallSystem installs one of Skalet's own apps from Skalet's own bundle, whatever version is there.
+func (m *Manager) InstallSystem(ctx context.Context, source string) (*App, error) {
+	return m.install(ctx, source, true, true)
+}
+
+func (m *Manager) install(ctx context.Context, source string, force, system bool) (*App, error) {
 	if err := os.MkdirAll(m.o.Data.Staging(), 0o700); err != nil {
 		return nil, err
 	}
@@ -231,6 +247,9 @@ func (m *Manager) Install(ctx context.Context, source string, force bool) (*App,
 		return nil, web.Fail(http.StatusUnprocessableEntity, err.Error())
 	}
 	defer func() { _ = os.RemoveAll(staging) }()
+	if m.system(read.ID) != system {
+		return nil, web.Fail(http.StatusForbidden, "The id "+read.ID+" is Skalet's own.")
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	old := m.apps[read.ID]
@@ -274,9 +293,11 @@ func (m *Manager) Install(ctx context.Context, source string, force bool) (*App,
 	if err := m.openFronts(ctx, app); err != nil {
 		app.frontErr = err.Error()
 	}
-	if installed {
+	switch {
+	case system:
+	case installed:
 		m.note(read.ID, read.Name, "updated", fmt.Sprintf("Updated from %s to %s.", record.Version, read.Version))
-	} else {
+	default:
 		m.note(read.ID, read.Name, "installed", fmt.Sprintf("Installed %s %s.", read.Name, read.Version))
 	}
 	if wasRunning || next.Always {
@@ -321,6 +342,9 @@ func (m *Manager) pruneVersions(id string, record Record) {
 // Remove stops an app and removes it. Its data moves to removed-app-data/, unless purge removes it too. Its ports stay
 // its own.
 func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
+	if m.system(id) {
+		return web.Fail(http.StatusForbidden, id+" is Skalet's own: it goes with Skalet.")
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	app, ok := m.apps[id]

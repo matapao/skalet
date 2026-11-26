@@ -18,7 +18,7 @@ import (
 const (
 	maxSessions = 64
 	maxEntries  = 100
-	maxText     = 300
+	maxText     = 2000 // a reply in Skalet's thread is kept whole, up to this
 )
 
 // Entry is one thing that happened.
