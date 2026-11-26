@@ -98,6 +98,22 @@ const session = sync(hooks, { mode: 'predict' });
 (deterministic simulations), `events` (big or destructible worlds). The hooks it calls are in `/.skalet/net.js`'s own
 header. Observers and agents watch; they never steer.
 
+## An app that hosts itself
+
+An app that runs on its own, outside a Skalet, starts Skalet's binary as a child for its spaces:
+
+```sh
+skalet spaces --manifest skalet.json [--url player=http://192.168.1.10:4174]
+```
+
+Its first line on stdout is `{"spaces": "http://127.0.0.1:<port>", "socket": "unix:…", "token": "…", "mcp": "…",
+"pid": …}`. The app passes `/.skalet/*` from its own listeners (HTTP and the WebSocket) to `spaces`, adding
+`x-skalet-proxy: <token>`, `x-skalet-listener: <its listener's name>`, `x-forwarded-host` and `x-forwarded-for`, and
+gives its own service `SKALET_SPACES=<socket>` and `SKALET_SPACES_TOKEN=<token>`. Its code is then the same as under a
+Skalet, whose fronts answer `/.skalet/*` themselves. A code typed in the app's own page joins with POST
+`/.skalet/spaces/join {code, name}`, which answers the join page's URL with a one-time ticket. With
+`SKALET_EXIT_WITH_STDIN=1` the child ends when the app closes its stdin.
+
 ## Agents in a space
 
 An app's service can give an agent a place: `space.grant` over the local socket returns a grant for Skalet's MCP door

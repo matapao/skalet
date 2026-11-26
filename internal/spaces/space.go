@@ -63,6 +63,7 @@ type Member struct {
 type ticket struct {
 	name, role, kind string
 	expires          time.Time
+	member           string // a member's id: the ticket hands that member's place over, rather than holding a new one
 }
 
 func secret() string {
@@ -123,7 +124,24 @@ func (s *Space) Ticket(name, role, kind string, lifetime time.Duration) (string,
 		return "", err
 	}
 	key := secret()
-	s.tickets[key] = ticket{name, role, kind, time.Now().Add(lifetime)}
+	s.tickets[key] = ticket{name, role, kind, time.Now().Add(lifetime), ""}
+	return key, nil
+}
+
+// Handover is a one-time credential for a member's own place, which its holder takes over: the same member, its
+// number, role and state, on another page or device. The member's connection is replaced (4001), and its resume token
+// is a new one, so the page that held the place doesn't take it back.
+func (s *Space) Handover(member string, lifetime time.Duration) (string, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.closed {
+		return "", fail("closed", "This space has closed.")
+	}
+	if s.members[member] == nil {
+		return "", fail("expired", "No such member is in the space.")
+	}
+	key := secret()
+	s.tickets[key] = ticket{expires: time.Now().Add(lifetime), member: member}
 	return key, nil
 }
 
@@ -136,7 +154,7 @@ func (s *Space) room(role string, n int) *jsonrpc.Error {
 		}
 	}
 	for _, t := range s.tickets {
-		if t.role == role {
+		if t.member == "" && t.role == role {
 			used++
 		}
 	}
@@ -213,6 +231,14 @@ func (s *Space) place(c Credential) (*Member, *jsonrpc.Error) {
 			return nil, fail("expired", "This ticket has expired or was used. Join again.")
 		}
 		delete(s.tickets, c.Ticket)
+		if t.member != "" {
+			m := s.members[t.member]
+			if m == nil {
+				return nil, fail("expired", "That place has gone. Join again.")
+			}
+			m.resume = secret()
+			return m, nil
+		}
 		name, role, kind = t.name, t.role, t.kind
 		if err := s.room(role, 1); err != nil {
 			return nil, err

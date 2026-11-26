@@ -12,6 +12,7 @@ import (
 	"skalet.app/skalet/internal/spaces"
 	"skalet.app/skalet/internal/version"
 	"skalet.app/skalet/internal/web"
+	"skalet.app/skalet/skills"
 )
 
 // openApps opens Spaces, the installed apps, their API on the launcher, and their lan fronts with the LAN switch.
@@ -38,7 +39,7 @@ func (s *Server) openApps(ctx context.Context) error {
 		return err
 	}
 	s.local = local
-	door := &spaces.MCPDoor{K: s.Spaces, Guides: guides()}
+	door := &spaces.MCPDoor{K: s.Spaces, Guides: skills.Guides()}
 	s.Launcher.HandleTokened("POST /.skalet/mcp", door.ServeHTTP)
 	s.Launcher.HandleTokened("GET /.skalet/mcp", door.ServeHTTP)
 	apps.Routes(s.Launcher, m)

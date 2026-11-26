@@ -51,7 +51,9 @@ The service may open and run spaces itself, as a page may:
 
 - `space.open` `{rules, listener, members?, code?, binary?, config?, graceSeconds?}`: returns `{space, link, code?}`.
 - `space.list`, `space.info` `{space}`, `space.close` `{space}`: its own spaces only.
-- `space.ticket` `{space, name, role, ttl?}`: a single-use link for one member.
+- `space.ticket` `{space, name, role, ttl?}`: a single-use link for one member. With `{space, member}` instead, a
+  single-use link that hands that member's own place over to another page or device (a phone's place shown on the
+  TV): the same member, number, role and state; its old page is told it was replaced (4001), and can't take it back.
 - `space.grant` `{space, name, role, ttl?}`: a place for an agent, through the MCP door; `space.revoke` `{grant}`.
 
 ## Bounds

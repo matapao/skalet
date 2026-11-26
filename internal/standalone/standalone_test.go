@@ -1,0 +1,177 @@
+package standalone
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"net/http"
+	"net/url"
+	"strings"
+	"testing"
+	"time"
+
+	"skalet.app/skalet/internal/manifest"
+	"skalet.app/skalet/internal/ws"
+)
+
+const game = `{"manifest":"app.v0","id":"game","name":"Game","version":"0.1.0","description":"A game that hosts itself.",
+"requires":{"skalet":">=0.1.0"},"run":{"static":{"root":"web"}},
+"listeners":{"editor":{"audience":"owner"},"player":{"audience":"lan"}},
+"spaces":{"builtin":["shared-state-v1"],"open":["owner","lan"],"join":{"player":"/join"}}}`
+
+// proxied are the headers the app's proxy adds to what it passes on.
+func proxied(started Started, listener string) map[string]string {
+	return map[string]string{"x-skalet-proxy": started.Token, "x-skalet-listener": listener,
+		"x-forwarded-host": "192.168.1.10:4174", "x-forwarded-for": "192.168.1.20"}
+}
+
+func start(t *testing.T) Started {
+	t.Helper()
+	m, err := manifest.Parse([]byte(game))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	reader, writer := io.Pipe()
+	done := make(chan error, 1)
+	go func() { done <- Run(ctx, Options{Manifest: m, Out: writer}) }()
+	t.Cleanup(func() {
+		cancel()
+		if err := <-done; err != nil {
+			t.Error(err)
+		}
+	})
+	line, err := bufio.NewReader(reader).ReadString('\n')
+	if err != nil {
+		t.Fatal(err)
+	}
+	go func() { _, _ = io.Copy(io.Discard, reader) }()
+	var started Started
+	if err := json.Unmarshal([]byte(line), &started); err != nil || started.Token == "" || !strings.HasPrefix(started.Spaces, "http://127.0.0.1:") {
+		t.Fatal(line, err)
+	}
+	return started
+}
+
+func call(t *testing.T, method, address, body string, header map[string]string) (int, string) {
+	t.Helper()
+	request, err := http.NewRequestWithContext(context.Background(), method, address, strings.NewReader(body))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, value := range header {
+		request.Header.Set(name, value)
+	}
+	if body != "" {
+		request.Header.Set("content-type", "application/json")
+	}
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = response.Body.Close() }()
+	data, _ := io.ReadAll(response.Body)
+	return response.StatusCode, string(data)
+}
+
+// service is the app's own service on the kernel's local socket.
+func service(t *testing.T, started Started) func(method string, params any) map[string]any {
+	t.Helper()
+	conn, err := (&net.Dialer{}).DialContext(context.Background(), "unix", strings.TrimPrefix(started.Socket, "unix:"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = conn.Close() })
+	lines := bufio.NewScanner(conn)
+	id := 0
+	return func(method string, params any) map[string]any {
+		id++
+		line, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+		if _, err := conn.Write(append(line, '\n')); err != nil {
+			t.Fatal(err)
+		}
+		_ = conn.SetReadDeadline(time.Now().Add(3 * time.Second))
+		for lines.Scan() {
+			var reply map[string]any
+			if json.Unmarshal(lines.Bytes(), &reply) == nil && reply["id"] == float64(id) {
+				return reply
+			}
+		}
+		t.Fatal("no answer to", method)
+		return nil
+	}
+}
+
+func TestAnAppHostsItsOwnSpaces(t *testing.T) {
+	started := start(t)
+	if status, _ := call(t, "GET", started.Spaces+"/health", "", nil); status != 200 {
+		t.Fatal("health:", status)
+	}
+	// Only through the app's proxy, by one of its listeners.
+	if status, _ := call(t, "GET", started.Spaces+"/.skalet/spaces.js", "", nil); status != 403 {
+		t.Fatal("the SDK without the app's token:", status)
+	}
+	if status, _ := call(t, "GET", started.Spaces+"/.skalet/spaces.js", "", proxied(started, "nowhere")); status != 403 {
+		t.Fatal("a listener the app hasn't:", status)
+	}
+	if status, body := call(t, "GET", started.Spaces+"/.skalet/net.js", "", proxied(started, "player")); status != 200 || !strings.Contains(body, "sync") {
+		t.Fatal("the SDK through the proxy:", status, len(body))
+	}
+	// The service opens a session; its link is the player listener's, as the proxy forwarded its host.
+	ask := service(t, started)
+	if reply := ask("app.hello", map[string]any{"token": started.Token, "protocol": 1}); reply["error"] != nil {
+		t.Fatal(reply)
+	}
+	reply := ask("space.open", map[string]any{"rules": "shared-state-v1", "listener": "player", "code": true})
+	opened, _ := reply["result"].(map[string]any)
+	link, _ := opened["link"].(string)
+	code, _ := opened["code"].(string)
+	if !strings.HasPrefix(link, "http://192.168.1.10:4174/join#skalet.space=") || len(code) != 4 {
+		t.Fatal(reply)
+	}
+	// A guest's page joins through the proxy, and acts.
+	fragment, _ := url.ParseQuery(link[strings.Index(link, "#")+1:])
+	header := http.Header{}
+	for name, value := range proxied(started, "player") {
+		header.Set(name, value)
+	}
+	conn, err := ws.DialHeader(context.Background(), strings.Replace(started.Spaces, "http:", "ws:", 1)+"/.skalet/spaces",
+		"http://192.168.1.10:4174", []string{"skalet.spaces.v1.json"}, 1<<20, header)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(conn.CloseNow)
+	hello, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "space.hello", "params": map[string]any{
+		"protocol": 1, "space": fragment.Get("skalet.space"), "features": []string{},
+		"credential": map[string]any{"invite": fragment.Get("skalet.invite"), "name": "Kari", "role": "participant"}}})
+	act, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "method": "space.act", "params": map[string]any{"seq": 1, "action": "hi"}})
+	deadline := time.Now().Add(3 * time.Second)
+	if err := conn.Write(hello, deadline); err != nil {
+		t.Fatal(err)
+	}
+	acted, seen := false, ""
+	for !strings.Contains(seen, `"hi"`) {
+		_, data, err := conn.Read(context.Background())
+		if err != nil {
+			t.Fatal("the socket ended:", err, seen)
+		}
+		seen = string(data)
+		if strings.Contains(seen, `"result"`) && !acted {
+			acted = true
+			if err := conn.Write(act, deadline); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	// The app's own code box gives a place by the code, on the player listener only.
+	body := `{"code":"` + code + `","name":"Ola"}`
+	if status, answer := call(t, "POST", started.Spaces+"/.skalet/spaces/join", body, proxied(started, "player")); status != 200 ||
+		!strings.Contains(answer, `"url":"http://192.168.1.10:4174/join#skalet.space=`) || !strings.Contains(answer, "skalet.ticket=") {
+		t.Fatal(status, answer)
+	}
+	if status, _ := call(t, "POST", started.Spaces+"/.skalet/spaces/join", body, proxied(started, "editor")); status != 404 {
+		t.Fatal("a code joined by another listener:", status)
+	}
+}

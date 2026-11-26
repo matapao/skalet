@@ -18,6 +18,11 @@ import (
 // Dial opens a WebSocket to a ws:// address, offering protocols in order and sending origin ("" sends none). It is
 // the client side, for tests and for one Skalet reaching another: plain ws only, as Skalet's fronts speak it.
 func Dial(ctx context.Context, address, origin string, protocols []string, readLimit int64) (*Conn, error) {
+	return DialHeader(ctx, address, origin, protocols, readLimit, nil)
+}
+
+// DialHeader is Dial with more headers on the handshake, as a proxy in front of Skalet adds its own.
+func DialHeader(ctx context.Context, address, origin string, protocols []string, readLimit int64, header http.Header) (*Conn, error) {
 	target, err := url.Parse(address)
 	if err != nil || target.Scheme != "ws" {
 		return nil, errors.New("dial a ws:// address")
@@ -37,6 +42,11 @@ func Dial(ctx context.Context, address, origin string, protocols []string, readL
 	}
 	if len(protocols) > 0 {
 		request += "Sec-WebSocket-Protocol: " + strings.Join(protocols, ", ") + "\r\n"
+	}
+	for name, values := range header {
+		for _, value := range values {
+			request += name + ": " + strings.NewReplacer("\r", "", "\n", "").Replace(value) + "\r\n"
+		}
 	}
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
 	if _, err := conn.Write([]byte(request + "\r\n")); err != nil {

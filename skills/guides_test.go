@@ -1,4 +1,4 @@
-package server
+package skills
 
 import (
 	"strings"
@@ -7,7 +7,7 @@ import (
 
 func TestTheSpacesSkillIsServedToAgents(t *testing.T) {
 	found := map[string]string{}
-	for _, guide := range guides() {
+	for _, guide := range Guides() {
 		if guide.Description == "" || !strings.HasPrefix(guide.URI, "skalet://skills/spaces/") {
 			t.Errorf("%s says nothing of itself", guide.URI)
 		}

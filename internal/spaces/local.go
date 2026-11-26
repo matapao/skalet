@@ -302,12 +302,23 @@ func (l *Local) handleSpace(_ context.Context, space *Space, m *jsonrpc.Message)
 		return map[string]any{}, nil
 	case "space.ticket", "space.grant":
 		var p struct {
-			Name string `json:"name"`
-			Role string `json:"role"`
-			TTL  int    `json:"ttl"`
+			Name   string `json:"name"`
+			Role   string `json:"role"`
+			TTL    int    `json:"ttl"`
+			Member string `json:"member"`
 		}
-		if json.Unmarshal(m.Params, &p) != nil || p.Name == "" || len(p.Name) > 24 || (p.Role != Participant && p.Role != Observer) {
-			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, m.Method+" takes {space, name, role, ttl?}.")
+		decoded := json.Unmarshal(m.Params, &p) == nil
+		if decoded && m.Method == "space.ticket" && p.Member != "" {
+			// A member's own place, handed over to another page or device.
+			ticket, err := space.Handover(p.Member, codeTicket)
+			if err != nil {
+				return nil, asError(err)
+			}
+			return map[string]any{"ticket": ticket, "link": l.apps.Link(space.App, space.Listener) + "#skalet.space=" +
+				space.ID + "&skalet.ticket=" + ticket}, nil
+		}
+		if !decoded || p.Name == "" || len(p.Name) > 24 || (p.Role != Participant && p.Role != Observer) {
+			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, m.Method+" takes {space, name, role, ttl?}, or for a ticket {space, member}.")
 		}
 		if m.Method == "space.ticket" {
 			ticket, err := space.Ticket(p.Name, p.Role, Person, codeTicket)

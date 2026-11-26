@@ -25,7 +25,7 @@ pnpm build:binaries linux/arm64  # cross-compiled binaries in bin/ (os/arch[/arm
 
 | Path | Role |
 | --- | --- |
-| `cmd/skalet` | the command: `serve` (the default), `install`, `update`, `remove`, `list`, `start`, `stop`, `logs`, `version` |
+| `cmd/skalet` | the command: `serve` (the default), `install`, `update`, `remove`, `list`, `start`, `stop`, `logs`, `spaces`, `version` |
 | `internal/paths`, `lock`, `device` | the data and account folders and their checks; the single-instance claim; platform, memory, LAN addresses |
 | `internal/web` | HTTP helpers: headers, bodies, Host and Origin checks, binding, connection caps, errors |
 | `internal/server` | one running Skalet: the claim, the launcher's API, the door, the apps, Spaces, the sidebar, shutdown |
@@ -38,6 +38,7 @@ pnpm build:binaries linux/arm64  # cross-compiled binaries in bin/ (os/arch[/arm
 | `internal/activity` | the sessions and their threads, behind the launcher's sidebar |
 | `internal/ws`, `jsonrpc` | RFC 6455 with subprotocols; JSON-RPC 2.0 |
 | `internal/spaces` | the Spaces kernel and its transports (WebSocket, local socket, MCP); `rules/` (shared-state-v1) |
+| `internal/standalone` | `skalet spaces`: Spaces for an app that hosts itself, behind the app's own listeners |
 | `internal/webui` | the embedded web build |
 | `web/launcher`, `web/door` | the launcher's and the door's pages |
 | `web/spaces`, `web/net` | `skalet.spaces`, the browser SDK with its solo space; `@skalet/net`, zirbel-net moved |

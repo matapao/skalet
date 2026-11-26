@@ -373,3 +373,51 @@ func TestAMemberBackHearsItsWelcomeBeforeWhatWaitedForIt(t *testing.T) {
 		time.Sleep(10 * time.Millisecond)
 	}
 }
+
+func TestAHandoverMovesAMembersPlaceToAnotherPage(t *testing.T) {
+	r := newRig(t, testApp(manifest.Limits{}))
+	space := r.open(t, Open{Listener: "main"})
+	laptop := dial(t, r)
+	welcome := laptop.hello(space, "Kari", Participant)
+	member, _ := welcome["member"].(map[string]any)
+	id, _ := member["id"].(string)
+	resume, _ := welcome["resume"].(string)
+	ticket, err := space.Handover(id, time.Minute)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The TV takes the place over: the same member, its number and name.
+	tv := dial(t, r)
+	tv.request("space.hello", map[string]any{"protocol": 1, "space": space.ID, "credential": map[string]any{"ticket": ticket},
+		"features": []string{}})
+	reply := tv.expect(answer)
+	result, _ := reply["result"].(map[string]any)
+	took, _ := result["member"].(map[string]any)
+	if took["id"] != id || took["n"] != member["n"] || took["name"] != "Kari" || result["resume"] == resume {
+		t.Fatalf("the TV got %v, with resume %v", took, result["resume"])
+	}
+	select {
+	case <-laptop.closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("the laptop's page kept the place")
+	}
+	if code := laptop.conn.PeerCloseCode(); code != CloseReplaced {
+		t.Fatal("the laptop's page closed with", code)
+	}
+	space.mu.Lock()
+	members := len(space.members)
+	space.mu.Unlock()
+	if members != 1 {
+		t.Fatal("a hand-over took a place of its own:", members)
+	}
+	// The laptop's resume token is gone with the place, and the ticket was for once.
+	again := dial(t, r)
+	again.request("space.hello", map[string]any{"protocol": 1, "space": space.ID, "credential": map[string]any{"resume": resume},
+		"features": []string{}})
+	if refused := again.expect(answer); refused["error"] == nil {
+		t.Fatal("the old resume token took the place back:", refused)
+	}
+	if _, err := space.Handover("nobody", time.Minute); err == nil {
+		t.Fatal("a hand-over for no member")
+	}
+}

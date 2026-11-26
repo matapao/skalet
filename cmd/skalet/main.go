@@ -27,6 +27,9 @@ Commands:
   remove <id>            remove an app; its data moves aside (--purge: removed too)
   start|stop|restart <id>
   logs <id>              an app's log
+  spaces --manifest <skalet.json> [--url listener=http://host:port]
+                         Spaces for an app that hosts itself: prints its start line, serves until stopped
+                         (SKALET_EXIT_WITH_STDIN=1: until stdin closes)
   version                print Skalet's version
 
 Every command takes --data DIR (default SKALET_DATA or ~/.skalet).
@@ -49,6 +52,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = serve(args, stdout, stderr)
 	case "list", "install", "update", "remove", "start", "stop", "restart", "logs":
 		err = appCommand(command, args, stdout, stderr)
+	case "spaces":
+		err = spacesCommand(args, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, version.Version)
 	case "help":
