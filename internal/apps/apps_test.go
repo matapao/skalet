@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -54,11 +55,28 @@ func manager(t *testing.T) (*Manager, paths.Data) {
 	return m, data
 }
 
+// notes has the manager keep what it notes, as the launcher's sessions get it, as id:kind in order.
+func notes(m *Manager) func() string {
+	var mu sync.Mutex
+	var noted []string
+	m.o.Note = func(id, _, kind, _ string) {
+		mu.Lock()
+		defer mu.Unlock()
+		noted = append(noted, id+":"+kind)
+	}
+	return func() string {
+		mu.Lock()
+		defer mu.Unlock()
+		return strings.Join(noted, ",")
+	}
+}
+
 func TestACrashingServiceBacksOffThenStops(t *testing.T) {
 	saved := backoff
 	backoff = []time.Duration{10 * time.Millisecond}
 	t.Cleanup(func() { backoff = saved })
 	m, _ := manager(t)
+	noted := notes(m)
 	a, err := m.Install(context.Background(), scriptApp(t, "crasher", "exit 3\n"), false)
 	if err != nil {
 		t.Fatal(err)
@@ -83,6 +101,9 @@ func TestACrashingServiceBacksOffThenStops(t *testing.T) {
 	if err := a.Ensure(context.Background()); err == nil || !strings.Contains(err.Error(), "stopped after crashing") {
 		t.Fatal("a crashed app started again without its owner:", err)
 	}
+	if !strings.HasPrefix(noted(), "crasher:installed,crasher:crashed") { // it never answered, so never started
+		t.Fatal("the sessions heard:", noted())
+	}
 	// The owner's start counts again from nothing.
 	_ = a.Start(context.Background())
 	if state, _ := a.State(); state == Crashed {
@@ -92,6 +113,7 @@ func TestACrashingServiceBacksOffThenStops(t *testing.T) {
 
 func TestStoppingEndsTheWholeProcessGroup(t *testing.T) {
 	m, data := manager(t)
+	noted := notes(m)
 	marker := filepath.Join(t.TempDir(), "child.pid")
 	script := "sleep 300 &\necho $! > " + marker + "\nexec python3 -I -c 'import http.server,os;" +
 		"a=os.environ[\"SKALET_LISTEN_MAIN\"].rsplit(\":\",1);" +
@@ -123,6 +145,9 @@ func TestStoppingEndsTheWholeProcessGroup(t *testing.T) {
 	}
 	if log, _ := os.ReadFile(filepath.Join(data.Logs(), "group.log")); !strings.Contains(string(log), "stopped") { // #nosec G304 -- the test's log
 		t.Fatal(string(log))
+	}
+	if noted() != "group:installed,group:started,group:stopped" {
+		t.Fatal("the sessions heard:", noted())
 	}
 }
 

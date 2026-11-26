@@ -17,15 +17,17 @@ import (
 
 // Settings are what state/settings.json holds (schemas/settings.schema.json).
 type Settings struct {
-	Version int    `json:"version"`
-	Name    string `json:"name"`
-	LAN     bool   `json:"lan"`
+	Version     int    `json:"version"`
+	Name        string `json:"name"`
+	LAN         bool   `json:"lan"`
+	Suggestions bool   `json:"suggestions,omitempty"`
 }
 
 // Update is what the owner changes (schemas/settings-update.schema.json).
 type Update struct {
-	Name *string `json:"name,omitempty"`
-	LAN  *bool   `json:"lan,omitempty"`
+	Name        *string `json:"name,omitempty"`
+	LAN         *bool   `json:"lan,omitempty"`
+	Suggestions *bool   `json:"suggestions,omitempty"`
 }
 
 // Store keeps the settings in memory and on disk.
@@ -78,6 +80,9 @@ func (s *Store) Apply(data []byte) (Settings, Update, error) {
 	}
 	if update.LAN != nil {
 		next.LAN = *update.LAN
+	}
+	if update.Suggestions != nil {
+		next.Suggestions = *update.Suggestions
 	}
 	if err := files.WriteJSON(s.path, next); err != nil {
 		return Settings{}, update, err

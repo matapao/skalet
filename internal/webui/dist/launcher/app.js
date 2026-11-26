@@ -74,7 +74,11 @@ function row(app, refresh) {
     app.problem ? el("p", { class: "problem" }, app.problem) : null
   );
   const buttons = el("div", { class: "row" });
-  if (app.open) buttons.append(el("a", { href: app.open, target: "_blank", rel: "noopener", class: "button primary" }, "Open"));
+  if (app.open) {
+    const open = el("a", { href: app.open, target: "_blank", rel: "noopener", class: "button primary" }, "Open");
+    open.addEventListener("click", () => document.dispatchEvent(new CustomEvent("skalet:opened", { detail: app.id })));
+    buttons.append(open);
+  }
   if (!app.static) {
     buttons.append(app.state === "running" || app.state === "starting" ? action("Stop", () => api("/api/apps/" + app.id + "/stop", {}), refresh) : action("Start", () => api("/api/apps/" + app.id + "/start", {}), refresh));
     buttons.append(action("Log", async () => {
@@ -92,7 +96,7 @@ function row(app, refresh) {
 async function renderApps(box) {
   const refresh = () => void renderApps(box).catch(showError);
   const { apps } = await api("/api/apps");
-  const list = apps.length ? el("ul", { class: "apps" }, ...apps.map((app) => row(app, refresh))) : el("p", { class: "muted" }, "No apps are installed yet.");
+  const list2 = apps.length ? el("ul", { class: "apps" }, ...apps.map((app) => row(app, refresh))) : el("p", { class: "muted" }, "No apps are installed yet.");
   const file = el("input", { type: "file", accept: ".tgz,application/gzip", id: "package" });
   file.addEventListener("change", () => {
     const chosen = file.files?.[0];
@@ -109,7 +113,118 @@ async function renderApps(box) {
     file,
     el("small", { class: "muted" }, "or ", el("code", {}, "skalet install <folder>"))
   );
-  box.replaceChildren(list, install);
+  box.replaceChildren(list2, install);
+}
+
+// web/launcher/sessions.ts
+var time = (at) => new Date(at).toLocaleString(void 0, { dateStyle: "short", timeStyle: "short" });
+function thread(panel, session, back) {
+  const entries = session.entries.length ? el("ol", { class: "thread" }, ...session.entries.map((entry) => el(
+    "li",
+    {},
+    el("span", { class: "badge " + entry.kind }, entry.kind),
+    " ",
+    entry.text,
+    " ",
+    el("time", { datetime: entry.at }, time(entry.at))
+  ))) : el("p", { class: "muted" }, "Nothing has happened here yet.");
+  const backButton = el("button", {}, "\u2190 All sessions");
+  backButton.addEventListener("click", back);
+  panel.replaceChildren(el("div", { class: "row" }, backButton), el("h2", {}, session.title), entries);
+  backButton.focus();
+}
+async function list(panel, onSuggestions) {
+  const [{ sessions }, status] = await Promise.all([
+    api("/api/sessions"),
+    api("/api/settings")
+  ]);
+  const items = sessions.length ? el("ul", { class: "sessions" }, ...sessions.map((session) => {
+    const open = el(
+      "button",
+      { class: "session" },
+      el("strong", {}, session.title || session.id),
+      el("small", { class: "muted" }, (session.entries.at(-1)?.text ?? "") + " \xB7 " + time(session.updated))
+    );
+    open.addEventListener("click", () => thread(panel, session, () => void list(panel, onSuggestions).catch(showError)));
+    return el("li", {}, open);
+  })) : el("p", { class: "muted" }, "No sessions yet.");
+  const toggle = el("input", { type: "checkbox", id: "suggestions-on" });
+  toggle.checked = status.suggestions;
+  toggle.addEventListener("change", () => {
+    api("/api/settings", { suggestions: toggle.checked }).then((changed) => onSuggestions(changed.suggestions), showError);
+  });
+  panel.replaceChildren(
+    el("h2", {}, "Sessions"),
+    items,
+    el("div", { class: "row footer" }, toggle, el("label", { for: "suggestions-on" }, "Show suggestions at the bottom"))
+  );
+}
+function sessionsButton(onSuggestions) {
+  const button = byId("sessions-button");
+  const panel = byId("sessions");
+  const close = () => {
+    panel.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+  };
+  button.addEventListener("click", () => {
+    if (!panel.hidden) {
+      close();
+      return;
+    }
+    panel.hidden = false;
+    button.setAttribute("aria-expanded", "true");
+    list(panel, onSuggestions).then(() => panel.querySelector("button")?.focus(), showError);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && !panel.hidden) {
+      close();
+      button.focus();
+    }
+  });
+  document.addEventListener("click", (event) => {
+    const path = event.composedPath();
+    if (!panel.hidden && !path.includes(panel) && !path.includes(button)) close();
+  });
+}
+
+// web/launcher/suggestions.ts
+var dismissed = /* @__PURE__ */ new Set();
+async function showSuggestions(changed, app = "") {
+  const bar = byId("suggestions");
+  const { suggestions } = await api("/api/suggestions" + (app ? "?app=" + encodeURIComponent(app) : ""));
+  const shown = suggestions.filter((suggestion) => !dismissed.has(suggestion.id));
+  bar.hidden = shown.length === 0;
+  bar.replaceChildren(...shown.map((suggestion) => {
+    const item = el("div", { class: "suggestion" }, el("span", {}, suggestion.text));
+    const action2 = suggestion.action;
+    if (action2) {
+      const run = el("button", { class: "primary" }, action2.label);
+      run.addEventListener("click", () => {
+        run.disabled = true;
+        api(action2.path, action2.body ?? {}, action2.method).then(() => {
+          dismissed.add(suggestion.id);
+          changed();
+        }, (error) => {
+          showError(error);
+          run.disabled = false;
+        });
+      });
+      item.append(run);
+    }
+    const aside = el("button", { "aria-label": "Put this suggestion aside" }, "\xD7");
+    aside.addEventListener("click", () => {
+      dismissed.add(suggestion.id);
+      item.remove();
+      bar.hidden = bar.childElementCount === 0;
+    });
+    item.append(aside);
+    return item;
+  }));
+}
+function hideSuggestions() {
+  const bar = byId("suggestions");
+  bar.hidden = true;
+  bar.replaceChildren();
 }
 
 // web/launcher/main.ts
@@ -139,5 +254,21 @@ async function start() {
   document.title = health.name;
   renderNetwork(status);
   await renderApps(byId("apps"));
+  let suggesting = status.suggestions;
+  const refresh = () => {
+    void renderApps(byId("apps")).catch(showError);
+    if (suggesting) void showSuggestions(refresh).catch(showError);
+  };
+  sessionsButton((on) => {
+    suggesting = on;
+    if (on) void showSuggestions(refresh).catch(showError);
+    else hideSuggestions();
+  });
+  document.addEventListener("skalet:opened", (event) => {
+    if (suggesting && event instanceof CustomEvent && typeof event.detail === "string") {
+      void showSuggestions(refresh, event.detail).catch(showError);
+    }
+  });
+  if (suggesting) await showSuggestions(refresh);
 }
 start().catch(showError);

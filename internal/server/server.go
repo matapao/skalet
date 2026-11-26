@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	"skalet.app/skalet/internal/activity"
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
 	"skalet.app/skalet/internal/launcher"
@@ -74,6 +75,7 @@ type Server struct {
 	Apps     *apps.Manager
 	Spaces   *spaces.Kernel
 	local    *spaces.Local
+	Activity *activity.Store
 
 	launcherPort int
 	launcher     *http.Server
@@ -117,6 +119,7 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		claim.Release()
 		return nil, nil, err
 	}
+	s.Activity = activity.Open(s.Data.State("activity.json"))
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
 		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy})
 	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts, Apps: s.doorApps})
@@ -181,6 +184,7 @@ func Run(ctx context.Context, o Options, ready func(*Server)) error {
 			return err
 		}
 	}
+	s.Activity.Note("skalet", "Skalet", "skalet", "Skalet "+version.Version+" started.")
 	line, _ := json.Marshal(Started{version.Version, web.Loopback(s.launcherPort), optional(s.DoorURL()), os.Getpid(),
 		string(s.Data)})
 	_, _ = fmt.Fprintln(o.Out, string(line))
@@ -259,6 +263,7 @@ func (s *Server) SetLAN(ctx context.Context, on bool) error {
 	followers := append([]func(context.Context, bool) error{}, s.onLAN...)
 	var err error
 	var closing *http.Server
+	changed := (on && s.door == nil) || (!on && s.door != nil)
 	switch {
 	case on && s.door == nil:
 		err = s.openDoor(ctx)
@@ -266,6 +271,13 @@ func (s *Server) SetLAN(ctx context.Context, on bool) error {
 		closing, s.door = s.door, nil
 	}
 	s.mu.Unlock()
+	if s.Activity != nil && changed && err == nil {
+		text := "The network is off: only this device reaches Skalet."
+		if on {
+			text = "The network is on: guests open apps at " + s.DoorURL() + "."
+		}
+		s.Activity.Note("skalet", "Skalet", "network", text)
+	}
 	if closing != nil {
 		// Its requests still in flight finish on the port they came by, so the port goes only once they have.
 		closeServer(ctx, closing)

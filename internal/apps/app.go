@@ -219,6 +219,7 @@ func (a *App) spawn(ctx context.Context) (*process, error) {
 		return nil, err
 	}
 	a.log.note("running, process %d", proc.cmd.Process.Pid)
+	a.m.note(a.Manifest.ID, a.Manifest.Name, "started", "Started.")
 	return proc, nil
 }
 
@@ -294,10 +295,12 @@ func (a *App) crashedLocked(ctx context.Context, why string) {
 	if len(a.crashes) >= crashLimit {
 		a.state, a.problem = Crashed, fmt.Sprintf("%s; stopped after %d crashes in %s", why, len(a.crashes), crashWindow)
 		a.log.note("%s", a.problem)
+		a.m.note(a.Manifest.ID, a.Manifest.Name, "crashed", a.problem+".")
 		return
 	}
 	delay := backoff[min(len(a.crashes)-1, len(backoff)-1)]
 	a.state, a.problem = Stopped, fmt.Sprintf("%s; restarting in %s", why, delay)
+	a.m.note(a.Manifest.ID, a.Manifest.Name, "crashed", a.problem+".")
 	a.restart = time.AfterFunc(delay, func() {
 		a.mu.Lock()
 		defer a.mu.Unlock()
@@ -335,6 +338,7 @@ func (a *App) Stop(context.Context) error {
 	}
 	a.mu.Unlock()
 	a.log.note("stopped")
+	a.m.note(a.Manifest.ID, a.Manifest.Name, "stopped", "Stopped.")
 	return nil
 }
 

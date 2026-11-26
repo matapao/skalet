@@ -45,9 +45,10 @@ type Health struct {
 
 // Status is GET and POST /api/settings.
 type Status struct {
-	Name string  `json:"name"`
-	LAN  bool    `json:"lan"`
-	Door *string `json:"door"`
+	Name        string  `json:"name"`
+	LAN         bool    `json:"lan"`
+	Door        *string `json:"door"`
+	Suggestions bool    `json:"suggestions"`
 }
 
 // New makes the launcher.
@@ -82,7 +83,7 @@ func (l *Launcher) Handle(pattern string, handler http.HandlerFunc) {
 
 func (l *Launcher) status() Status {
 	current := l.o.Settings.Get()
-	status := Status{Name: current.Name, LAN: current.LAN}
+	status := Status{Name: current.Name, LAN: current.LAN, Suggestions: current.Suggestions}
 	if door := l.o.Door(); door != "" {
 		status.Door = &door
 	}

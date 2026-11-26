@@ -6,7 +6,8 @@
   "properties": {
     "version": { "const": 1 },
     "name": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$" },
-    "lan": { "type": "boolean", "description": "whether guests on the network reach the door and apps' lan listeners" }
+    "lan": { "type": "boolean", "description": "whether guests on the network reach the door and apps' lan listeners" },
+    "suggestions": { "type": "boolean", "description": "whether the launcher shows suggestions at its bottom" }
   },
   "required": ["version", "name", "lan"],
   "additionalProperties": false

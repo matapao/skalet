@@ -8,11 +8,16 @@
 <script type="module" src="/launcher/app.js"></script>
 </head>
 <body>
-<header><h1 id="name">Skalet</h1><small id="version"></small></header>
+<header>
+<h1 id="name">Skalet</h1><small id="version"></small>
+<button id="sessions-button" class="corner" aria-expanded="false" aria-controls="sessions">Sessions</button>
+</header>
+<aside id="sessions" class="panel" aria-label="Sessions" hidden></aside>
 <main>
 <p id="status" role="status"></p>
 <section aria-labelledby="apps-title"><h2 id="apps-title">Apps</h2><div id="apps"><p class="muted">Loading…</p></div></section>
 <section aria-labelledby="network-title"><h2 id="network-title">This network</h2><div id="network"></div></section>
 </main>
+<div id="suggestions" class="suggestions" role="region" aria-label="Suggestions" hidden></div>
 </body>
 </html>

@@ -16,7 +16,8 @@ func (s *Server) openApps(ctx context.Context) error {
 	s.Spaces = spaces.New()
 	m, err := apps.Open(ctx, apps.Options{Data: s.Data, Account: s.Account, Version: version.Version,
 		Name: func() string { return s.Settings.Get().Name }, Hosts: s.Hosts, LANHost: firstLAN,
-		Env: s.appEnv, Spaces: s.spacesFront, Changed: s.appChanged})
+		Env: s.appEnv, Spaces: s.spacesFront, Changed: s.appChanged,
+		Note: func(id, name, kind, text string) { s.Activity.Note("app:"+id, name, kind, text) }})
 	if err != nil {
 		return err
 	}
@@ -32,6 +33,12 @@ func (s *Server) openApps(ctx context.Context) error {
 	s.Launcher.Handle("POST /.skalet/mcp", door.ServeHTTP)
 	s.Launcher.Handle("GET /.skalet/mcp", door.ServeHTTP)
 	apps.Routes(s.Launcher, m)
+	s.Launcher.Handle("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
+		web.Reply(w, http.StatusOK, map[string]any{"sessions": s.Activity.Sessions()})
+	})
+	s.Launcher.Handle("GET /api/suggestions", func(w http.ResponseWriter, r *http.Request) {
+		web.Reply(w, http.StatusOK, map[string]any{"suggestions": s.suggestions(r.URL.Query().Get("app"))})
+	})
 	s.Door.Handle("POST /api/door/join", s.joinByCode)
 	s.OnLAN(m.SetLAN)
 	return nil

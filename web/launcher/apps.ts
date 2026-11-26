@@ -36,7 +36,11 @@ function row(app: AppView, refresh: () => void) {
     el('p', { class: 'muted' }, app.description), ...guests,
     app.problem ? el('p', { class: 'problem' }, app.problem) : null);
   const buttons = el('div', { class: 'row' });
-  if (app.open) buttons.append(el('a', { href: app.open, target: '_blank', rel: 'noopener', class: 'button primary' }, 'Open'));
+  if (app.open) {
+    const open = el('a', { href: app.open, target: '_blank', rel: 'noopener', class: 'button primary' }, 'Open');
+    open.addEventListener('click', () => document.dispatchEvent(new CustomEvent('skalet:opened', { detail: app.id })));
+    buttons.append(open);
+  }
   if (!app.static) {
     buttons.append(app.state === 'running' || app.state === 'starting'
       ? action('Stop', () => api('/api/apps/' + app.id + '/stop', {}), refresh)

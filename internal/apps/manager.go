@@ -33,6 +33,9 @@ type Options struct {
 	Spaces func(a *App, audience, listener string) http.Handler
 	// Changed follows an app that is updated or removed: its spaces close.
 	Changed func(id string, removed bool)
+	// Note records what happened to an app, for the launcher's sessions: kind is installed, updated, removed, started,
+	// stopped or crashed.
+	Note func(id, name, kind, text string)
 	// Offline: only installs and removes, with no fronts and no processes, as the skalet command does when no Skalet
 	// runs.
 	Offline bool
@@ -271,10 +274,21 @@ func (m *Manager) Install(ctx context.Context, source string, force bool) (*App,
 	if err := m.openFronts(ctx, app); err != nil {
 		app.frontErr = err.Error()
 	}
+	if installed {
+		m.note(read.ID, read.Name, "updated", fmt.Sprintf("Updated from %s to %s.", record.Version, read.Version))
+	} else {
+		m.note(read.ID, read.Name, "installed", fmt.Sprintf("Installed %s %s.", read.Name, read.Version))
+	}
 	if wasRunning || next.Always {
 		go func() { _ = app.Ensure(context.WithoutCancel(ctx)) }()
 	}
 	return app, nil
+}
+
+func (m *Manager) note(id, name, kind, text string) {
+	if m.o.Note != nil {
+		m.o.Note(id, name, kind, text)
+	}
 }
 
 // place moves an unpacked package into apps/<id>/<version>, and makes the app's data and private folders.
@@ -321,6 +335,10 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	app.log.close()
 	delete(m.apps, id)
 	delete(m.busy, id)
+	m.note(id, app.Manifest.Name, "removed", "Removed; its data is kept aside.")
+	if purge {
+		m.note(id, app.Manifest.Name, "removed", "Its data is removed too.")
+	}
 	delete(m.records.Apps, id)
 	if err := m.saveApps(); err != nil {
 		return err

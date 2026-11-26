@@ -1,0 +1,67 @@
+package server
+
+import (
+	"strings"
+
+	"skalet.app/skalet/internal/apps"
+	"skalet.app/skalet/internal/manifest"
+)
+
+// Suggestion is what the launcher's bottom bar offers, when the owner has turned suggestions on: a sentence, and an
+// action the launcher can take with one click.
+type Suggestion struct {
+	ID     string  `json:"id"`
+	Text   string  `json:"text"`
+	Action *Action `json:"action,omitempty"`
+}
+
+// Action is a call to the launcher's own API.
+type Action struct {
+	Label  string `json:"label"`
+	Method string `json:"method"`
+	Path   string `json:"path"`
+	Body   any    `json:"body,omitempty"`
+}
+
+// suggestions are what Skalet's state suggests now: for every app, or for the one just opened. They come from rules
+// over the state, not from a model.
+func (s *Server) suggestions(app string) []Suggestion {
+	if !s.Settings.Get().Suggestions || s.Apps == nil {
+		return []Suggestion{}
+	}
+	list := []Suggestion{}
+	all := s.Apps.List()
+	if len(all) == 0 {
+		return append(list, Suggestion{ID: "install", Text: "Install a first app: upload a .tgz below, or run skalet install <folder>."})
+	}
+	guests := []string{}
+	for _, a := range all {
+		if app != "" && a.ID() != app {
+			continue
+		}
+		state, problem := a.State()
+		name := a.Manifest.Name
+		switch {
+		case state == apps.Crashed:
+			list = append(list, Suggestion{ID: "start:" + a.ID(), Text: name + " stopped after crashing. Its log says why.",
+				Action: &Action{Label: "Start " + name + " again", Method: "POST", Path: "/api/apps/" + a.ID() + "/start"}})
+		case problem != "" && state != apps.Running:
+			list = append(list, Suggestion{ID: "problem:" + a.ID(), Text: name + ": " + problem + "."})
+		}
+		for _, listener := range a.Manifest.Listeners {
+			if listener.Audience == manifest.LAN {
+				guests = append(guests, name)
+				break
+			}
+		}
+		if app != "" && len(a.Manifest.Harnesses) > 0 {
+			list = append(list, Suggestion{ID: "harness:" + a.ID(), Text: name + " works with " +
+				strings.Join(a.Manifest.Harnesses, " and ") + ": sign in once on the accounts page, and every app can use it."})
+		}
+	}
+	if len(guests) > 0 && !s.Settings.Get().LAN {
+		list = append(list, Suggestion{ID: "lan", Text: "Guests on this network could open " + strings.Join(guests, ", ") + ".",
+			Action: &Action{Label: "Let them in", Method: "POST", Path: "/api/settings", Body: map[string]bool{"lan": true}}})
+	}
+	return list
+}

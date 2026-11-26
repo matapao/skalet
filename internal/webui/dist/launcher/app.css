@@ -24,6 +24,9 @@
 * {
   box-sizing: border-box;
 }
+[hidden] {
+  display: none !important;
+}
 body {
   margin: 0;
   background: var(--paper);
@@ -170,6 +173,90 @@ code {
   padding: 0.5rem;
   font-size: 0.8rem;
   white-space: pre-wrap;
+}
+header .corner {
+  margin-left: auto;
+}
+.panel {
+  position: fixed;
+  top: 4.25rem;
+  right: 1rem;
+  width: min(26rem, calc(100vw - 2rem));
+  max-height: 70vh;
+  overflow: auto;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 1rem;
+  box-shadow: 0 8px 30px rgb(0 0 0 / 0.18);
+  z-index: 10;
+}
+.panel h2 {
+  margin: 0.5rem 0;
+  font-size: 1.05rem;
+}
+.sessions,
+.thread {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+.session {
+  width: 100%;
+  text-align: left;
+  display: grid;
+  gap: 0.1rem;
+}
+.thread li {
+  border-left: 3px solid var(--line);
+  padding-left: 0.6rem;
+}
+.thread time {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.badge {
+  font-size: 0.72rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0 0.45rem;
+  color: var(--muted);
+}
+.badge.crashed {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.footer {
+  margin-top: 0.9rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--line);
+}
+.suggestions {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 0.6rem;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 0.75rem 1rem;
+  background: var(--card);
+  border-top: 1px solid var(--line);
+  z-index: 5;
+}
+.suggestion {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 0.3rem 0.4rem 0.3rem 0.9rem;
+}
+main {
+  padding-bottom: 6rem;
 }
 
 /* web/launcher/app.css */

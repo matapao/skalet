@@ -2,10 +2,12 @@
 // the network on or off for guests.
 import { api } from '../shared/api.ts';
 import { renderApps } from './apps.ts';
+import { sessionsButton } from './sessions.ts';
+import { hideSuggestions, showSuggestions } from './suggestions.ts';
 import { byId, el, showError } from '../shared/dom.ts';
 
 type Health = { skalet: string; name: string };
-type Status = { name: string; lan: boolean; door: string | null };
+type Status = { name: string; lan: boolean; door: string | null; suggestions: boolean };
 
 function renderNetwork(status: Status) {
   const box = byId('network');
@@ -36,6 +38,23 @@ async function start() {
   document.title = health.name;
   renderNetwork(status);
   await renderApps(byId('apps'));
+  let suggesting = status.suggestions;
+  const refresh = () => {
+    void renderApps(byId('apps')).catch(showError);
+    if (suggesting) void showSuggestions(refresh).catch(showError);
+  };
+  sessionsButton((on) => {
+    suggesting = on;
+    if (on) void showSuggestions(refresh).catch(showError);
+    else hideSuggestions();
+  });
+  // Opening an app shows what to do with it, when suggestions are on.
+  document.addEventListener('skalet:opened', (event) => {
+    if (suggesting && event instanceof CustomEvent && typeof event.detail === 'string') {
+      void showSuggestions(refresh, event.detail).catch(showError);
+    }
+  });
+  if (suggesting) await showSuggestions(refresh);
 }
 
 start().catch(showError);
