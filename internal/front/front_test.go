@@ -55,16 +55,42 @@ func get(t *testing.T, f *Front, path string, header map[string]string) (int, st
 }
 
 func TestTheProxySetsItsOwnForwardingHeaders(t *testing.T) {
+	var service string
 	f := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		service = r.Host
+		if r.URL.Path == "/away" {
+			http.Redirect(w, r, "http://"+r.Host+"/there", http.StatusFound)
+			return
+		}
 		// #nosec G705 -- the test's own backend echoes what it got
-		_, _ = fmt.Fprintf(w, "%s|%s|%s|%s|%s", r.Host, r.Header.Get("x-skalet-proxy"), r.Header.Get("x-forwarded-for"),
-			r.Header.Get("x-skalet-audience"), r.Header.Get("forwarded"))
+		_, _ = fmt.Fprintf(w, "%s|%s|%s|%s|%s|%s|%s|%s", r.Host, r.Header.Get("x-skalet-proxy"), r.Header.Get("x-forwarded-for"),
+			r.Header.Get("x-skalet-audience"), r.Header.Get("forwarded"), r.Header.Get("x-forwarded-host"),
+			r.Header.Get("origin"), r.Header.Get("referer"))
 	}))
-	_, body := get(t, f, "/", map[string]string{"X-Forwarded-For": "6.6.6.6", "Forwarded": "for=6.6.6.6"})
+	front := "http://127.0.0.1:" + strconv.Itoa(f.Port)
+	_, body := get(t, f, "/", map[string]string{"X-Forwarded-For": "6.6.6.6", "Forwarded": "for=6.6.6.6",
+		"Origin": front, "Referer": front + "/page?x=1"})
 	parts := strings.Split(body, "|")
-	if len(parts) != 5 || parts[0] != "127.0.0.1:"+strconv.Itoa(f.Port) || parts[1] != "the-token" ||
-		parts[2] != "127.0.0.1" || parts[3] != "owner" || strings.Contains(parts[4], "6.6.6.6") {
+	// The service sees the request as sent to its own address, its own origin and page; the front's is forwarded.
+	if len(parts) != 8 || parts[0] != service || parts[0] == "127.0.0.1:"+strconv.Itoa(f.Port) || parts[1] != "the-token" ||
+		parts[2] != "127.0.0.1" || parts[3] != "owner" || strings.Contains(parts[4], "6.6.6.6") ||
+		!strings.Contains(parts[4], `host="127.0.0.1:`+strconv.Itoa(f.Port)+`"`) || parts[5] != "127.0.0.1:"+strconv.Itoa(f.Port) ||
+		parts[6] != "http://"+service || parts[7] != "http://"+service+"/page?x=1" {
 		t.Fatal(body)
+	}
+	// A redirect to the service's own address goes to the front's.
+	client := &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	request, err := http.NewRequestWithContext(context.Background(), "GET", front+"/away", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response, err := client.Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = response.Body.Close()
+	if location := response.Header.Get("location"); location != front+"/there" {
+		t.Fatal("the redirect went to", location)
 	}
 }
 

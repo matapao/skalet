@@ -149,8 +149,11 @@ func (f *Front) serveStatic(w http.ResponseWriter, r *http.Request, root string)
 	http.FileServerFS(files).ServeHTTP(w, r)
 }
 
-// proxy passes the request, or the WebSocket, to the app's service: Host as the client sent it, the forwarded
-// headers Skalet's own (a client's are dropped), and the run's proxy token.
+// proxy passes the request, or the WebSocket, to the app's service, as sent to the service's own address: its Host,
+// and the front's own origin in Origin and Referer made the service's, so a service that guards its Host and Origin
+// (as against DNS rebinding) takes what came through the front, which has refused other origins' writes already. Where
+// the client was and the host it named are in the forwarded headers, Skalet's own (a client's are dropped), with the
+// run's proxy token. A redirect to the service's own address goes to the front's.
 func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 	address, token, err := f.target.Backend(ctx, f.Listener)
@@ -163,15 +166,28 @@ func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, err)
 		return
 	}
+	own, service := web.OwnOrigin(r), "http://"+address
 	proxy := &httputil.ReverseProxy{
 		Rewrite: func(out *httputil.ProxyRequest) {
 			out.SetURL(&url.URL{Scheme: "http", Host: address})
-			out.Out.Host = out.In.Host
+			out.Out.Host = address
+			if out.In.Header.Get("origin") == own {
+				out.Out.Header.Set("origin", service)
+			}
+			if referer := out.In.Header.Get("referer"); referer == own || strings.HasPrefix(referer, own+"/") {
+				out.Out.Header.Set("referer", service+strings.TrimPrefix(referer, own))
+			}
 			out.SetXForwarded()
 			out.Out.Header.Set("forwarded", forwarded(out.In))
 			out.Out.Header.Set("x-skalet-proxy", token)
 			out.Out.Header.Set("x-skalet-audience", f.Audience)
 			out.Out.Header.Set("x-skalet-listener", f.Listener)
+		},
+		ModifyResponse: func(response *http.Response) error {
+			if location := response.Header.Get("location"); location == service || strings.HasPrefix(location, service+"/") {
+				response.Header.Set("location", own+strings.TrimPrefix(location, service))
+			}
+			return nil
 		},
 		FlushInterval: -1,
 		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
