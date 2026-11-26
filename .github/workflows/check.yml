@@ -1,0 +1,60 @@
+name: Check Skalet
+on: [push, pull_request]
+permissions:
+  contents: read # checkout only
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Build, lint and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable pnpm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # the module is stdlib-only; tools are pinned in scripts/
+      - name: Install, build, lint and test
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm check
+          pnpm lint
+          pnpm build --check
+          pnpm check:go
+          pnpm test
+          pnpm build:binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
+      - name: Formatting (report-only until the codebase is formatted once)
+        run: pnpm format:check || echo "::warning::Prettier formatting differs; run pnpm format"
+      - name: The container
+        run: |
+          docker build --check .
+          docker build --tag skalet-check .
+          docker run --rm skalet-check version
+
+  systems:
+    name: Go tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -shuffle=on ./...

@@ -1,0 +1,24 @@
+node_modules/
+*.log
+.DS_Store
+.env
+.env.*
+!.env.example
+*.tgz
+!test/fixtures/**/*.tgz
+
+# Built binaries; the web build in internal/webui/dist is committed (scripts/build.mjs --check holds it current).
+bin/
+
+# What a running Skalet keeps: never part of the repo.
+.skalet/
+service.json
+auth.json
+harnesses/
+
+# The desktop app's builds.
+desktop/dist/
+desktop/out/
+
+# Agent worktrees: never part of the repo.
+.claude/

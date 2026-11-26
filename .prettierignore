@@ -1,0 +1,8 @@
+# Generated, vendored or data files.
+internal/webui/dist/
+node_modules/
+bin/
+desktop/dist/
+desktop/out/
+pnpm-lock.yaml
+*.go

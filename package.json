@@ -1,0 +1,32 @@
+{
+  "name": "skalet-repository",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=24.11.0 <25"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:binaries": "node scripts/build-binaries.mjs",
+    "check": "tsc --noEmit",
+    "check:go": "node scripts/check-go.mjs",
+    "check:security": "node scripts/check-security.mjs",
+    "lint": "oxlint --type-aware --deny-warnings web scripts test examples && knip && node scripts/check-size.mjs",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "go test -race -shuffle=on ./... && pnpm run test:ts",
+    "test:ts": "node --experimental-transform-types --disable-warning=ExperimentalWarning --test 'test/**/*.test.ts' 'web/**/*.test.ts'"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "knip": "6.45.1",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "pnpm@11.28.9+sha512.35421cea2720eca3f5ad722b67e8ef18f4d3cd4745ed2fcfeb0dc288d4e9437fad3870d91ee6e83f268f0f6f7e0f62723317b19617bb45ee4333172ef51159f8"
+}
