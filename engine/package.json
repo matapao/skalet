@@ -1,0 +1,26 @@
+{
+  "name": "skalet-engine",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "description": "Skalet's engine for its launcher sidebar: the owner's requests, run on Claude Code or Codex through Celler.",
+  "type": "module",
+  "engines": {
+    "node": ">=24.11.0"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc -p . --noEmit",
+    "lint": "pnpm --dir .. exec oxlint --type-aware --deny-warnings engine/src engine/test engine/scripts",
+    "test": "node --test --test-timeout=60000 'test/**/*.test.ts'"
+  },
+  "dependencies": {
+    "celler": "0.7.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.19.2",
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "pnpm@11.28.9+sha512.35421cea2720eca3f5ad722b67e8ef18f4d3cd4745ed2fcfeb0dc288d4e9437fad3870d91ee6e83f268f0f6f7e0f62723317b19617bb45ee4333172ef51159f8"
+}

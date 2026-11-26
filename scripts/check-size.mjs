@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 
 const LIMIT = 500;
-const exempt = [/^internal\/webui\/dist\//, /(^|\/)pnpm-lock\.yaml$/, /^go\.sum$/, /^test\/fixtures\//, /\.tgz$/];
+const exempt = [/^internal\/webui\/dist\//, /^internal\/engine\/dist\//, /(^|\/)pnpm-lock\.yaml$/, /^go\.sum$/, /^test\/fixtures\//, /\.tgz$/];
 const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard'], { encoding: 'utf8' })
   .split('\n').filter((file) => file && !exempt.some((pattern) => pattern.test(file)));
 const long = files.flatMap((file) => {
