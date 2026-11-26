@@ -379,8 +379,7 @@ func (l *Local) handleSpace(_ context.Context, space *Space, m *jsonrpc.Message)
 }
 
 func asError(err error) *jsonrpc.Error {
-	var failure *jsonrpc.Error
-	if errors.As(err, &failure) {
+	if failure, ok := errors.AsType[*jsonrpc.Error](err); ok {
 		return failure
 	}
 	return fail("protocol", err.Error())

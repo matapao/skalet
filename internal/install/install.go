@@ -57,7 +57,7 @@ func (u *unpacking) checkName(name string) error {
 	case strings.Count(name, "/") >= u.limits.Depth:
 		return refuse(fmt.Sprintf("more than %d folders deep", u.limits.Depth))
 	}
-	for _, part := range strings.Split(name, "/") {
+	for part := range strings.SplitSeq(name, "/") {
 		base, _, _ := strings.Cut(strings.ToLower(part), ".")
 		if part == ".." || windowsDevices[base] || strings.HasSuffix(part, " ") || strings.HasSuffix(part, ".") {
 			return refuse("with a name a system can't hold")

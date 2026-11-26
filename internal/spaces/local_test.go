@@ -31,8 +31,8 @@ func connect(t *testing.T, local *Local, app string) *service {
 	t.Helper()
 	address := strings.TrimPrefix(local.Address(), "unix:")
 	network := "unix"
-	if strings.HasPrefix(local.Address(), "tcp:") {
-		network, address = "tcp", strings.TrimPrefix(local.Address(), "tcp:")
+	if rest, ok := strings.CutPrefix(local.Address(), "tcp:"); ok {
+		network, address = "tcp", rest
 	}
 	conn, err := (&net.Dialer{}).DialContext(context.Background(), network, address)
 	if err != nil {

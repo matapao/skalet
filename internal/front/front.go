@@ -160,8 +160,7 @@ func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 	address, token, err := f.target.Backend(ctx, f.Listener)
 	cancel()
 	if err != nil {
-		var known *web.Error
-		if !errors.As(err, &known) {
+		if _, known := errors.AsType[*web.Error](err); !known {
 			err = web.Fail(http.StatusServiceUnavailable, err.Error())
 		}
 		web.ReplyError(w, err)

@@ -3,6 +3,7 @@ package manifest
 import (
 	"errors"
 	"fmt"
+	"strings"
 )
 
 // Device is what choosing a way to run needs to know about this device.
@@ -48,16 +49,5 @@ func (m *Manifest) Choose(d Device) (Choice, error) {
 		}
 		reasons = append(reasons, "one way has no program for "+d.Platform)
 	}
-	return Choice{}, fmt.Errorf("%s can't run on this device: %s", m.Name, joinReasons(reasons))
-}
-
-func joinReasons(reasons []string) string {
-	out := ""
-	for i, reason := range reasons {
-		if i > 0 {
-			out += "; "
-		}
-		out += reason
-	}
-	return out
+	return Choice{}, fmt.Errorf("%s can't run on this device: %s", m.Name, strings.Join(reasons, "; "))
 }

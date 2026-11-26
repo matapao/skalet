@@ -75,7 +75,7 @@ type Conn struct {
 
 func headerHas(h http.Header, name, token string) bool {
 	for _, value := range h.Values(name) {
-		for _, part := range strings.Split(value, ",") {
+		for part := range strings.SplitSeq(value, ",") {
 			if strings.EqualFold(strings.TrimSpace(part), token) {
 				return true
 			}
@@ -103,7 +103,7 @@ var ErrNoProtocol = errors.New("none of the offered subprotocols")
 func Offered(r *http.Request) []string {
 	offered := []string{}
 	for _, value := range r.Header.Values("Sec-WebSocket-Protocol") {
-		for _, part := range strings.Split(value, ",") {
+		for part := range strings.SplitSeq(value, ",") {
 			if name := strings.TrimSpace(part); name != "" {
 				offered = append(offered, name)
 			}

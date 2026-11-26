@@ -54,7 +54,7 @@ func (l *logFile) Write(p []byte) (int, error) {
 		_ = os.Rename(l.path, l.path[:len(l.path)-len(".log")]+".1.log")
 		if err := l.open(); err != nil {
 			l.file = nil
-			return len(p), nil //nolint:nilerr // a log that can't be written never stops the app
+			return len(p), nil // a log that can't be written never stops the app
 		}
 	}
 	n, err := l.file.Write(p)

@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -202,9 +203,7 @@ func (a *App) spawn(ctx context.Context) (*process, error) {
 	}
 	token := randomToken()
 	if a.m.o.Env != nil {
-		for name, value := range a.m.o.Env(a) {
-			extra[name] = value
-		}
+		maps.Copy(extra, a.m.o.Env(a))
 	}
 	a.log.note("starting %s %s", a.Manifest.ID, a.Manifest.Version)
 	proc, err := spawn(ctx, program, args, a.Dir, a.environment(ctx, backends, token, extra), a.log)

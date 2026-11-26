@@ -48,8 +48,7 @@ func Reply(w http.ResponseWriter, status int, value any) {
 // ReplyError answers with an *Error's status and message, or with 500 and a message that says nothing of the cause,
 // which goes to the log.
 func ReplyError(w http.ResponseWriter, err error) {
-	var known *Error
-	if errors.As(err, &known) {
+	if known, ok := errors.AsType[*Error](err); ok {
 		Reply(w, known.Status, map[string]string{"error": known.Message})
 		return
 	}
@@ -130,7 +129,7 @@ func CrossOriginWrite(r *http.Request) bool {
 // HeaderHas reports whether a header lists token, as Connection: keep-alive, Upgrade does.
 func HeaderHas(h http.Header, name, token string) bool {
 	for _, value := range h.Values(name) {
-		for _, part := range strings.Split(value, ",") {
+		for part := range strings.SplitSeq(value, ",") {
 			if strings.EqualFold(strings.TrimSpace(part), token) {
 				return true
 			}

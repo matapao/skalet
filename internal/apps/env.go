@@ -2,6 +2,7 @@ package apps
 
 import (
 	"context"
+	"maps"
 	"os"
 	"runtime"
 	"sort"
@@ -58,12 +59,8 @@ func (a *App) environment(ctx context.Context, backends map[string]int, token st
 		own["SKALET_LISTEN_"+envName(name)] = "127.0.0.1:" + strconv.Itoa(port)
 		own["SKALET_URL_"+envName(name)] = a.ListenerURL(name, "")
 	}
-	for name, value := range own {
-		vars[name] = value
-	}
-	for name, value := range extra {
-		vars[name] = value
-	}
+	maps.Copy(vars, own)
+	maps.Copy(vars, extra)
 	env := make([]string, 0, len(vars))
 	for name, value := range vars {
 		env = append(env, name+"="+value)

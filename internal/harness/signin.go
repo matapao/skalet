@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -333,8 +334,8 @@ func stripVT(text string) string { return vt.ReplaceAllString(text, "") }
 // lastLine is the last line said, without a terminal's control sequences, at most 300 characters.
 func lastLine(said []byte) string {
 	lines := strings.Split(strings.TrimSpace(stripVT(string(said))), "\n")
-	for i := len(lines) - 1; i >= 0; i-- {
-		if line := strings.TrimSpace(lines[i]); line != "" {
+	for _, line := range slices.Backward(lines) {
+		if line = strings.TrimSpace(line); line != "" {
 			if len(line) > 300 {
 				line = line[:300]
 			}
