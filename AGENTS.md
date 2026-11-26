@@ -46,8 +46,9 @@ pnpm build:binaries linux/arm64  # cross-compiled binaries in bin/ (os/arch[/arm
 - Go is standard library only: `check:go` fails on any module. Tools run through `go run tool@version`.
 - Strict TypeScript: `strict`, `noUnusedLocals`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`.
 - No hand-written file over 500 lines; split by responsibility. `internal/webui/dist` and lockfiles are generated.
-- Pin exact dependency versions, each at least a week old (`pnpm-workspace.yaml`). Run `pnpm check:security --live`
-  after changing them.
+- Pin exact dependency versions, each at least a week old (`pnpm-workspace.yaml`), but the owner's own packages
+  (`celler`, `@matapao/*`), which may come as soon as they are published. Run `pnpm check:security --live` after
+  changing them.
 - Validate every external input against `schemas/`: manifests, API bodies, room messages, local socket messages.
 - Every change comes with a test. Contract tests wherever two implementations must agree: the Go kernel and the SDK's
   solo room, the JSON and binary lanes, every Rooms transport, Skalet's harness finding and Celler's.

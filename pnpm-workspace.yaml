@@ -1,6 +1,10 @@
 # pnpm's settings (pnpm 11 reads them here). What comes into the lockfile, and what every install checks it against:
-# - a version only once it has been out for a week (Dependabot waits as long);
+# - a version only once it has been out for a week (Dependabot waits as long), but for the owner's own packages, which
+#   may come as soon as they are published; the week holds for their dependencies as for any other's;
 minimumReleaseAge: 10080
+minimumReleaseAgeExclude:
+  - celler
+  - '@matapao/*'
 # - no version whose publisher is proven less well than for the versions before it, checked for versions out less
 #   than 30 days;
 trustPolicy: no-downgrade

@@ -4,7 +4,7 @@
 // Skalet can take Vindu's own once it depends on it.
 import { el } from '../shared/dom.ts';
 
-export type WorkspaceTask = { id: string; title: string; status?: string };
+type WorkspaceTask = { id: string; title: string; status?: string };
 export type WorkspaceMessage = { id: string; role: 'user' | 'assistant' | 'note'; text: string; detail?: string; link?: Link };
 type Link = { href: string; label: string };
 
