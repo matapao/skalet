@@ -1,6 +1,6 @@
 // The pages' calls to their own Skalet: JSON both ways, and the error message Skalet sends on failure.
 
-export class ApiError extends Error {
+class ApiError extends Error {
   constructor(readonly status: number, message: string) {
     super(message);
   }

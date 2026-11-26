@@ -2,9 +2,34 @@
   "$schema": "https://unpkg.com/knip@6/schema.json",
   "workspaces": {
     ".": {
-      "entry": ["web/*/main.ts", "web/spaces/index.ts", "web/net/index.ts", "scripts/*.mjs", "test/**/*.test.ts", "web/**/*.test.ts", "examples/**/*.mjs"],
-      "project": ["web/**/*.ts", "scripts/**/*.mjs", "test/**/*.ts", "examples/**/*.mjs"],
-      "ignoreBinaries": ["go", "docker"]
+      "entry": [
+        "web/*/main.ts",
+        "web/spaces/index.ts",
+        "web/net/index.ts",
+        "scripts/*.mjs",
+        "test/**/*.test.ts",
+        "web/**/*.test.ts",
+        "examples/**/*.mjs"
+      ],
+      "project": [
+        "web/**/*.ts",
+        "scripts/**/*.mjs",
+        "test/**/*.ts",
+        "examples/**/*.mjs"
+      ],
+      "ignoreBinaries": [
+        "go"
+      ]
+    },
+    "desktop": {
+      "entry": [
+        "test/*.ts"
+      ],
+      "project": [
+        "src/**/*.ts",
+        "test/**/*.ts",
+        "scripts/**/*.mjs"
+      ]
     }
   }
 }

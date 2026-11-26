@@ -58,3 +58,35 @@ jobs:
           cache: false
       - run: go vet ./...
       - run: go test -shuffle=on ./...
+
+  desktop:
+    name: Desktop shell (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: corepack enable pnpm
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: The binary the shell runs
+        run: |
+          pnpm install --frozen-lockfile
+          go build -o bin/skalet ./cmd/skalet
+      # Its windows show on the runner's screen while Playwright drives them.
+      - name: Build, lint, test, pack and test the packed app
+        working-directory: desktop
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm electron:fetch
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm pack:app
+          pnpm test:packed
