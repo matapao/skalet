@@ -59,7 +59,7 @@ func TestTheProxySetsItsOwnForwardingHeaders(t *testing.T) {
 	f := open(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		service = r.Host
 		if r.URL.Path == "/away" {
-			http.Redirect(w, r, "http://"+r.Host+"/there", http.StatusFound)
+			http.Redirect(w, r, "http://"+r.Host+"/there", http.StatusFound) // #nosec G710 -- the test's backend, to its own address
 			return
 		}
 		_, port, _ := net.SplitHostPort(r.Host)
