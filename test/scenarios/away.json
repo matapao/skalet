@@ -1,0 +1,24 @@
+{
+  "about": "A dropped member is away and its place held: it misses unreliable binary messages and JSON messages, gets the reliable binary ones after its welcome when it is back, and acts on from its ack.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": "shared-state-v1", "binary": true },
+  "steps": [
+    { "join": "a", "name": "A", "lane": "bin" },
+    { "join": "b", "name": "B", "lane": "bin" },
+    { "act": "b", "action": 1 },
+    { "expect": "a", "state": { "@b": 1 } },
+    { "drop": "b" },
+    { "expect": "a", "members": [{ "name": "A", "away": false }, { "name": "B", "connected": false, "away": true }] },
+    { "binary": "a", "to": 2, "channel": 16, "data": "kept" },
+    { "binary": "a", "to": 2, "channel": 17, "data": "dropped", "unreliable": true },
+    { "send": "a", "to": 2, "channel": 3, "data": "not kept" },
+    { "binary": "a", "to": 2, "channel": 18, "data": "kept too" },
+    { "resume": "b" },
+    { "expect": "b", "binary": { "from": 1, "channel": 16, "data": "kept", "reliable": true } },
+    { "expect": "b", "binary": { "from": 1, "channel": 18, "data": "kept too", "reliable": true } },
+    { "expect": "b", "nothing": ["binary", "message"] },
+    { "expect": "a", "members": [{ "name": "A" }, { "name": "B", "connected": true, "away": false }] },
+    { "act": "b", "action": 2 },
+    { "expect": "a", "state": { "@b": 2 } }
+  ]
+}

@@ -56,6 +56,7 @@ type client struct {
 	mu     sync.Mutex
 	heard  []map[string]any
 	binary [][]byte
+	kinds  []string // what came, in order: a method, "answer" or "binary"
 	wake   chan struct{}
 	closed chan struct{}
 	id     int64
@@ -81,10 +82,16 @@ func dial(t *testing.T, r *rig, protocols ...string) *client {
 			c.mu.Lock()
 			if kind == ws.Binary {
 				c.binary = append(c.binary, data)
+				c.kinds = append(c.kinds, "binary")
 			} else {
 				var message map[string]any
 				_ = json.Unmarshal(data, &message)
 				c.heard = append(c.heard, message)
+				name, _ := message["method"].(string)
+				if name == "" {
+					name = "answer"
+				}
+				c.kinds = append(c.kinds, name)
 			}
 			c.mu.Unlock()
 			select {

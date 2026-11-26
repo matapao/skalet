@@ -151,17 +151,20 @@ func (s *Space) room(role string, n int) *jsonrpc.Error {
 }
 
 // Join seats a connection by its credential: the member it resumes, or a new one. binaryLane says whether the
-// connection carries the binary lane; asked are the features its hello asked for.
-func (s *Space) Join(c Credential, asked []string, binaryLane bool, conn Conn) (*Member, Welcome, *jsonrpc.Error) {
+// connection carries the binary lane; asked are the features its hello asked for. greet, when given, sends the
+// hello's result. It is called with the space's lock held, and the member's full state and what waited for it while
+// it was away come right after it: nothing reaches a member before its welcome, which a client needs first. An
+// agent's place, which answers in a tool's result, passes none.
+func (s *Space) Join(c Credential, asked []string, binaryLane bool, conn Conn, greet func(Welcome)) (*Member, *jsonrpc.Error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.closed {
-		return nil, Welcome{}, fail("closed", "This space has closed.")
+		return nil, fail("closed", "This space has closed.")
 	}
 	s.prune(time.Now())
 	m, err := s.place(c)
 	if err != nil {
-		return nil, Welcome{}, err
+		return nil, err
 	}
 	previous := m.conn
 	m.conn, m.features = conn, s.negotiate(asked, binaryLane)
@@ -174,15 +177,22 @@ func (s *Space) Join(c Credential, asked []string, binaryLane bool, conn Conn) (
 		if s.rules != nil && m.Role == Participant {
 			s.rules.Back(m.ID)
 		}
-		s.flushQueue(m)
 	}
 	s.activity = time.Now()
-	if s.leader == 0 && m.Role == Participant {
+	leads := s.leader == 0 && m.Role == Participant
+	if leads {
 		s.leader = m.N
+	}
+	if greet != nil {
+		greet(s.welcome(m))
+	}
+	s.sendState(m, s.membersJSON(), s.snapshot())
+	s.flushQueue(m)
+	if leads {
 		s.notify("space.leader", map[string]int{"leader": s.leader}, m)
 	}
 	s.announceMembers()
-	return m, s.welcome(m), nil
+	return m, nil
 }
 
 // place finds the member a credential resumes, or makes a new one.

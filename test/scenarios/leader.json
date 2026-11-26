@@ -1,0 +1,27 @@
+{
+  "about": "The leader role: the first participant holds it, never an observer; when the leader leaves, the next participant takes it, and when the leader is away 2.5 s, the lowest connected participant does; with no participant left, there is none.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": null },
+  "steps": [
+    { "join": "o", "name": "O", "role": "observer" },
+    { "expect": "o", "leader": null },
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B" },
+    { "join": "c", "name": "C" },
+    { "expect": "o", "leader": 2 },
+    { "expect": "c", "leader": 2 },
+    { "leave": "a" },
+    { "expect": "c", "leader": 3 },
+    { "expect": "o", "leader": 3 },
+    { "drop": "b" },
+    { "wait": 2700 },
+    { "expect": "c", "leader": 4 },
+    { "expect": "o", "leader": 4 },
+    { "resume": "b" },
+    { "expect": "b", "leader": 4 },
+    { "leave": "c" },
+    { "expect": "o", "leader": 3 },
+    { "leave": "b" },
+    { "expect": "o", "leader": null }
+  ]
+}

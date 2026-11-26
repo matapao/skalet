@@ -1,0 +1,14 @@
+{
+  "about": "A member that sends space.leave and closes its connection at once is gone at once, not away, and its value goes with it.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": "shared-state-v1" },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B" },
+    { "act": "b", "action": "here" },
+    { "expect": "a", "state": { "@b": "here" } },
+    { "leave": "b" },
+    { "expect": "a", "members": [{ "name": "A", "connected": true }] },
+    { "expect": "a", "state": {} }
+  ]
+}

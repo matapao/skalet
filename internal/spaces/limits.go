@@ -42,9 +42,13 @@ const (
 	linkTicket      = 30 * time.Second
 	codeTicket      = 5 * time.Minute // someone may read out a code before they go in
 	leaderGrace     = 2500 * time.Millisecond
-	tickInterval    = 50 * time.Millisecond
-	awayQueue       = 256 << 10 // reliable binary bytes kept for an away member, past which it leaves
-	unreliableLag   = 16 << 10  // a connection this far behind misses unreliable messages
+	// Binary frames a second, per connection: the binary lane's own budget, apart from messagesPerSecond, which counts
+	// JSON-RPC messages only (Zirbel's 60 was its rooms' JSON rate). Zirbel's relay set none, and a 60 Hz sync()
+	// sends 60 frames a second, beside its clock's requests.
+	binaryFramesPerSecond = 240
+	tickInterval          = 50 * time.Millisecond
+	awayQueue             = 256 << 10 // reliable binary bytes kept for an away member, past which it leaves
+	unreliableLag         = 16 << 10  // a connection this far behind misses unreliable messages
 	// Opening spaces from guests' pages: Zirbel's lobby limits.
 	guestSpacesPerAddress = 3
 	guestSpaces           = 16

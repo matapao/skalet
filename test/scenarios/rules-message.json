@@ -1,0 +1,15 @@
+{
+  "about": "The app's service, as the space's rules, sends over the local socket to everyone or to one member: the messages come from \"rules\".",
+  "runners": ["go"],
+  "space": { "rules": null },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B" },
+    { "app": "send", "to": "all", "channel": 9, "data": { "round": 1 } },
+    { "expect": "a", "message": { "from": "rules", "channel": 9, "data": { "round": 1 } } },
+    { "expect": "b", "message": { "from": "rules", "channel": 9, "data": { "round": 1 } } },
+    { "app": "send", "to": 2, "channel": 10, "data": "only b" },
+    { "expect": "b", "message": { "from": "rules", "channel": 10, "data": "only b" } },
+    { "expect": "a", "nothing": ["message"] }
+  ]
+}

@@ -55,3 +55,27 @@ func TestStateCharsIsTheSpacesOwn(t *testing.T) {
 		t.Fatal("an unknown config field passed")
 	}
 }
+
+func TestTheStateIsInJoinOrderNotTheOrderOfFirstValues(t *testing.T) {
+	r, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Join(rules.Member{ID: "first"})
+	r.Join(rules.Member{ID: "second"})
+	r.Join(rules.Member{ID: "silent"})
+	for _, id := range []string{"second", "first"} {
+		if out := r.Act(id, json.RawMessage(`"`+id+`"`)); out.Reject != nil {
+			t.Fatal(out.Reject)
+		}
+	}
+	if got := string(r.Snapshot()); got != `{"first":"first","second":"second"}` {
+		t.Fatal(got)
+	}
+	r.Leave("first")
+	r.Join(rules.Member{ID: "first"}) // again: a new place, at the end
+	_ = r.Act("first", json.RawMessage(`1`))
+	if got := string(r.Snapshot()); got != `{"second":"second","first":1}` {
+		t.Fatal(got)
+	}
+}

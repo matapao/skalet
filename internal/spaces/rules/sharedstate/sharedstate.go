@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"math"
+	"slices"
 	"strconv"
 	"time"
 	"unicode/utf16"
@@ -56,22 +57,22 @@ func New(raw json.RawMessage) (rules.Rules, error) {
 	return &state{limit: c.StateChars, values: map[string]json.RawMessage{}}, nil
 }
 
-func (s *state) Join(rules.Member) {}
-func (s *state) Away(string)       {}
-func (s *state) Back(string)       {}
+// Join gives a participant its place in the state's order, which its value takes once it sends one.
+func (s *state) Join(m rules.Member) {
+	if !slices.Contains(s.order, m.ID) {
+		s.order = append(s.order, m.ID)
+	}
+}
+
+func (s *state) Away(string) {}
+func (s *state) Back(string) {}
 
 func (s *state) Leave(id string) {
-	if _, ok := s.values[id]; !ok {
-		return
+	s.order = slices.DeleteFunc(s.order, func(member string) bool { return member == id })
+	if _, ok := s.values[id]; ok {
+		delete(s.values, id)
+		s.changed = true
 	}
-	delete(s.values, id)
-	for i, member := range s.order {
-		if member == id {
-			s.order = append(s.order[:i], s.order[i+1:]...)
-			break
-		}
-	}
-	s.changed = true
 }
 
 func (s *state) Act(id string, action json.RawMessage) rules.Outcome {
@@ -79,7 +80,7 @@ func (s *state) Act(id string, action json.RawMessage) rules.Outcome {
 	if !ok {
 		return rules.Outcome{Reject: &rules.Rejection{Code: "invalid-action", Message: "Send a compact JSON state."}}
 	}
-	if _, exists := s.values[id]; !exists {
+	if !slices.Contains(s.order, id) { // a participant the rules never heard join: last
 		s.order = append(s.order, id)
 	}
 	s.values[id] = value
@@ -93,18 +94,24 @@ func (s *state) Tick(time.Duration) bool {
 	return changed
 }
 
-// Snapshot is one object by member id, in join order.
+// Snapshot is one object by member id, in join order: the participants that have sent a value.
 func (s *state) Snapshot() json.RawMessage {
 	var out bytes.Buffer
 	out.WriteByte('{')
-	for i, id := range s.order {
-		if i > 0 {
+	first := true
+	for _, id := range s.order {
+		value, ok := s.values[id]
+		if !ok {
+			continue
+		}
+		if !first {
 			out.WriteByte(',')
 		}
+		first = false
 		name, _ := json.Marshal(id)
 		out.Write(name)
 		out.WriteByte(':')
-		out.Write(s.values[id])
+		out.Write(value)
 	}
 	out.WriteByte('}')
 	return out.Bytes()

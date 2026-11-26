@@ -1,0 +1,13 @@
+{
+  "$schema": "https://skalet.app/schemas/app.v0.json",
+  "manifest": "app.v0",
+  "id": "shared-notes",
+  "name": "Shared notes",
+  "version": "0.1.0",
+  "description": "A list of notes everyone in a space adds to: Spaces with shared-state-v1, from a static page.",
+  "icon": "icon.svg",
+  "requires": { "skalet": ">=0.1.0" },
+  "run": { "static": { "root": "web" } },
+  "listeners": { "main": { "audience": "owner" }, "guests": { "audience": "lan" } },
+  "spaces": { "builtin": ["shared-state-v1"], "binary": true }
+}

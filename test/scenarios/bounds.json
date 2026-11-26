@@ -1,0 +1,17 @@
+{
+  "about": "shared-state-v1's bounds: nested 9 deep, or longer than the space's stateChars, a value is rejected as invalid-action and the state stays; at the bounds it is taken.",
+  "runners": ["go", "sdk", "solo"],
+  "space": { "rules": "shared-state-v1", "config": { "stateChars": 24 } },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "act": "a", "action": [[[[[[[[[1]]]]]]]]] },
+    { "expect": "a", "rejected": { "code": "invalid-action", "message": "Send a compact JSON state." } },
+    { "act": "a", "action": "twenty-three characters" },
+    { "expect": "a", "rejected": { "code": "invalid-action", "message": "Send a compact JSON state." } },
+    { "expect": "a", "state": {} },
+    { "act": "a", "action": "twenty-two characters!" },
+    { "expect": "a", "state": { "@a": "twenty-two characters!" } },
+    { "act": "a", "action": [[[[[[[[1]]]]]]]] },
+    { "expect": "a", "state": { "@a": [[[[[[[[1]]]]]]]] } }
+  ]
+}

@@ -73,6 +73,21 @@ func (c *wsConn) Close(code int, reason string) {
 	}
 }
 
+// rate counts what a connection sent in the current second: JSON-RPC messages and binary frames each have their own.
+type rate struct {
+	window time.Time
+	n      int
+}
+
+// take counts one more, and reports whether it is within limit.
+func (r *rate) take(limit int) bool {
+	if now := time.Now(); now.Sub(r.window) > time.Second {
+		r.window, r.n = now, 0
+	}
+	r.n++
+	return r.n <= limit
+}
+
 // serve runs one WebSocket until it ends: the hello, then the member's messages.
 func (f *Front) serve(parent context.Context, conn *ws.Conn) {
 	ctx, cancel := context.WithCancel(parent)
@@ -91,25 +106,21 @@ func (f *Front) serve(parent context.Context, conn *ws.Conn) {
 	defer hello.Stop()
 	var member *Member
 	var space *Space
-	received, window := 0, time.Now()
+	var texts, frames rate
 	for {
 		kind, data, err := conn.Read(ctx)
 		if err != nil {
 			break
 		}
-		if time.Since(window) > time.Second {
-			window, received = time.Now(), 0
-		}
-		received++
 		limits := Caps
 		if space != nil {
 			limits = space.limits
 		}
-		if received > limits.MessagesPerSecond {
-			c.Close(ClosePolicy, "Too many messages.")
-			break
-		}
 		if kind == ws.Binary {
+			if !frames.take(binaryFramesPerSecond) {
+				c.Close(ClosePolicy, "Too many binary frames.")
+				break
+			}
 			if member == nil || space == nil || conn.Protocol != ProtocolBin {
 				c.Close(map[bool]int{true: ws.CloseUnsupported, false: ClosePolicy}[conn.Protocol == ProtocolJSON], "No binary lane here.")
 				break
@@ -119,6 +130,10 @@ func (f *Front) serve(parent context.Context, conn *ws.Conn) {
 				break
 			}
 			continue
+		}
+		if !texts.take(limits.MessagesPerSecond) {
+			c.Close(ClosePolicy, "Too many messages.")
+			break
 		}
 		if len(data) > limits.JSONBytes {
 			c.Close(ws.CloseTooBig, "A message over the limit.")
@@ -198,7 +213,9 @@ func (f *Front) hello(c *wsConn, conn *ws.Conn, m *jsonrpc.Message) (*Member, *S
 		return refuse(fail("protocol", "This space runs other rules."), ClosePolicy)
 	}
 	params.Credential.Name = trimName(params.Credential.Name)
-	member, welcome, err := space.Join(params.Credential, params.Features, conn.Protocol == ProtocolBin, c)
+	member, err := space.Join(params.Credential, params.Features, conn.Protocol == ProtocolBin, c, func(w Welcome) {
+		c.Text(jsonrpc.Result(m.ID, w))
+	})
 	if err != nil {
 		code := ClosePolicy
 		if err.Data != nil && err.Data.Code == "expired" {
@@ -206,8 +223,6 @@ func (f *Front) hello(c *wsConn, conn *ws.Conn, m *jsonrpc.Message) (*Member, *S
 		}
 		return refuse(err, code)
 	}
-	c.Text(jsonrpc.Result(m.ID, welcome))
-	space.SendState(member)
 	return member, space
 }
 

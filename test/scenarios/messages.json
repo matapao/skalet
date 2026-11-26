@@ -1,0 +1,24 @@
+{
+  "about": "JSON messages to everyone else, to the leader, to one member, and to the sender itself by the leader or its own number, each tagged with the sender's number.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": null },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B" },
+    { "join": "c", "name": "C", "role": "observer" },
+    { "send": "a", "to": "all", "channel": 3, "data": { "x": 1 } },
+    { "expect": "b", "message": { "from": 1, "channel": 3, "data": { "x": 1 } } },
+    { "expect": "c", "message": { "from": 1, "channel": 3, "data": { "x": 1 } } },
+    { "send": "c", "to": "leader", "channel": 4, "data": "to the leader" },
+    { "expect": "a", "message": { "from": 3, "channel": 4, "data": "to the leader" } },
+    { "send": "b", "to": 3, "channel": 5, "data": true },
+    { "expect": "c", "message": { "from": 2, "channel": 5, "data": true } },
+    { "send": "a", "to": "leader", "channel": 6, "data": "a leads" },
+    { "expect": "a", "message": { "from": 1, "channel": 6, "data": "a leads" } },
+    { "send": "b", "to": 2, "channel": 7, "data": [1, 2] },
+    { "expect": "b", "message": { "from": 2, "channel": 7, "data": [1, 2] } },
+    { "expect": "a", "nothing": ["message"] },
+    { "expect": "b", "nothing": ["message"] },
+    { "expect": "c", "nothing": ["message"] }
+  ]
+}

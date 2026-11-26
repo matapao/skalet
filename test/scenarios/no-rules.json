@@ -1,0 +1,12 @@
+{
+  "about": "A space without rules: its state is null, and an act is forbidden, with no rules to take it.",
+  "runners": ["go", "sdk", "solo"],
+  "space": { "rules": null },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "expect": "a", "state": null },
+    { "act": "a", "action": { "x": 1 } },
+    { "expect": "a", "rejected": { "code": "forbidden" } },
+    { "expect": "a", "nothing": ["rejected"] }
+  ]
+}

@@ -72,7 +72,8 @@ func (s *Space) Send(m *Member, to json.RawMessage, channel int, data json.RawMe
 	}
 }
 
-// targets are the members a message to "all", "leader" or n reaches, never its sender.
+// targets are the members a message to "all", "leader" or n reaches. "all" is everyone but the sender; the leader
+// and a member's number name one member, the sender too when it is that one, as the SDK's local space has it.
 func (s *Space) targets(from *Member, to json.RawMessage) []*Member {
 	var word string
 	var n int
@@ -90,7 +91,7 @@ func (s *Space) targets(from *Member, to json.RawMessage) []*Member {
 	case json.Unmarshal(to, &n) != nil:
 		return nil
 	}
-	if target := s.byN[n]; target != nil && target != from {
+	if target := s.byN[n]; target != nil {
 		return []*Member{target}
 	}
 	return nil
@@ -171,16 +172,6 @@ func (s *Space) sendState(m *Member, members, state []byte) {
 	out.Write(state)
 	out.WriteString(`}}`)
 	m.conn.Text(out.Bytes())
-}
-
-// SendState is the full state a member gets after its hello.
-func (s *Space) SendState(m *Member) {
-	if m == nil {
-		return
-	}
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.sendState(m, s.membersJSON(), s.snapshot())
 }
 
 func (s *Space) send(m *Member, message []byte) {

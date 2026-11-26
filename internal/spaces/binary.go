@@ -133,6 +133,8 @@ func (s *Space) Binary(m *Member, frame []byte) error {
 	return nil
 }
 
+// binaryTargets are who a message's peer byte names, of the members with the binary lane: everyone but the sender,
+// the leader, or one member, the sender too when the leader or the number is its own.
 func (s *Space) binaryTargets(from *Member, peer byte) []*Member {
 	switch peer {
 	case peerAll:
@@ -146,12 +148,12 @@ func (s *Space) binaryTargets(from *Member, peer byte) []*Member {
 	case peerRules:
 		return nil // rules take JSON actions; binary to the rules waits for a rules plug-in that speaks it
 	case peerLeader:
-		if leader := s.byN[s.leader]; leader != nil && leader != from && leader.features["bin.v1"] {
+		if leader := s.byN[s.leader]; leader != nil && leader.features["bin.v1"] {
 			return []*Member{leader}
 		}
 		return nil
 	}
-	if target := s.byN[int(peer)]; target != nil && target != from && target.features["bin.v1"] {
+	if target := s.byN[int(peer)]; target != nil && target.features["bin.v1"] {
 		return []*Member{target}
 	}
 	return nil

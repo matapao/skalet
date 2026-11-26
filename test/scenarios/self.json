@@ -1,0 +1,19 @@
+{
+  "about": "Alone in a space: what goes to everyone else reaches nobody; what goes to the leader, or to the member's own number, comes back from it, on both lanes.",
+  "runners": ["go", "sdk", "solo"],
+  "space": { "rules": null, "binary": true },
+  "steps": [
+    { "join": "a", "name": "A", "lane": "bin" },
+    { "send": "a", "to": "all", "channel": 1, "data": "nobody" },
+    { "send": "a", "to": "leader", "channel": 2, "data": "back" },
+    { "send": "a", "to": 1, "channel": 3, "data": "back again" },
+    { "binary": "a", "to": "all", "channel": 16, "data": "nobody" },
+    { "binary": "a", "to": "leader", "channel": 17, "data": "bytes back" },
+    { "binary": "a", "to": 1, "channel": 18, "data": "and again", "unreliable": true },
+    { "expect": "a", "message": { "from": 1, "channel": 2, "data": "back" } },
+    { "expect": "a", "message": { "from": 1, "channel": 3, "data": "back again" } },
+    { "expect": "a", "binary": { "from": 1, "channel": 17, "data": "bytes back", "reliable": true } },
+    { "expect": "a", "binary": { "from": 1, "channel": 18, "data": "and again", "reliable": false } },
+    { "expect": "a", "nothing": ["message", "binary"] }
+  ]
+}

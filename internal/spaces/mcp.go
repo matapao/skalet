@@ -179,13 +179,12 @@ func (d *MCPDoor) tool(token string, g *Grant, s *Space, name string, arguments 
 			if err != nil {
 				return result(map[string]any{"error": err.Error()}, true)
 			}
-			member, _, failure := s.Join(Credential{Ticket: ticket}, []string{"leader.v1"}, false, session.conn)
+			member, failure := s.Join(Credential{Ticket: ticket}, []string{"leader.v1"}, false, session.conn, nil)
 			if failure != nil {
 				return result(map[string]any{"error": failure.Message}, true)
 			}
 			session.member = member
 			g.member = member
-			s.SendState(member)
 		}
 		view := session.conn.view()
 		view["member"] = session.member.self()

@@ -254,3 +254,122 @@ func asJSON(value any) string {
 }
 
 func itoa(n int) string { data, _ := json.Marshal(n); return string(data) }
+
+func TestJSONMessagesAndBinaryFramesHaveBudgetsOfTheirOwn(t *testing.T) {
+	app := testApp(manifest.Limits{MessagesPerSecond: 5})
+	r := newRig(t, app)
+	space, failure := r.k.Open(app, Open{Listener: "main", Binary: true}, "owner")
+	if failure != nil {
+		t.Fatal(failure)
+	}
+	a := dial(t, r, ProtocolBin)
+	a.hello(space, "A", Participant, "bin.v1")
+	// Far more binary frames than JSON messages a second: the frames count apart.
+	for i := 0; i < 100; i++ {
+		_ = a.conn.WriteBinary(appendMessage([]byte{0}, 16, 1, []byte{byte(i)}, false), time.Now().Add(time.Second))
+	}
+	a.request("space.resync", nil)
+	a.expect(answer)
+	select {
+	case <-a.closed:
+		t.Fatal("closed by binary frames that are within their own budget:", a.conn.PeerCloseCode())
+	case <-time.After(100 * time.Millisecond):
+	}
+	// Past the binary lane's own budget, the connection closes.
+	for i := 0; i < binaryFramesPerSecond; i++ {
+		_ = a.conn.WriteBinary([]byte{0}, time.Now().Add(time.Second))
+	}
+	select {
+	case <-a.closed:
+	case <-time.After(3 * time.Second):
+		t.Fatal("still open past the binary frames' budget")
+	}
+	if a.conn.PeerCloseCode() != ClosePolicy {
+		t.Fatal(a.conn.PeerCloseCode())
+	}
+}
+
+func TestAMessageToItsOwnSenderReachesIt(t *testing.T) {
+	r := newRig(t, testApp(manifest.Limits{}))
+	space := r.open(t, Open{Listener: "main", Binary: true})
+	a, b := dial(t, r, ProtocolBin), dial(t, r, ProtocolBin)
+	a.hello(space, "A", Participant, "bin.v1", "leader.v1")
+	b.hello(space, "B", Participant, "bin.v1")
+	a.notify("space.send", map[string]any{"to": "leader", "channel": 1, "data": "to the leader, which is a"})
+	a.notify("space.send", map[string]any{"to": 1, "channel": 2, "data": "to a's own number"})
+	a.notify("space.send", map[string]any{"to": "all", "channel": 3, "data": "to everyone else"})
+	for _, channel := range []float64{1, 2} {
+		if p := params(a.expect(method("space.message"))); p["from"] != 1.0 || p["channel"] != channel {
+			t.Fatal(p)
+		}
+	}
+	if p := params(b.expect(method("space.message"))); p["channel"] != 3.0 {
+		t.Fatal(p)
+	}
+	frame := appendMessage([]byte{0}, 16, peerLeader, []byte("leader"), false)
+	frame = appendMessage(frame, 17, 1, []byte("own"), false)
+	frame = appendMessage(frame, 18, peerAll, []byte("all"), false)
+	_ = a.conn.WriteBinary(frame, time.Now().Add(time.Second))
+	for _, c := range []*client{a, b} {
+		deadline := time.Now().Add(3 * time.Second)
+		for {
+			c.mu.Lock()
+			frames := append([][]byte{}, c.binary...)
+			c.mu.Unlock()
+			if len(frames) > 0 {
+				messages, err := readFrame(frames[0], 1<<20)
+				if err != nil || len(messages) == 0 {
+					t.Fatal("not a frame of messages:", err)
+				}
+				got := []string{}
+				for _, m := range messages {
+					if m.peer != 1 {
+						t.Fatal("not tagged with its sender:", m.peer)
+					}
+					got = append(got, string(m.payload))
+				}
+				if want := map[*client]string{a: "leader,own", b: "all"}[c]; strings.Join(got, ",") != want {
+					t.Fatalf("%v, want %s", got, want)
+				}
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatal("no frame came")
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}
+}
+
+func TestAMemberBackHearsItsWelcomeBeforeWhatWaitedForIt(t *testing.T) {
+	r := newRig(t, testApp(manifest.Limits{}))
+	space := r.open(t, Open{Listener: "main", Binary: true})
+	a, b := dial(t, r, ProtocolBin), dial(t, r, ProtocolBin)
+	a.hello(space, "A", Participant, "bin.v1")
+	welcome := b.hello(space, "B", Participant, "bin.v1")
+	b.conn.CloseNow()
+	a.expect(func(m map[string]any) bool {
+		return m["method"] == "space.members" && strings.Contains(asJSON(m), `"away":true`)
+	})
+	_ = a.conn.WriteBinary(appendMessage([]byte{0}, 16, 2, []byte("kept"), false), time.Now().Add(time.Second))
+	time.Sleep(100 * time.Millisecond)
+	back := dial(t, r, ProtocolBin)
+	back.request("space.hello", map[string]any{"protocol": 1, "space": space.ID,
+		"credential": map[string]any{"resume": welcome["resume"]}, "features": []string{"bin.v1"}})
+	deadline := time.Now().Add(3 * time.Second)
+	for {
+		back.mu.Lock()
+		kinds := append([]string{}, back.kinds...)
+		back.mu.Unlock()
+		if len(kinds) >= 3 {
+			if strings.Join(kinds[:3], ",") != "answer,space.state,binary" {
+				t.Fatal(kinds)
+			}
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatal(kinds)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
