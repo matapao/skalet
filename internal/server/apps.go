@@ -42,6 +42,7 @@ func (s *Server) openApps(ctx context.Context) error {
 	s.Launcher.Handle("GET /api/suggestions", func(w http.ResponseWriter, r *http.Request) {
 		web.Reply(w, http.StatusOK, map[string]any{"suggestions": s.suggestions(r.URL.Query().Get("app"))})
 	})
+	s.Launcher.Handle("POST /api/ask", s.ask)
 	s.Door.Handle("POST /api/door/join", s.joinByCode)
 	s.OnLAN(m.SetLAN)
 	return nil

@@ -33,7 +33,7 @@ func (s *Server) suggestions(app string) []Suggestion {
 	list := []Suggestion{}
 	all := s.Apps.List()
 	if len(all) == 0 {
-		return append(list, Suggestion{ID: "install", Text: "Install a first app: upload a .tgz below, or run skalet install <folder>."})
+		return append(list, Suggestion{ID: "install", Text: "Install a first app: add its package with the + box, or run skalet install <folder>."})
 	}
 	guests := []string{}
 	for _, a := range all {
@@ -61,7 +61,7 @@ func (s *Server) suggestions(app string) []Suggestion {
 				d, signedIn := harness.Find(id), s.Harnesses.Known(id)
 				if d != nil && (signedIn == nil || !*signedIn) {
 					list = append(list, Suggestion{ID: "harness:" + a.ID() + ":" + id, Text: name + " works with " + d.Name +
-						": sign in to it once under Harnesses, and every app that asks for it can use it."})
+						": sign in to it once in Settings, and every app that asks for it can use it."})
 				}
 			}
 		}

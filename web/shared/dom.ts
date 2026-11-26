@@ -23,3 +23,9 @@ export function showError(error: unknown) {
   if (status) status.textContent = message;
   else console.error(message);
 }
+
+export function dialogById(id: string): HTMLDialogElement {
+  const node = byId(id);
+  if (!(node instanceof HTMLDialogElement)) throw new Error('#' + id + ' is not a dialog.');
+  return node;
+}

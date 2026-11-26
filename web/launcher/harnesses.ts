@@ -20,10 +20,10 @@ const polls = new Map<string, ReturnType<typeof setTimeout>>();
 
 const path = (harness: Harness, rest = '') => '/api/harnesses/' + harness.id + rest;
 
-function summary(harness: Harness): string {
-  if (harness.signedIn) return 'Signed in.';
-  if (harness.problem) return harness.problem;
-  return harness.signedIn === false ? 'Not signed in.' : 'Whether you are signed in is unknown.';
+function summary(harness: Harness): HTMLElement {
+  if (harness.signedIn) return el('span', { class: 'pill yes' }, 'Signed in.');
+  if (harness.problem) return el('span', { class: 'problem' }, harness.problem);
+  return el('span', { class: 'pill' }, harness.signedIn === false ? 'Not signed in.' : 'Whether you are signed in is unknown.');
 }
 
 function button(label: string, run: () => Promise<unknown>, kind = '') {
@@ -88,8 +88,8 @@ function where(harness: Harness, show: (h: Harness) => void) {
 }
 
 function row(harness: Harness, show: (h: Harness) => void) {
-  const about = el('div', {}, el('strong', {}, harness.name), ' ', el('span', {}, summary(harness)),
-    harness.program ? el('p', { class: 'muted' }, (harness.version ?? '') + ' · ' + harness.program) : null);
+  const name = el('div', { class: 'harness-name' }, el('strong', {}, harness.name), summary(harness));
+  const about = harness.program ? el('p', { class: 'muted' }, (harness.version ?? '') + ' · ' + harness.program) : null;
   const buttons = el('div', { class: 'row' });
   const waiting = harness.signIn?.state === 'waiting';
   if (harness.program && harness.version && !harness.signedIn && !waiting) {
@@ -100,7 +100,7 @@ function row(harness: Harness, show: (h: Harness) => void) {
   if (!harness.program) {
     buttons.append(el('a', { href: harness.install, target: '_blank', rel: 'noopener noreferrer', class: 'button' }, 'How to install'));
   }
-  const item = el('li', { id: 'harness-' + harness.id }, about, buttons);
+  const item = el('li', { id: 'harness-' + harness.id }, name, about, buttons.childElementCount ? buttons : null);
   const signIn = harness.signIn && signInBox(harness, harness.signIn, show);
   if (signIn) item.append(signIn);
   item.append(where(harness, show));

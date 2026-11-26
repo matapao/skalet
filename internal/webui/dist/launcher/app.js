@@ -42,78 +42,162 @@ function showError(error) {
   if (status) status.textContent = message;
   else console.error(message);
 }
+function dialogById(id) {
+  const node = byId(id);
+  if (!(node instanceof HTMLDialogElement)) throw new Error("#" + id + " is not a dialog.");
+  return node;
+}
 
 // web/launcher/apps.ts
+function hue(id) {
+  let value = 0;
+  for (const char of id) value = (value * 31 + (char.codePointAt(0) ?? 0)) % 360;
+  return value;
+}
 function icon(app) {
-  const box = el("span", { class: "icon", "aria-hidden": "true" });
+  const box = el("span", { class: "tile-icon", "aria-hidden": "true" });
   if (app.icon) box.append(el("img", { src: app.icon, alt: "" }));
-  else box.textContent = app.name.slice(0, 1).toUpperCase();
+  else {
+    box.textContent = app.name.slice(0, 1).toUpperCase();
+    box.style.setProperty("--hue", String(hue(app.id)));
+  }
   return box;
 }
-function action(label, run, refresh, kind = "") {
-  const button2 = el("button", kind ? { class: kind } : {}, label);
-  button2.addEventListener("click", () => {
-    button2.disabled = true;
-    run().then(refresh, (error) => {
-      showError(error);
-      button2.disabled = false;
-    });
+function state(app) {
+  if (app.state === "crashed") return ["Stopped after crashing", "crashed"];
+  if (app.state === "starting") return ["Starting\u2026", ""];
+  if (app.problem && app.state !== "running") return [app.problem, "crashed"];
+  return ["", ""];
+}
+async function showLog(app) {
+  const response = await fetch("/api/apps/" + app.id + "/log");
+  const text = await response.text();
+  const dialog = dialogById("log");
+  dialog.querySelector("h2")?.replaceChildren(app.name + ": log");
+  dialog.querySelector("pre")?.replaceChildren(text || "Nothing logged yet.");
+  dialog.showModal();
+}
+function actions(app) {
+  const list = [];
+  const call = (route) => () => api("/api/apps/" + app.id + route, {});
+  if (!app.static) {
+    if (app.state === "running" || app.state === "starting") {
+      list.push({ label: "Stop", run: call("/stop") }, { label: "Restart", run: call("/restart") });
+    } else list.push({ label: "Start", run: call("/start") });
+    list.push({ label: "Show its log", run: () => showLog(app) });
+  }
+  for (const listener of app.listeners) {
+    const url = listener.url;
+    if (listener.audience === "lan" && url) list.push({ label: "Copy the guests\u2019 address", run: () => navigator.clipboard.writeText(url) });
+  }
+  list.push({
+    label: "Remove\u2026",
+    kind: "danger",
+    run: async () => {
+      if (confirm("Remove " + app.name + "? Its data is kept aside.")) await api("/api/apps/" + app.id, void 0, "DELETE");
+    }
+  });
+  return list;
+}
+var closeMenu = null;
+document.addEventListener("click", (event) => {
+  if (closeMenu && !event.composedPath().some((node) => node instanceof HTMLElement && node.classList.contains("menu"))) closeMenu();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && closeMenu) closeMenu();
+});
+function more(app, tile2, refresh) {
+  const button2 = el("button", {
+    class: "more",
+    type: "button",
+    "aria-label": "More for " + app.name,
+    "aria-haspopup": "menu",
+    "aria-expanded": "false"
+  }, "\u22EF");
+  button2.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const wasOpen = button2.getAttribute("aria-expanded") === "true";
+    closeMenu?.();
+    if (wasOpen) return;
+    const menu = el("ul", { class: "menu", role: "menu", "aria-label": app.name });
+    for (const action of actions(app)) {
+      const item = el("button", { type: "button", role: "menuitem", ...action.kind ? { class: action.kind } : {} }, action.label);
+      item.addEventListener("click", () => {
+        closeMenu?.();
+        action.run().then(refresh, showError);
+      });
+      menu.append(el("li", { role: "none" }, item));
+    }
+    tile2.append(menu);
+    button2.setAttribute("aria-expanded", "true");
+    closeMenu = () => {
+      menu.remove();
+      button2.setAttribute("aria-expanded", "false");
+      closeMenu = null;
+    };
+    menu.querySelector("button")?.focus();
   });
   return button2;
 }
-function row(app, refresh) {
-  const guests = app.listeners.filter((listener) => listener.audience === "lan" && listener.url).map((listener) => el("p", { class: "muted" }, "Guests: ", el("a", { href: listener.url ?? "" }, listener.url ?? "")));
-  const about = el(
-    "div",
-    {},
-    el("strong", {}, app.name),
-    " ",
-    el("small", { class: "muted" }, app.version + (app.static ? "" : " \xB7 " + app.state)),
-    el("p", { class: "muted" }, app.description),
-    ...guests,
-    app.problem ? el("p", { class: "problem" }, app.problem) : null
-  );
-  const buttons = el("div", { class: "row" });
+function tile(app, refresh) {
+  const item = el("li", { class: "tile", "data-app": app.id });
+  const [said, kind] = state(app);
+  const content = [icon(app), el("span", { class: "tile-name" }, app.name), el("span", { class: "tile-state " + kind }, said)];
+  const running = !app.static && app.state === "running" ? el("span", { class: "dot", title: "Running" }) : null;
   if (app.open) {
-    const open = el("a", { href: app.open, target: "_blank", rel: "noopener", class: "button primary" }, "Open");
+    const open = el(
+      "a",
+      { class: "tile-open", href: app.open, target: "_blank", rel: "noopener", title: app.description },
+      running,
+      ...content
+    );
     open.addEventListener("click", () => document.dispatchEvent(new CustomEvent("skalet:opened", { detail: app.id })));
-    buttons.append(open);
-  }
-  if (!app.static) {
-    buttons.append(app.state === "running" || app.state === "starting" ? action("Stop", () => api("/api/apps/" + app.id + "/stop", {}), refresh) : action("Start", () => api("/api/apps/" + app.id + "/start", {}), refresh));
-    buttons.append(action("Log", async () => {
-      const response = await fetch("/api/apps/" + app.id + "/log");
-      const pre = el("pre", { class: "log" }, await response.text() || "Nothing logged yet.");
-      about.append(pre);
-    }, () => void 0));
-  }
-  buttons.append(action("Remove", async () => {
-    if (!confirm("Remove " + app.name + "? Its data is kept aside.")) return;
-    await api("/api/apps/" + app.id, void 0, "DELETE");
-  }, refresh, "danger"));
-  return el("li", {}, icon(app), about, buttons);
+    item.append(open);
+  } else item.append(el("div", { class: "tile-open", title: app.description }, running, ...content));
+  item.append(more(app, item, refresh));
+  return item;
 }
-async function renderApps(box) {
-  const refresh = () => void renderApps(box).catch(showError);
+function addTile() {
+  const open = el(
+    "button",
+    { class: "tile-open", type: "button" },
+    el("span", { class: "tile-icon", "aria-hidden": "true" }, "+"),
+    el("span", { class: "tile-name" }, "Add an app")
+  );
+  open.addEventListener("click", () => dialogById("add").showModal());
+  return el("li", { class: "tile add" }, open);
+}
+async function renderApps(list) {
+  const refresh = () => void renderApps(list).catch(showError);
   const { apps } = await api("/api/apps");
-  const list2 = apps.length ? el("ul", { class: "apps" }, ...apps.map((app) => row(app, refresh))) : el("p", { class: "muted" }, "No apps are installed yet.");
-  const file = el("input", { type: "file", accept: ".tgz,application/gzip", id: "package" });
-  file.addEventListener("change", () => {
-    const chosen = file.files?.[0];
+  list.replaceChildren(...apps.map((app) => tile(app, refresh)), addTile());
+}
+function addDialog(refresh) {
+  const dialog = dialogById("add");
+  const drop = dialog.querySelector(".drop");
+  const file = dialog.querySelector("input[type=file]");
+  if (!(drop instanceof HTMLElement) || !(file instanceof HTMLInputElement)) return;
+  const upload = (chosen) => {
     if (!chosen) return;
     fetch("/api/apps", { method: "POST", headers: { "content-type": "application/gzip" }, body: chosen }).then(async (response) => {
       if (!response.ok) throw new Error((await response.json()).error ?? "The install failed.");
+      dialog.close();
       refresh();
-    }).catch(showError);
+    }).catch(showError).finally(() => {
+      file.value = "";
+    });
+  };
+  file.addEventListener("change", () => upload(file.files?.[0]));
+  drop.addEventListener("dragover", (event) => {
+    event.preventDefault();
+    drop.classList.add("over");
   });
-  const install = el(
-    "div",
-    { class: "row install" },
-    el("label", { for: "package" }, "Install a package (.tgz)"),
-    file,
-    el("small", { class: "muted" }, "or ", el("code", {}, "skalet install <folder>"))
-  );
-  box.replaceChildren(list2, install);
+  drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+  drop.addEventListener("drop", (event) => {
+    event.preventDefault();
+    drop.classList.remove("over");
+    upload(event.dataTransfer?.files[0]);
+  });
 }
 
 // web/launcher/harnesses.ts
@@ -121,9 +205,9 @@ var POLL_MS = 2e3;
 var polls = /* @__PURE__ */ new Map();
 var path = (harness, rest = "") => "/api/harnesses/" + harness.id + rest;
 function summary(harness) {
-  if (harness.signedIn) return "Signed in.";
-  if (harness.problem) return harness.problem;
-  return harness.signedIn === false ? "Not signed in." : "Whether you are signed in is unknown.";
+  if (harness.signedIn) return el("span", { class: "pill yes" }, "Signed in.");
+  if (harness.problem) return el("span", { class: "problem" }, harness.problem);
+  return el("span", { class: "pill" }, harness.signedIn === false ? "Not signed in." : "Whether you are signed in is unknown.");
 }
 function button(label, run, kind = "") {
   const node = el("button", kind ? { class: kind } : {}, label);
@@ -189,15 +273,9 @@ function where(harness, show) {
   }
   return details;
 }
-function row2(harness, show) {
-  const about = el(
-    "div",
-    {},
-    el("strong", {}, harness.name),
-    " ",
-    el("span", {}, summary(harness)),
-    harness.program ? el("p", { class: "muted" }, (harness.version ?? "") + " \xB7 " + harness.program) : null
-  );
+function row(harness, show) {
+  const name = el("div", { class: "harness-name" }, el("strong", {}, harness.name), summary(harness));
+  const about = harness.program ? el("p", { class: "muted" }, (harness.version ?? "") + " \xB7 " + harness.program) : null;
   const buttons = el("div", { class: "row" });
   const waiting = harness.signIn?.state === "waiting";
   if (harness.program && harness.version && !harness.signedIn && !waiting) {
@@ -208,7 +286,7 @@ function row2(harness, show) {
   if (!harness.program) {
     buttons.append(el("a", { href: harness.install, target: "_blank", rel: "noopener noreferrer", class: "button" }, "How to install"));
   }
-  const item = el("li", { id: "harness-" + harness.id }, about, buttons);
+  const item = el("li", { id: "harness-" + harness.id }, name, about, buttons.childElementCount ? buttons : null);
   const signIn = harness.signIn && signInBox(harness, harness.signIn, show);
   if (signIn) item.append(signIn);
   item.append(where(harness, show));
@@ -223,63 +301,303 @@ function poll(id, show, after = POLL_MS) {
 async function renderHarnesses(box) {
   const { harnesses } = await api("/api/harnesses");
   const show = (harness) => {
-    document.getElementById("harness-" + harness.id)?.replaceWith(row2(harness, show));
+    document.getElementById("harness-" + harness.id)?.replaceWith(row(harness, show));
     if (harness.signIn?.state === "waiting") poll(harness.id, show);
   };
-  box.replaceChildren(el("ul", { class: "harnesses" }, ...harnesses.map((harness) => row2(harness, show))));
+  box.replaceChildren(el("ul", { class: "harnesses" }, ...harnesses.map((harness) => row(harness, show))));
   for (const harness of harnesses) if (harness.signIn?.state === "waiting") poll(harness.id, show);
 }
 
-// web/launcher/sessions.ts
-var time = (at) => new Date(at).toLocaleString(void 0, { dateStyle: "short", timeStyle: "short" });
-function thread(panel, session, back) {
-  const entries = session.entries.length ? el("ol", { class: "thread" }, ...session.entries.map((entry) => el(
-    "li",
-    {},
-    el("span", { class: "badge " + entry.kind }, entry.kind),
-    " ",
-    entry.text,
-    " ",
-    el("time", { datetime: entry.at }, time(entry.at))
-  ))) : el("p", { class: "muted" }, "Nothing has happened here yet.");
-  const backButton = el("button", {}, "\u2190 All sessions");
-  backButton.addEventListener("click", back);
-  panel.replaceChildren(el("div", { class: "row" }, backButton), el("h2", {}, session.title), entries);
-  backButton.focus();
+// web/launcher/settings.ts
+function group(title, ...children) {
+  return el("section", { class: "group" }, el("h3", {}, title), ...children);
 }
-async function list(panel, onSuggestions) {
-  const [{ sessions }, status] = await Promise.all([
-    api("/api/sessions"),
-    api("/api/settings")
-  ]);
-  const items = sessions.length ? el("ul", { class: "sessions" }, ...sessions.map((session) => {
-    const open = el(
-      "button",
-      { class: "session" },
-      el("strong", {}, session.title || session.id),
-      el("small", { class: "muted" }, (session.entries.at(-1)?.text ?? "") + " \xB7 " + time(session.updated))
-    );
-    open.addEventListener("click", () => thread(panel, session, () => void list(panel, onSuggestions).catch(showError)));
-    return el("li", {}, open);
-  })) : el("p", { class: "muted" }, "No sessions yet.");
-  const toggle = el("input", { type: "checkbox", id: "suggestions-on" });
-  toggle.checked = status.suggestions;
-  toggle.addEventListener("change", () => {
-    api("/api/settings", { suggestions: toggle.checked }).then((changed) => onSuggestions(changed.suggestions), showError);
+function toggle(id, label, on, save) {
+  const input = el("input", { type: "checkbox", id, role: "switch" });
+  input.checked = on;
+  input.addEventListener("change", () => {
+    const wanted = input.checked;
+    save(wanted).catch((error) => {
+      showError(error);
+      input.checked = !wanted;
+    });
   });
-  panel.replaceChildren(
-    el("h2", {}, "Sessions"),
-    items,
-    el("div", { class: "row footer" }, toggle, el("label", { for: "suggestions-on" }, "Show suggestions at the bottom"))
-  );
+  return el("label", { class: "switch", for: id }, el("span", {}, label), input);
 }
-function sessionsButton(onSuggestions) {
-  const button2 = byId("sessions-button");
-  const panel = byId("sessions");
+function doorLine(status) {
+  return status.door ? el("p", { class: "muted" }, "Guests open ", el("a", { href: status.door, target: "_blank", rel: "noopener" }, status.door), ".") : el("p", { class: "muted" }, "Only this device reaches Skalet.");
+}
+function settings(version, changed) {
+  const dialog = dialogById("settings");
+  const body = byId("settings-body");
+  const harnesses = el("div", {}, el("p", { class: "muted" }, "Looking for them\u2026"));
+  async function fill() {
+    const status = await api("/api/settings");
+    let door = doorLine(status);
+    const save = async (update) => {
+      const saved = await api("/api/settings", update);
+      const line = doorLine(saved);
+      door.replaceWith(line);
+      door = line;
+      changed(saved);
+    };
+    body.replaceChildren(
+      group("This network", toggle("lan", "Let devices on this network open guest apps", status.lan, (lan) => save({ lan })), door),
+      group(
+        "Harnesses",
+        el("p", { class: "muted" }, "Claude Code and Codex run agents for the apps that ask for them. Sign in to each once, here."),
+        harnesses
+      ),
+      group("Suggestions", toggle(
+        "suggestions-on",
+        "Show suggestions at the bottom",
+        status.suggestions,
+        (suggestions) => save({ suggestions })
+      )),
+      group("About", el("p", { class: "muted" }, status.name + " \xB7 " + version()))
+    );
+  }
+  byId("settings-button").addEventListener("click", () => {
+    dialog.showModal();
+    fill().catch(showError);
+    renderHarnesses(harnesses).catch(showError);
+  });
+}
+
+// web/launcher/workspace.ts
+var INPUT_MAX_PX = 168;
+function mountWorkspace(aside, options = {}) {
+  const labels = options.labels ?? {};
+  const activity = labels.activity ?? "Activity";
+  const back = el("button", { type: "button", class: "side-back", "aria-label": labels.back ?? "Back to " + activity }, "\u2039");
+  const title = el("h2", { class: "side-title" }, activity);
+  const header = el("header", { class: "side-head" }, back, title);
+  const list = el("nav", { class: "side-list", "aria-label": activity });
+  const thread = el("div", { class: "side-thread", role: "log", "aria-label": "Conversation" });
+  const input = el("textarea", {
+    class: "composer-input",
+    rows: "1",
+    placeholder: labels.message ?? "Message\u2026",
+    "aria-label": labels.message ?? "Message",
+    maxlength: "500"
+  });
+  const send = el("button", { type: "submit", class: "composer-send", "aria-label": labels.send ?? "Send" }, "\u2191");
+  const tools = el("div", { class: "composer-tools" }, send);
+  const form = el("form", { class: "composer", autocomplete: "off" }, input, tools);
+  back.hidden = thread.hidden = true;
+  aside.replaceChildren(header, list, thread, form);
+  let selected;
+  let pending = false;
+  let errorLine;
+  function showThread(name) {
+    const active = document.activeElement;
+    const hiding = name === null && active !== null && (active === back || thread.contains(active));
+    list.hidden = name !== null;
+    thread.hidden = back.hidden = name === null;
+    title.textContent = name ?? activity;
+    if (hiding) (selected?.isConnected ? selected : list.querySelector("button") ?? input).focus();
+  }
+  function goBack() {
+    showThread(null);
+    options.onBack?.();
+  }
+  back.addEventListener("click", goBack);
+  aside.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.isComposing || event.defaultPrevented || thread.hidden) return;
+    event.preventDefault();
+    goBack();
+  });
+  function resize() {
+    if (form.hidden || !input.getClientRects().length) return;
+    input.style.height = "auto";
+    input.style.height = Math.min(input.scrollHeight, INPUT_MAX_PX) + "px";
+  }
+  function refresh() {
+    send.disabled = pending || !options.onSend || !input.value.trim();
+    resize();
+  }
+  async function submit() {
+    if (send.disabled || !options.onSend) return;
+    errorLine?.remove();
+    pending = true;
+    refresh();
+    try {
+      await options.onSend(input.value);
+    } catch (error) {
+      errorLine ??= el("p", { class: "composer-error", role: "alert" });
+      errorLine.textContent = error instanceof Error ? error.message : String(error);
+      form.append(errorLine);
+    } finally {
+      pending = false;
+      refresh();
+    }
+  }
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    void submit();
+  });
+  input.addEventListener("input", refresh);
+  input.addEventListener("keydown", (event) => {
+    if (event.key !== "Enter" || event.shiftKey || event.isComposing || event.defaultPrevented) return;
+    event.preventDefault();
+    form.requestSubmit();
+  });
+  refresh();
+  return {
+    header,
+    tools,
+    input,
+    showThread,
+    setTasks(tasks) {
+      list.replaceChildren(...tasks.map((task) => {
+        const button2 = el(
+          "button",
+          { type: "button", class: "side-task" },
+          el("span", {}, task.title),
+          task.status ? el("small", {}, task.status) : null
+        );
+        button2.addEventListener("click", () => {
+          selected = button2;
+          showThread(task.title);
+          back.focus();
+          options.onSelectTask?.(task.id);
+        });
+        return button2;
+      }));
+    },
+    setMessages(messages) {
+      const atEnd = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 80;
+      thread.replaceChildren(...messages.map((message) => el(
+        "div",
+        {
+          class: "message",
+          role: "article",
+          "data-role": message.role,
+          "aria-label": message.role
+        },
+        message.text,
+        message.detail ? el("small", {}, message.detail) : null,
+        message.link ? el("a", { href: message.link.href, target: "_blank", rel: "noopener" }, message.link.label) : null
+      )));
+      if (atEnd) thread.scrollTop = thread.scrollHeight;
+    },
+    setDraft(value) {
+      input.value = value;
+      refresh();
+    },
+    setComposer(shown) {
+      form.hidden = !shown;
+      refresh();
+    }
+  };
+}
+
+// web/launcher/sidebar.ts
+var SKALET = "skalet";
+var POPPED_OUT = "/?sidebar";
+function time(at) {
+  const when = new Date(at);
+  const today = when.toDateString() === (/* @__PURE__ */ new Date()).toDateString();
+  return when.toLocaleString(void 0, today ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" });
+}
+function roundButton(label, text) {
+  return el("button", { class: "round", type: "button", "aria-label": label, title: label }, text);
+}
+function sidebar(changed, alone = false) {
+  const button2 = byId("sidebar-button");
+  const panel = byId("sidebar");
+  const opened = /* @__PURE__ */ new Map();
+  let showing = SKALET;
+  const workspace = mountWorkspace(panel, {
+    labels: { activity: "Sessions", back: "All sessions", message: "Ask Skalet to do something", send: "Send" },
+    onSelectTask: (id) => void show(id).catch(showError),
+    onBack: () => void list().catch(showError),
+    onSend: async (draft) => {
+      const answer = await api("/api/ask", { text: draft.trim() });
+      workspace.setDraft("");
+      if (answer.open) window.open(answer.open, "_blank", "noopener");
+      const sessions = await show(SKALET);
+      const reply = sessions.find((one) => one.id === SKALET)?.entries.findLast((item) => item.kind === "reply");
+      if (answer.open && reply) {
+        opened.set(reply.at, answer.open);
+        await show(SKALET);
+      }
+      changed();
+    }
+  });
+  workspace.input.id = "ask";
+  const chips = el("div", { class: "chips", role: "group", "aria-label": "Suggested messages" });
+  panel.insertBefore(chips, panel.querySelector("form"));
   const close = () => {
+    if (alone) {
+      window.close();
+      return;
+    }
     panel.hidden = true;
     button2.setAttribute("aria-expanded", "false");
+    button2.focus();
   };
+  const closer = roundButton("Close the sidebar", "\u2715");
+  closer.addEventListener("click", close);
+  const popOut = roundButton("Pop out into its own window", "\u29C9");
+  popOut.addEventListener("click", () => {
+    window.open(POPPED_OUT, "skalet-sidebar", "popup,width=420,height=760");
+    close();
+  });
+  workspace.header.append(...alone ? [closer] : [popOut, closer]);
+  function message(item) {
+    const id = item.at + item.kind;
+    if (item.kind === "you") return { id, role: "user", text: item.text };
+    if (item.kind === "reply") {
+      const open = opened.get(item.at);
+      return { id, role: "assistant", text: item.text, ...open ? { link: { href: open, label: "Open it" } } : {} };
+    }
+    return { id, role: "note", text: item.text, detail: item.kind + " \xB7 " + time(item.at) };
+  }
+  async function suggest() {
+    chips.replaceChildren();
+    if (showing !== SKALET) return;
+    const [{ apps }, status] = await Promise.all([api("/api/apps"), api("/api/settings")]);
+    const asks = [
+      ...apps.slice(0, 2).map((app) => "Open " + app.name),
+      status.lan ? "Keep guests out" : "Let guests in",
+      "What can you do?"
+    ];
+    chips.replaceChildren(...asks.map((ask) => {
+      const chip = el("button", { type: "button", class: "chip" }, ask);
+      chip.addEventListener("click", () => {
+        workspace.setDraft(ask);
+        workspace.input.form?.requestSubmit();
+      });
+      return chip;
+    }));
+  }
+  async function show(id) {
+    const { sessions } = await api("/api/sessions");
+    showing = id;
+    const session = sessions.find((one) => one.id === id);
+    workspace.showThread(session?.title ?? "Skalet");
+    const entries = session?.entries ?? [];
+    workspace.setMessages(entries.length ? entries.map(message) : [{ id: "empty", role: "note", text: id === SKALET ? "Ask for something below." : "Nothing has happened here yet." }]);
+    await suggest();
+    return sessions;
+  }
+  async function list() {
+    const { sessions } = await api("/api/sessions");
+    showing = "";
+    chips.replaceChildren();
+    workspace.setTasks(sessions.map((session) => ({
+      id: session.id,
+      title: session.title || session.id,
+      status: (session.entries.at(-1)?.text ?? "") + " \xB7 " + time(session.updated)
+    })));
+  }
+  const opening = () => list().then(() => show(SKALET)).then(() => workspace.input.focus(), showError);
+  if (alone) {
+    panel.hidden = false;
+    void opening();
+    return;
+  }
   button2.addEventListener("click", () => {
     if (!panel.hidden) {
       close();
@@ -287,17 +605,10 @@ function sessionsButton(onSuggestions) {
     }
     panel.hidden = false;
     button2.setAttribute("aria-expanded", "true");
-    list(panel, onSuggestions).then(() => panel.querySelector("button")?.focus(), showError);
+    void opening();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !panel.hidden) {
-      close();
-      button2.focus();
-    }
-  });
-  document.addEventListener("click", (event) => {
-    const path2 = event.composedPath();
-    if (!panel.hidden && !path2.includes(panel) && !path2.includes(button2)) close();
+    if (event.key === "Escape" && !event.defaultPrevented && !panel.hidden && !document.querySelector("dialog[open]")) close();
   });
 }
 
@@ -310,12 +621,12 @@ async function showSuggestions(changed, app = "") {
   bar.hidden = shown.length === 0;
   bar.replaceChildren(...shown.map((suggestion) => {
     const item = el("div", { class: "suggestion" }, el("span", {}, suggestion.text));
-    const action2 = suggestion.action;
-    if (action2) {
-      const run = el("button", { class: "primary" }, action2.label);
+    const action = suggestion.action;
+    if (action) {
+      const run = el("button", { class: "primary" }, action.label);
       run.addEventListener("click", () => {
         run.disabled = true;
-        api(action2.path, action2.body ?? {}, action2.method).then(() => {
+        api(action.path, action.body ?? {}, action.method).then(() => {
           dismissed.add(suggestion.id);
           changed();
         }, (error) => {
@@ -342,42 +653,30 @@ function hideSuggestions() {
 }
 
 // web/launcher/main.ts
-function renderNetwork(status) {
-  const box = byId("network");
-  const toggle = el("input", { type: "checkbox", id: "lan" });
-  toggle.checked = status.lan;
-  toggle.addEventListener("change", () => {
-    toggle.disabled = true;
-    api("/api/settings", { lan: toggle.checked }).then((changed) => {
-      renderNetwork(changed);
-      void renderApps(byId("apps")).catch(showError);
-    }, (error) => {
-      showError(error);
-      toggle.checked = !toggle.checked;
-      toggle.disabled = false;
-    });
-  });
-  const label = el("label", { for: "lan" }, "Let devices on this network open guest apps");
-  const door = status.door ? el("p", {}, "Guests open ", el("a", { href: status.door }, status.door), ".") : el("p", { class: "muted" }, "Only this device reaches Skalet.");
-  box.replaceChildren(el("div", { class: "row" }, toggle, label), door);
-}
 async function start() {
   const [health, status] = await Promise.all([api("/api/health"), api("/api/settings")]);
+  const version = "Skalet " + health.skalet;
   byId("name").textContent = health.name;
-  byId("version").textContent = "Skalet " + health.skalet;
+  byId("version").textContent = version;
   document.title = health.name;
-  renderNetwork(status);
-  void renderHarnesses(byId("harnesses")).catch(showError);
-  await renderApps(byId("apps"));
+  if (location.pathname + location.search === POPPED_OUT) {
+    document.body.classList.add("alone");
+    document.title = health.name + " \xB7 Sidebar";
+    sidebar(() => void 0, true);
+    return;
+  }
   let suggesting = status.suggestions;
   const refresh = () => {
     void renderApps(byId("apps")).catch(showError);
     if (suggesting) void showSuggestions(refresh).catch(showError);
   };
-  sessionsButton((on) => {
-    suggesting = on;
-    if (on) void showSuggestions(refresh).catch(showError);
-    else hideSuggestions();
+  await renderApps(byId("apps"));
+  addDialog(refresh);
+  sidebar(refresh);
+  settings(() => version, (saved) => {
+    suggesting = saved.suggestions;
+    if (!suggesting) hideSuggestions();
+    refresh();
   });
   document.addEventListener("skalet:opened", (event) => {
     if (suggesting && event instanceof CustomEvent && typeof event.detail === "string") {

@@ -1,6 +1,6 @@
-// The launcher's page as the shell shows it: the Sessions button at the top right, each session's thread, the
-// suggestions at the bottom, which the owner turns on, and signing in to a harness. Run as app.ts is, on the
-// checkout's bin/skalet and examples/.
+// The launcher's page as the shell shows it: the apps as boxes; the sidebar, with Skalet's thread where the owner asks
+// for things and every app's session; the settings, with the suggestions' switch and the harnesses' sign-ins. Run as
+// app.ts is, on the checkout's bin/skalet and examples/.
 import assert from 'node:assert/strict';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -41,47 +41,66 @@ before(async () => {
   });
   assert.equal(installed.status, 201, await installed.text());
   await page.reload();
-  await page.locator('.apps li', { hasText: 'Static hello' }).waitFor();
+  await page.locator('.tile[data-app=static-hello]').waitFor();
 });
 after(async () => {
   if (app) await quit(app);
   removeFolders(made);
 });
 
+test('each app is a box that opens it on its own origin; its actions are behind ⋯, and a box adds one', async () => {
+  const tile = page.locator('.tile[data-app=static-hello]');
+  const href = await tile.locator('a.tile-open').getAttribute('href');
+  assert.match(href ?? '', /^http:\/\/127\.0\.0\.1:\d+$/);
+  assert.notEqual(new URL(href ?? '').origin, new URL(page.url()).origin);
+  await tile.hover();
+  await tile.getByRole('button', { name: 'More for Static hello' }).click();
+  await tile.getByRole('menuitem', { name: 'Remove…' }).waitFor();
+  await page.keyboard.press('Escape');
+  await tile.getByRole('menu').waitFor({ state: 'detached' });
+  await page.getByRole('button', { name: 'Add an app' }).click();
+  await page.locator('#add[open]').waitFor();
+  await page.keyboard.press('Escape');
+  await page.locator('#add[open]').waitFor({ state: 'detached' });
+});
+
 test('suggestions are off until the owner turns them on', async () => {
   assert.equal(await page.locator('#suggestions').isHidden(), true);
 });
 
-test('the Sessions button lists Skalet and each app, and a thread opens in the panel and stays open', async () => {
-  const panel = page.locator('#sessions');
-  await page.click('#sessions-button');
-  await page.locator('.session', { hasText: 'Skalet' }).waitFor();
-  assert.equal(await page.getAttribute('#sessions-button', 'aria-expanded'), 'true');
-  await page.click('.session:has-text("Static hello")');
-  await panel.locator('.thread', { hasText: 'Installed Static hello 0.1.0.' }).waitFor();
-  assert.equal(await panel.isVisible(), true, 'opening a thread keeps the panel open');
-  await page.click('text=← All sessions');
-  await panel.locator('.session', { hasText: 'Static hello' }).waitFor();
-  assert.equal(await panel.isVisible(), true, 'and so does going back');
+test("the sidebar opens on Skalet's thread, where the owner asks; every app's session has its thread", async () => {
+  const sidebar = page.locator('#sidebar');
+  await page.click('#sidebar-button');
+  await sidebar.locator('h2', { hasText: 'Skalet' }).waitFor();
+  assert.equal(await page.getAttribute('#sidebar-button', 'aria-expanded'), 'true');
+  await page.fill('#ask', 'help');
+  await page.press('#ask', 'Enter');
+  await sidebar.locator('.message[data-role=assistant]', { hasText: 'I can open, start, stop and restart an app' }).waitFor();
+  await sidebar.getByRole('button', { name: 'All sessions' }).click();
+  await sidebar.locator('.side-task', { hasText: 'Static hello' }).click();
+  await sidebar.locator('.side-thread', { hasText: 'Installed Static hello 0.1.0.' }).waitFor();
+  assert.equal(await sidebar.isVisible(), true, 'opening a thread keeps the sidebar open');
+  // Escape goes back from a thread to the sessions, then closes the sidebar.
   await page.keyboard.press('Escape');
-  await panel.waitFor({ state: 'hidden' });
-  assert.equal(await page.getAttribute('#sessions-button', 'aria-expanded'), 'false');
+  await sidebar.locator('.side-task', { hasText: 'Static hello' }).waitFor();
+  await page.keyboard.press('Escape');
+  await sidebar.waitFor({ state: 'hidden' });
+  assert.equal(await page.getAttribute('#sidebar-button', 'aria-expanded'), 'false');
 });
 
-test("the panel's switch turns the suggestions on; one is put aside with ×, and a click outside closes the panel", async () => {
-  const panel = page.locator('#sessions');
-  await page.click('#sessions-button');
+test("the settings' switch turns the suggestions on, and one is put aside with ×", async () => {
+  await page.click('#settings-button');
   await page.check('#suggestions-on');
+  await page.keyboard.press('Escape');
   const suggestion = page.locator('.suggestion', { hasText: 'Guests on this network could open Static hello.' });
   await suggestion.waitFor();
   assert.equal(await suggestion.locator('button', { hasText: 'Let them in' }).isVisible(), true);
-  await page.mouse.click(10, 300);
-  await panel.waitFor({ state: 'hidden' });
   await suggestion.locator('button[aria-label="Put this suggestion aside"]').click();
   await page.locator('#suggestions').waitFor({ state: 'hidden' });
 });
 
-test('the owner signs in to a harness on the launcher, with the code its page shows', async () => {
+test('the owner signs in to a harness in the settings, with the code its page shows', async () => {
+  await page.click('#settings-button');
   const row = page.locator('#harness-claude-code');
   await row.getByText('Not signed in.').waitFor();
   await row.getByRole('button', { name: 'Sign in', exact: true }).click();
@@ -91,4 +110,5 @@ test('the owner signs in to a harness on the launcher, with the code its page sh
   await row.getByLabel('If the page shows a code, paste it here:').fill('the-code');
   await row.getByRole('button', { name: 'Send' }).click();
   await row.getByText('Signed in.').waitFor();
+  await page.keyboard.press('Escape');
 });
