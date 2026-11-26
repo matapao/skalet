@@ -1,33 +1,68 @@
 version: 2
+# The same plan in every repository: weekly, grouped per ecosystem, and a week behind each release, the wait pnpm's
+# minimumReleaseAge keeps too (pnpm-workspace.yaml). Security updates come at once. One entry per ecosystem this
+# repository has (npm per folder with a lockfile, gomod per go.mod, docker per Dockerfile folder, gitsubmodule), and
+# github-actions always.
 updates:
-  - package-ecosystem: npm
+  - package-ecosystem: npm # pnpm's lockfile
     directory: /
     schedule:
       interval: weekly
+      day: monday
     cooldown:
-      default-days: 7 # let a new release age a week before proposing it
+      default-days: 7
+    open-pull-requests-limit: 5
     groups:
-      dev-tools:
-        dependency-type: development
+      npm:
+        patterns: ['*']
+        update-types: [minor, patch]
     ignore:
-      # Node 24 is the runtime (.nvmrc, engines), so its types stay on 24.
+      # Node 26 is the runtime (.nvmrc, engines), so its types stay on 26.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: npm # the desktop shell's own lockfile
+    directory: /desktop
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-desktop:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # The shell's code runs on Electron 45's Node, 24, so its types stay on 24.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
   - package-ecosystem: gomod
     directory: /
     schedule:
       interval: weekly
+      day: monday
     cooldown:
-      default-days: 7 # let a new release age a week before proposing it
-  - package-ecosystem: github-actions
-    directory: /
-    schedule:
-      interval: weekly
-    cooldown:
-      default-days: 7 # let a new release age a week before proposing it
+      default-days: 7
+    groups:
+      gomod:
+        patterns: ['*']
   - package-ecosystem: docker
     directory: /
     schedule:
       interval: weekly
+      day: monday
     cooldown:
-      default-days: 7 # let a new release age a week before proposing it
+      default-days: 7
+    groups:
+      docker:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

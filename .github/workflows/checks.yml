@@ -1,39 +1,60 @@
-name: Check Skalet
-on: [push, pull_request]
+name: Checks
+# Every push to main, pull request and merge: `pnpm check --coverage` (the one gate, as people and agents run it), the
+# committed web build, the binaries for every target and the container, the Go tests on macOS and Windows, and the
+# desktop shell. The last job, Checks, is the one required check: it fails unless every other job passed.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_call:
+  workflow_dispatch:
 permissions:
   contents: read # checkout only
 concurrency:
-  group: check-${{ github.ref }}
+  group: checks-${{ github.event_name }}-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
   check:
-    name: Build, lint and test
-    runs-on: ubuntu-latest
+    name: pnpm check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # the module is stdlib-only; tools are pinned in scripts/
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check --coverage
+      - name: The committed web build is web/'s
+        run: pnpm build --check
+
+  build:
+    name: Binaries and the container
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: corepack enable pnpm
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
-          cache: false # the module is stdlib-only; tools are pinned in scripts/
-      - name: Install, build, lint and test
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm check
-          pnpm lint
-          pnpm build --check
-          pnpm check:go
-          pnpm test
-          pnpm build:binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
-      - name: Formatting (report-only until the codebase is formatted once)
-        run: pnpm format:check || echo "::warning::Prettier formatting differs; run pnpm format"
+          cache: false
+      - name: Every target
+        run: pnpm build:binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
       - name: The container
         run: |
           docker build --check .
@@ -62,7 +83,7 @@ jobs:
           go-version-file: go.mod
           cache: false
       - run: go vet ./...
-      - run: go test -shuffle=on ./...
+      - run: go test -shuffle=on -count=1 ./...
 
   desktop:
     name: Desktop shell (macOS)
@@ -72,14 +93,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: corepack enable pnpm
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
+      # The repository's tools lint the shell (its lint runs the root's oxlint), and the shell runs bin/skalet.
       - name: The binary the shell runs
         run: |
           pnpm install --frozen-lockfile
@@ -92,6 +114,25 @@ jobs:
           pnpm electron:fetch
           pnpm typecheck
           pnpm lint
-          pnpm test
+          pnpm test:coverage
+          pnpm test:e2e
           pnpm pack:app
           pnpm test:packed
+
+  checks:
+    name: Checks
+    if: always()
+    needs: [check, build, systems, desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A job ended as $result: every job must pass."
+              exit 1
+            fi
+          done

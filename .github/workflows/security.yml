@@ -1,10 +1,12 @@
 name: Security
-# Every push and pull request: the checks that give the same answer for the same code. Daily, and before a release
-# (a release workflow calls it with live: true), also the advisory databases, the registry and the actions as they are
-# now, and govulncheck through `pnpm check:go --live`.
+# Every push to main, pull request and merge: the checks that give the same answer for the same code. Daily, and before
+# a release (a release workflow calls it with live: true), also the advisory databases, the registry and the actions as
+# they are now, and govulncheck through `pnpm check:go --live`. Its job, Security, is a required check.
 on:
   push:
+    branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
     inputs:
       live:
@@ -27,7 +29,7 @@ concurrency:
 
 jobs:
   security:
-    name: Security checks
+    name: Security
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -37,10 +39,10 @@ jobs:
         with:
           fetch-depth: 0 # every commit, for the secrets scan
           persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: .nvmrc
-      - run: corepack enable pnpm
       # pnpm audit signatures and the licence check read the installed packages.
       - run: pnpm install --frozen-lockfile
 
@@ -80,7 +82,7 @@ jobs:
       - name: zizmor, auditor persona
         run: zizmor --offline --persona=auditor .
 
-      # govulncheck reads the standard library of the Go it runs on, go.mod's, as the Check workflow builds with.
+      # govulncheck reads the standard library of the Go it runs on, go.mod's, as the Checks workflow builds with.
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         if: env.MODE == '--live'
         with:
