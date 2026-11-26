@@ -16,6 +16,10 @@ allowBuilds:
   electron: false
   # Its script picks the 7-Zip for a Windows installer by the machine it builds on; only a Windows build needs it.
   electron-winstaller: false
+# pnpm 12 otherwise writes the lockfile as two YAML documents, pnpm's own first, and GitHub's dependency graph,
+# Dependabot alerts and OSV-Scanner then read only pnpm (tested: 16 packages of 304). pnpm still switches to
+# packageManager's version, and engines.pnpm stops pnpm 11. The lockfile stays one document (check:security holds it).
+pmOnFail: ignore
 # The packer's two users of minimatch take its named API, which minimatch 11 keeps; 11.0.1 and later bound the pattern
 # expansion that GHSA-g3hv-75wg-m249 is about (9.x and 10.x do not).
 overrides:

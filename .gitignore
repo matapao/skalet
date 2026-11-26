@@ -20,5 +20,8 @@ harnesses/
 desktop/dist/
 desktop/out/
 
-# Agent worktrees: never part of the repo.
+# Coding agents' own files: never part of the repository.
 .claude/
+.codex/
+.cursor/
+CLAUDE.local.md

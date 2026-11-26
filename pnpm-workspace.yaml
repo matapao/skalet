@@ -1,4 +1,5 @@
-# pnpm's settings (pnpm 11 reads them here). What comes into the lockfile, and what every install checks it against:
+# pnpm's settings (pnpm 12 reads them here, and fails on any it doesn't know). What comes into the lockfile, and what
+# every install checks it against:
 # - a version only once it has been out for a week (Dependabot waits as long), but for the owner's own packages, which
 #   may come as soon as they are published; the week holds for their dependencies as for any other's;
 minimumReleaseAge: 10080
@@ -17,3 +18,7 @@ strictDepBuilds: true
 allowBuilds:
   # It finds its own platform's binary, a package of its own; its script only checks for it.
   esbuild: false
+# pnpm 12 otherwise writes the lockfile as two YAML documents, pnpm's own first, and GitHub's dependency graph,
+# Dependabot alerts and OSV-Scanner then read only pnpm (tested: 16 packages of 304). pnpm still switches to
+# packageManager's version, and engines.pnpm stops pnpm 11. The lockfile stays one document (check:security holds it).
+pmOnFail: ignore
