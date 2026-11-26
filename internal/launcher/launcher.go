@@ -1,0 +1,118 @@
+// Package launcher is the owner's side of Skalet, on loopback only: the launcher's page, and the API the page and
+// the skalet command use. Every request must name the launcher in its Host header (DNS rebinding), and a browser's
+// request that changes anything must come from the launcher's own origin.
+package launcher
+
+import (
+	"context"
+	"net/http"
+	"os"
+
+	"skalet.app/skalet/internal/discovery"
+	"skalet.app/skalet/internal/settings"
+	"skalet.app/skalet/internal/version"
+	"skalet.app/skalet/internal/web"
+	"skalet.app/skalet/internal/webui"
+)
+
+// Options are what the launcher reads from the running Skalet.
+type Options struct {
+	Boot     string
+	Port     func() int
+	Settings *settings.Store
+	// SetLAN turns the door and the apps' lan fronts on or off.
+	SetLAN func(ctx context.Context, on bool) error
+	// Door is the door's address while the LAN is on, else "".
+	Door func() string
+}
+
+// Launcher is the owner's handler. Other parts of Skalet add their API routes to it with Handle.
+type Launcher struct {
+	o   Options
+	mux *http.ServeMux
+}
+
+// Health is GET /api/health: which Skalet answers, so a second start can tell it is the one that owns the folder.
+type Health struct {
+	Skalet string `json:"skalet"`
+	Boot   string `json:"boot"`
+	PID    int    `json:"pid"`
+	Name   string `json:"name"`
+}
+
+// Status is GET and POST /api/settings.
+type Status struct {
+	Name string  `json:"name"`
+	LAN  bool    `json:"lan"`
+	Door *string `json:"door"`
+}
+
+// New makes the launcher.
+func New(o Options) *Launcher {
+	l := &Launcher{o: o, mux: http.NewServeMux()}
+	l.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("content-security-policy", web.PagePolicy)
+		webui.Serve(w, r, "launcher/index.html")
+	})
+	l.mux.HandleFunc("GET /launcher/{file}", func(w http.ResponseWriter, r *http.Request) {
+		webui.Serve(w, r, "launcher/"+r.PathValue("file"))
+	})
+	l.mux.HandleFunc("GET "+discovery.Path, discovery.Handler(func() string { return o.Settings.Get().Name }))
+	l.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
+		web.Reply(w, http.StatusOK, Health{version.Version, o.Boot, os.Getpid(), o.Settings.Get().Name})
+	})
+	l.mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, _ *http.Request) {
+		web.Reply(w, http.StatusOK, l.status())
+	})
+	l.mux.HandleFunc("POST /api/settings", l.changeSettings)
+	return l
+}
+
+// Handle adds a route, as http.ServeMux patterns write it ("GET /api/apps").
+func (l *Launcher) Handle(pattern string, handler http.HandlerFunc) {
+	l.mux.HandleFunc(pattern, handler)
+}
+
+func (l *Launcher) status() Status {
+	current := l.o.Settings.Get()
+	status := Status{Name: current.Name, LAN: current.LAN}
+	if door := l.o.Door(); door != "" {
+		status.Door = &door
+	}
+	return status
+}
+
+func (l *Launcher) changeSettings(w http.ResponseWriter, r *http.Request) {
+	data, err := web.ReadJSON(r, 4096)
+	if err != nil {
+		web.ReplyError(w, err)
+		return
+	}
+	next, update, err := l.o.Settings.Apply(data)
+	if err != nil {
+		web.ReplyError(w, err)
+		return
+	}
+	if update.LAN != nil {
+		if err := l.o.SetLAN(r.Context(), next.LAN); err != nil {
+			web.ReplyError(w, err)
+			return
+		}
+	}
+	web.Reply(w, http.StatusOK, l.status())
+}
+
+func (l *Launcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	web.Secure(w)
+	if err := web.CheckHost(r, l.o.Port(), []string{"127.0.0.1", "localhost"}); err != nil {
+		web.ReplyError(w, err)
+		return
+	}
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		if err := web.CheckOrigin(r, false); err != nil {
+			web.ReplyError(w, err)
+			return
+		}
+	}
+	l.mux.ServeHTTP(w, r)
+}

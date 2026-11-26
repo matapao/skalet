@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/start.json",
+  "title": "The first line skalet serve prints on stdout",
+  "description": "Either the Skalet that started, or the one that already owns the data folder. The desktop shell reads it.",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "skalet": { "$ref": "#/$defs/version" },
+        "launcher": { "$ref": "#/$defs/launcher" },
+        "door": { "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^http://[^/]+$" }] },
+        "pid": { "type": "integer", "minimum": 1 },
+        "data": { "type": "string", "minLength": 1 }
+      },
+      "required": ["skalet", "launcher", "door", "pid", "data"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "existing": { "const": true },
+        "skalet": { "$ref": "#/$defs/version" },
+        "launcher": { "$ref": "#/$defs/launcher" },
+        "pid": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["existing", "skalet", "launcher", "pid"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "version": { "type": "string", "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$" },
+    "launcher": { "type": "string", "pattern": "^http://127\\.0\\.0\\.1:\\d{1,5}$" }
+  }
+}

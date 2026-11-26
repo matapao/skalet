@@ -1,0 +1,37 @@
+// The launcher: Skalet's main page for its owner, on loopback. It lists the installed apps and opens them, and turns
+// the network on or off for guests.
+import { api } from '../shared/api.ts';
+import { byId, el, showError } from '../shared/dom.ts';
+
+type Health = { skalet: string; name: string };
+type Status = { name: string; lan: boolean; door: string | null };
+
+function renderNetwork(status: Status) {
+  const box = byId('network');
+  const toggle = el('input', { type: 'checkbox', id: 'lan' });
+  toggle.checked = status.lan;
+  toggle.addEventListener('change', () => {
+    toggle.disabled = true;
+    api<Status>('/api/settings', { lan: toggle.checked }).then(renderNetwork, (error: unknown) => {
+      showError(error);
+      toggle.checked = !toggle.checked;
+      toggle.disabled = false;
+    });
+  });
+  const label = el('label', { for: 'lan' }, 'Let devices on this network open guest apps');
+  const door = status.door
+    ? el('p', {}, 'Guests open ', el('a', { href: status.door }, status.door), '.')
+    : el('p', { class: 'muted' }, 'Only this device reaches Skalet.');
+  box.replaceChildren(el('div', { class: 'row' }, toggle, label), door);
+}
+
+async function start() {
+  const [health, status] = await Promise.all([api<Health>('/api/health'), api<Status>('/api/settings')]);
+  byId('name').textContent = health.name;
+  byId('version').textContent = 'Skalet ' + health.skalet;
+  document.title = health.name;
+  renderNetwork(status);
+  byId('apps').replaceChildren(el('p', { class: 'muted' }, 'No apps are installed yet.'));
+}
+
+start().catch(showError);
