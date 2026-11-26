@@ -2,23 +2,74 @@ package server
 
 import (
 	"context"
+	"net/http"
 
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
+	"skalet.app/skalet/internal/spaces"
 	"skalet.app/skalet/internal/version"
+	"skalet.app/skalet/internal/web"
 )
 
-// openApps opens the installed apps, their API on the launcher, and their lan fronts with the LAN switch.
+// openApps opens Spaces, the installed apps, their API on the launcher, and their lan fronts with the LAN switch.
 func (s *Server) openApps(ctx context.Context) error {
+	s.Spaces = spaces.New()
 	m, err := apps.Open(ctx, apps.Options{Data: s.Data, Account: s.Account, Version: version.Version,
-		Name: func() string { return s.Settings.Get().Name }, Hosts: s.Hosts, LANHost: firstLAN})
+		Name: func() string { return s.Settings.Get().Name }, Hosts: s.Hosts, LANHost: firstLAN,
+		Env: s.appEnv, Spaces: s.spacesFront, Changed: s.appChanged})
 	if err != nil {
 		return err
 	}
 	s.Apps = m
+	local, err := s.Spaces.Listen(ctx, s.Account.Run(), localApps{m}, func() string {
+		return web.Loopback(s.launcherPort) + "/.skalet/mcp"
+	})
+	if err != nil {
+		return err
+	}
+	s.local = local
+	door := &spaces.MCPDoor{K: s.Spaces, Guides: guides()}
+	s.Launcher.Handle("POST /.skalet/mcp", door.ServeHTTP)
+	s.Launcher.Handle("GET /.skalet/mcp", door.ServeHTTP)
 	apps.Routes(s.Launcher, m)
+	s.Door.Handle("POST /api/door/join", s.joinByCode)
 	s.OnLAN(m.SetLAN)
 	return nil
+}
+
+// appEnv is what an app's service gets to reach Spaces' local socket.
+func (s *Server) appEnv(a *apps.App) map[string]string {
+	if s.local == nil {
+		return nil
+	}
+	return s.local.LocalEnv(a.ID())
+}
+
+// spacesFront is Spaces on one of an app's fronts.
+func (s *Server) spacesFront(a *apps.App, audience, listener string) http.Handler {
+	return &spaces.Front{K: s.Spaces, Audience: audience, Listener: listener,
+		App: func() spaces.App {
+			return spaces.App{ID: a.Manifest.ID, Spaces: a.Manifest.Spaces, Listeners: a.Manifest.Listeners}
+		},
+		Link: func(name, host string) string { return a.ListenerURL(name, host) + a.JoinPath(name) }}
+}
+
+func (s *Server) appChanged(id string, removed bool) {
+	if s.Spaces == nil {
+		return
+	}
+	if removed {
+		s.Spaces.CloseApp(id, "closed", "The app was removed.")
+	} else {
+		s.Spaces.CloseApp(id, "app-updated", "The app was updated: join again.")
+	}
+}
+
+func (s *Server) busy() int {
+	if s.Apps == nil {
+		return 0
+	}
+	return s.Apps.Busy()
 }
 
 func (s *Server) doorApps(host string) []door.App {
@@ -35,3 +86,24 @@ func firstLAN() string {
 	}
 	return ""
 }
+
+// localApps is the installed apps, as Spaces' local socket reads them.
+type localApps struct{ m *apps.Manager }
+
+func (l localApps) App(id string) (spaces.App, bool) {
+	a, err := l.m.Get(id)
+	if err != nil {
+		return spaces.App{}, false
+	}
+	return spaces.App{ID: id, Spaces: a.Manifest.Spaces, Listeners: a.Manifest.Listeners}, true
+}
+
+func (l localApps) Link(id, listener string) string {
+	a, err := l.m.Get(id)
+	if err != nil {
+		return ""
+	}
+	return a.ListenerURL(listener, "") + a.JoinPath(listener)
+}
+
+func (l localApps) Busy(id string, n int) { l.m.SetBusy(id, n) }

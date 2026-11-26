@@ -59,21 +59,21 @@ func (a *App) View() View {
 	for _, name := range m.ListenerNames() {
 		listener := ListenerView{Name: name, Audience: m.Listeners[name].Audience}
 		if open[name] {
-			url := a.listenerURL(name, "")
+			url := a.ListenerURL(name, "")
 			listener.URL = &url
 		}
 		view.Listeners = append(view.Listeners, listener)
 	}
 	if name := m.OpenListener(); name != "" && open[name] {
-		url := a.listenerURL(name, "")
+		url := a.ListenerURL(name, "")
 		view.Open = &url
 	}
 	return view
 }
 
-// listenerURL is where people reach a listener: on loopback for the owner; on the host a guest's request named, or
+// ListenerURL is where people reach a listener: on loopback for the owner; on the host a guest's request named, or
 // this device's address on its network, for guests.
-func (a *App) listenerURL(name, host string) string {
+func (a *App) ListenerURL(name, host string) string {
 	port := a.Ports[name]
 	if a.Manifest.Listeners[name].Audience == manifest.Owner {
 		return web.Loopback(port)
@@ -88,6 +88,14 @@ func (a *App) listenerURL(name, host string) string {
 		host = "[" + host + "]"
 	}
 	return "http://" + net.JoinHostPort(strings.Trim(host, "[]"), strconv.Itoa(port))
+}
+
+// JoinPath is the page a space's link and the door send people to on a listener: spaces.join's, else "/".
+func (a *App) JoinPath(listener string) string {
+	if s := a.Manifest.Spaces; s != nil && s.Join[listener] != "" {
+		return s.Join[listener]
+	}
+	return "/"
 }
 
 // Info is /.skalet/app.json: the app, and the listeners of the audience that asks, by the host it reached (front.Target).
@@ -109,7 +117,7 @@ func (a *App) Info(audience, requestHost string) any {
 		if l.Audience == manifest.LAN {
 			reach = host
 		}
-		listeners[name] = listener{l.Audience, a.listenerURL(name, reach)}
+		listeners[name] = listener{l.Audience, a.ListenerURL(name, reach)}
 	}
 	return map[string]any{"id": a.Manifest.ID, "name": a.Manifest.Name, "version": a.Manifest.Version,
 		"listeners": listeners}
@@ -121,7 +129,7 @@ func (m *Manager) DoorApps(host string) []door.App {
 	for _, a := range m.List() {
 		for _, name := range a.Manifest.ListenerNames() {
 			if a.Manifest.Listeners[name].Audience == manifest.LAN {
-				list = append(list, door.App{ID: a.Manifest.ID, Name: a.Manifest.Name, URL: a.listenerURL(name, host)})
+				list = append(list, door.App{ID: a.Manifest.ID, Name: a.Manifest.Name, URL: a.ListenerURL(name, host)})
 				break
 			}
 		}

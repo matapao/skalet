@@ -24,6 +24,8 @@ type Options struct {
 	SetLAN func(ctx context.Context, on bool) error
 	// Door is the door's address while the LAN is on, else "".
 	Door func() string
+	// Busy is the apps' work in progress, which the desktop shell asks about before it quits.
+	Busy func() int
 }
 
 // Launcher is the owner's handler. Other parts of Skalet add their API routes to it with Handle.
@@ -38,6 +40,7 @@ type Health struct {
 	Boot   string `json:"boot"`
 	PID    int    `json:"pid"`
 	Name   string `json:"name"`
+	Busy   int    `json:"busy"`
 }
 
 // Status is GET and POST /api/settings.
@@ -59,7 +62,11 @@ func New(o Options) *Launcher {
 	})
 	l.mux.HandleFunc("GET "+discovery.Path, discovery.Handler(func() string { return o.Settings.Get().Name }))
 	l.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
-		web.Reply(w, http.StatusOK, Health{version.Version, o.Boot, os.Getpid(), o.Settings.Get().Name})
+		busy := 0
+		if o.Busy != nil {
+			busy = o.Busy()
+		}
+		web.Reply(w, http.StatusOK, Health{version.Version, o.Boot, os.Getpid(), o.Settings.Get().Name, busy})
 	})
 	l.mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, _ *http.Request) {
 		web.Reply(w, http.StatusOK, l.status())

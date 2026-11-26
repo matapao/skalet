@@ -31,6 +31,8 @@ type Options struct {
 	Env func(a *App) map[string]string
 	// Spaces serves /.skalet/spaces on every front, once Spaces runs.
 	Spaces func(a *App, audience, listener string) http.Handler
+	// Changed follows an app that is updated or removed: its spaces close.
+	Changed func(id string, removed bool)
 	// Offline: only installs and removes, with no fronts and no processes, as the skalet command does when no Skalet
 	// runs.
 	Offline bool
@@ -44,6 +46,7 @@ type Manager struct {
 	ports   portsFile
 	apps    map[string]*App
 	lan     bool
+	busy    map[string]int // work in progress, as each app reports it
 
 	nodeOnce sync.Once
 	node     Node
@@ -53,7 +56,7 @@ type Manager struct {
 // Open reads the installed apps and opens their owner fronts.
 func Open(ctx context.Context, o Options) (*Manager, error) {
 	m := &Manager{o: o, records: appsFile{Version: 1, Apps: map[string]Record{}},
-		ports: portsFile{Version: 1, Ports: map[string]map[string]int{}}, apps: map[string]*App{}}
+		ports: portsFile{Version: 1, Ports: map[string]map[string]int{}}, apps: map[string]*App{}, busy: map[string]int{}}
 	if err := readState(o.Data.State("apps.json"), "state-apps", &m.records); err != nil {
 		return nil, err
 	}
@@ -236,6 +239,9 @@ func (m *Manager) Install(ctx context.Context, source string, force bool) (*App,
 	target := m.o.Data.App(read.ID, read.Version)
 	wasRunning := false
 	if old != nil {
+		if m.o.Changed != nil {
+			m.o.Changed(read.ID, false)
+		}
 		state, _ := old.State()
 		wasRunning = state == Running && old.Manifest.Run.Static == nil
 		_ = old.Stop(ctx)
@@ -307,10 +313,14 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	if !ok {
 		return web.Fail(http.StatusNotFound, "No app "+id+" is installed.")
 	}
+	if m.o.Changed != nil {
+		m.o.Changed(id, true)
+	}
 	_ = app.Stop(ctx)
 	app.closeFronts(ctx, "")
 	app.log.close()
 	delete(m.apps, id)
+	delete(m.busy, id)
 	delete(m.records.Apps, id)
 	if err := m.saveApps(); err != nil {
 		return err
@@ -332,6 +342,24 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	}
 	aside := filepath.Join(m.o.Data.RemovedData(), id+"."+time.Now().UTC().Format("20060102T150405Z"))
 	return os.Rename(data, aside) // #nosec G703 -- an installed app's id
+}
+
+// SetBusy records an app's work in progress, as it reports it over the local socket.
+func (m *Manager) SetBusy(id string, n int) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.busy[id] = n
+}
+
+// Busy is the work in progress of every app: what the desktop shell asks about before it quits.
+func (m *Manager) Busy() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	total := 0
+	for _, n := range m.busy {
+		total += n
+	}
+	return total
 }
 
 // Close stops every app and closes every front.

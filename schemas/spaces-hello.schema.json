@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/spaces-hello.json",
+  "title": "space.hello's params: the first message on a Spaces connection",
+  "type": "object",
+  "properties": {
+    "protocol": { "const": 1 },
+    "space": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
+    "credential": {
+      "oneOf": [
+        { "type": "object", "properties": { "resume": { "$ref": "#/$defs/secret" } }, "required": ["resume"], "additionalProperties": false },
+        { "type": "object", "properties": { "ticket": { "$ref": "#/$defs/secret" } }, "required": ["ticket"], "additionalProperties": false },
+        {
+          "type": "object",
+          "properties": {
+            "invite": { "$ref": "#/$defs/secret" },
+            "name": { "type": "string", "minLength": 1, "maxLength": 24, "x-skalet-prepare": "trim" },
+            "role": { "enum": ["participant", "observer"] }
+          },
+          "required": ["invite", "name", "role"],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "features": { "type": "array", "items": { "type": "string", "maxLength": 40 }, "maxItems": 32 },
+    "client": {
+      "type": "object",
+      "properties": { "name": { "type": "string", "maxLength": 60 }, "version": { "type": "string", "maxLength": 40 } },
+      "additionalProperties": false
+    },
+    "expect": {
+      "type": "object",
+      "properties": { "rules": { "type": "string", "maxLength": 80 } },
+      "additionalProperties": false
+    }
+  },
+  "required": ["protocol", "space", "credential"],
+  "additionalProperties": false,
+  "$defs": { "secret": { "type": "string", "pattern": "^[A-Za-z0-9_-]{16,100}$" } }
+}

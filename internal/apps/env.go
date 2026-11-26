@@ -56,7 +56,7 @@ func (a *App) environment(ctx context.Context, backends map[string]int, token st
 	}
 	for name, port := range backends {
 		own["SKALET_LISTEN_"+envName(name)] = "127.0.0.1:" + strconv.Itoa(port)
-		own["SKALET_URL_"+envName(name)] = a.listenerURL(name, "")
+		own["SKALET_URL_"+envName(name)] = a.ListenerURL(name, "")
 	}
 	for name, value := range own {
 		vars[name] = value

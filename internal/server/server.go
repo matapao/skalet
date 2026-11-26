@@ -23,6 +23,7 @@ import (
 	"skalet.app/skalet/internal/lock"
 	"skalet.app/skalet/internal/paths"
 	"skalet.app/skalet/internal/settings"
+	"skalet.app/skalet/internal/spaces"
 	"skalet.app/skalet/internal/version"
 	"skalet.app/skalet/internal/web"
 )
@@ -71,6 +72,8 @@ type Server struct {
 	Launcher *launcher.Launcher
 	Door     *door.Door
 	Apps     *apps.Manager
+	Spaces   *spaces.Kernel
+	local    *spaces.Local
 
 	launcherPort int
 	launcher     *http.Server
@@ -115,7 +118,7 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		return nil, nil, err
 	}
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
-		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL})
+		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy})
 	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts, Apps: s.doorApps})
 	return s, claim, nil
 }
@@ -299,6 +302,12 @@ func (s *Server) Hosts() []string {
 }
 
 func (s *Server) shutdown(ctx context.Context) {
+	if s.Spaces != nil {
+		s.Spaces.Dispose()
+	}
+	if s.local != nil {
+		s.local.Close()
+	}
 	if s.Apps != nil {
 		s.Apps.Close(ctx)
 	}

@@ -1,0 +1,57 @@
+package sharedstate
+
+import (
+	"encoding/json"
+	"strings"
+	"testing"
+
+	"skalet.app/skalet/internal/spaces/rules"
+)
+
+// As Zirbel's TestSharedStateKeepsKeyOrderAndBounds.
+func TestKeyOrderAndBounds(t *testing.T) {
+	r, err := New(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Join(rules.Member{ID: "b"})
+	if out := r.Act("b", json.RawMessage(`{ "z": 1, "a": [true, null] }`)); out.Reject != nil {
+		t.Fatal(out.Reject)
+	}
+	if out := r.Act("a", json.RawMessage(`"second"`)); out.Reject != nil {
+		t.Fatal(out.Reject)
+	}
+	if !r.Tick(0) || r.Tick(0) {
+		t.Fatal("a change publishes once, on the next tick")
+	}
+	if got := string(r.Snapshot()); got != `{"b":{"z":1,"a":[true,null]},"a":"second"}` {
+		t.Fatal(got)
+	}
+	deep := strings.Repeat("[", 10) + strings.Repeat("]", 10)
+	for _, bad := range []string{deep, `"` + strings.Repeat("x", 2049) + `"`, `{"` + strings.Repeat("k", 129) + `":1}`,
+		"[" + strings.Repeat("0,", 300) + "0]", `{"a":` + `"` + strings.Repeat("x", 2000) + `","b":"` + strings.Repeat("x", 2100) + `"}`} {
+		if out := r.Act("a", json.RawMessage(bad)); out.Reject == nil || out.Reject.Code != "invalid-action" {
+			t.Errorf("%.40s… passed", bad)
+		}
+	}
+	r.Leave("b")
+	if got := string(r.Snapshot()); got != `{"a":"second"}` {
+		t.Fatal(got)
+	}
+}
+
+func TestStateCharsIsTheSpacesOwn(t *testing.T) {
+	r, err := New(json.RawMessage(`{"stateChars":10}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if out := r.Act("a", json.RawMessage(`"0123456789"`)); out.Reject == nil {
+		t.Fatal("a value over stateChars passed")
+	}
+	if _, err := New(json.RawMessage(`{"stateChars":0}`)); err == nil {
+		t.Fatal("stateChars 0 passed")
+	}
+	if _, err := New(json.RawMessage(`{"other":1}`)); err == nil {
+		t.Fatal("an unknown config field passed")
+	}
+}
