@@ -17,7 +17,8 @@ record({
   nodeElectron: process.env.SKALET_NODE_ELECTRON,
 });
 
-/** Runs until it is stopped, as `skalet serve` does: by SIGTERM (unless it is stubborn), or as its stdin closes. */
+/** Runs until it is stopped, as `skalet serve` does: by SIGTERM (unless it is stubborn), or as its stdin closes. It
+ *  listens before it says anything, so the shell can stop it as soon as it reads the start-up line. */
 function serve() {
   process.on('SIGTERM', () => {
     if (behaviour === 'stubborn') return;
@@ -34,18 +35,18 @@ function serve() {
 const started = { skalet: '0.1.0', launcher: LAUNCHER, door: null, pid: process.pid, data: '/tmp/skalet-data' };
 switch (behaviour) {
   case 'started':
+    serve();
     console.log('a line before the start-up line');
     say(started);
     console.log('a line after it');
-    serve();
     break;
   case 'stubborn':
-    say(started);
     serve();
+    say(started);
     break;
   case 'crashing':
-    say(started);
     serve();
+    say(started);
     setTimeout(() => process.exit(3), 100);
     break;
   case 'existing':
@@ -56,12 +57,12 @@ switch (behaviour) {
     serve();
     break;
   case 'elsewhere':
-    say({ ...started, launcher: 'http://192.168.1.20:4100' });
     serve();
+    say({ ...started, launcher: 'http://192.168.1.20:4100' });
     break;
   case 'unlike':
-    say({ skalet: '0.1.0', launcher: LAUNCHER });
     serve();
+    say({ skalet: '0.1.0', launcher: LAUNCHER });
     break;
   case 'refused':
     console.error('skalet: this data folder is owned by process 99');
