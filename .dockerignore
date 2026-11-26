@@ -1,0 +1,3 @@
+# The image takes the Linux binaries that pnpm build:binaries made, and nothing else.
+*
+!bin/skalet-linux-*

@@ -39,6 +39,11 @@ jobs:
           docker build --check .
           docker build --tag skalet-check .
           docker run --rm skalet-check version
+          # It serves from its volume as nonroot, and its own command reaches it inside the container.
+          docker run --detach --name skalet-serve skalet-check
+          timeout 30 sh -c 'until docker logs skalet-serve 2>&1 | grep -q "\"launcher\""; do sleep 1; done'
+          docker exec skalet-serve skalet list
+          docker stop --time 10 skalet-serve
 
   systems:
     name: Go tests (${{ matrix.os }})
