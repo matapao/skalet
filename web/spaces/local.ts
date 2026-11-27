@@ -10,6 +10,7 @@ import { DEFAULT_LIMITS, DEFAULT_NAME, FEATURE, PEER, SHARED_STATE } from './pro
 import { actMessage, sendMessage, SpaceError } from './rpc.ts';
 import { SharedState, stateChars } from './shared-state.ts';
 import type {
+  Handover,
   JoinOptions,
   Json,
   Limits,
@@ -119,6 +120,14 @@ export class LocalSpace implements Space {
   time(): Promise<SpaceTime> {
     if (this.#ended) return Promise.reject(new SpaceError('ended', 'Spaces: this space has ended.'));
     return Promise.resolve({ time: env.now(), rtt: 0 });
+  }
+
+  handover(): Promise<Handover> {
+    return Promise.reject(new SpaceError('unsupported', 'Spaces: a space on this page alone hands nothing over.'));
+  }
+
+  proof(): Promise<string> {
+    return Promise.reject(new SpaceError('unsupported', 'Spaces: a space on this page alone proves nothing.'));
   }
 
   leave(): Promise<void> {

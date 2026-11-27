@@ -13,11 +13,12 @@ import { clearToken, loadToken, saveToken, socketUrl, type Link } from './link.t
 import { helloParams, linkCredential, type Credential } from './hello.ts';
 import { CLOSE, CLOSED_REASONS, DEFAULT_LIMITS, FEATURE, RECONNECT, REJECT_CODES } from './protocol.ts';
 import { readHello, readMembers, whole, type Hello } from './read.ts';
-import { actMessage, record, sendMessage, SpaceError } from './rpc.ts';
+import { actMessage, record, sendMessage, SpaceError, unreadable } from './rpc.ts';
 import { GAVE_UP, Socket, type SocketHandlers } from './socket.ts';
 import type {
   BinaryLane,
   ClosedReason,
+  Handover,
   Json,
   JoinOptions,
   Limits,
@@ -133,7 +134,7 @@ export class RemoteSpace implements Space {
   async resync(): Promise<Snapshot> {
     const socket = this.#live();
     const result = record(await socket.request('space.resync'));
-    if (!result) throw new SpaceError('protocol', 'Spaces: Skalet sent a resync answer this SDK cannot read.');
+    if (!result) throw unreadable('resync answer');
     // A state that came in meanwhile is newer than this answer.
     const tick = whole(result.tick);
     if (socket === this.#socket && tick !== null && tick >= this.#tick) {
@@ -150,12 +151,31 @@ export class RemoteSpace implements Space {
     if (socket && this.status === 'connected' && this.features.includes(FEATURE.time)) {
       const t = env.clock();
       const r = record(await socket.request('space.time', { t }));
-      if (typeof r?.time !== 'number' || !Number.isFinite(r.time)) {
-        throw new SpaceError('protocol', 'Spaces: Skalet sent a time this SDK cannot read.');
-      }
+      if (typeof r?.time !== 'number' || !Number.isFinite(r.time)) throw unreadable('time');
       this.#clock.heard(r.time, typeof r.t === 'number' ? r.t : t);
     }
     return this.#clock.now();
+  }
+
+  async handover(): Promise<Handover> {
+    const r = record(await this.#ask(FEATURE.handover, 'space.handover'));
+    if (typeof r?.link !== 'string' || typeof r.ticket !== 'string') throw unreadable('hand-over');
+    return { link: r.link, ticket: r.ticket };
+  }
+
+  async proof(): Promise<string> {
+    const r = record(await this.#ask(FEATURE.proof, 'space.proof'));
+    if (typeof r?.proof !== 'string') throw unreadable('proof');
+    return r.proof;
+  }
+
+  /** A request of a feature's own, which this Skalet turned on. */
+  #ask(feature: string, method: string): Promise<unknown> {
+    const socket = this.#live();
+    if (!this.features.includes(feature)) {
+      throw new SpaceError('unsupported', 'Spaces: this Skalet has no ' + feature + '.');
+    }
+    return socket.request(method);
   }
 
   /**
@@ -198,7 +218,7 @@ export class RemoteSpace implements Space {
             }
             const hello = error ? null : readHello(result);
             if (!hello) {
-              fail(error ?? new SpaceError('protocol', 'Spaces: Skalet sent a hello result this SDK cannot read.'));
+              fail(error ?? unreadable('hello result'));
               s.close(1000, 'refused'); // Skalet ends a connection whose hello it refused anyway
               return;
             }

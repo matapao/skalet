@@ -120,10 +120,19 @@ class Run {
       return;
     }
     if ('leave' in step) return this.member(step.leave).joined.leave();
+    if ('handover' in step) return this.handover(this.member(step.handover), text(step.to));
     if ('drop' in step) return this.drop(this.member(step.drop));
     if ('resume' in step) return this.member(step.resume).resume();
     if ('wait' in step) return sleep(Number(step.wait));
-    throw new Error('a step this runner does not take ("app" steps are the Go runner’s)');
+    throw new Error('a step this runner does not take ("app" and "proof" steps are the Go runner’s)');
+  }
+
+  /** A member's own place, handed to a new page, the member key: the same member, on the same lane. */
+  async handover(from: Member, key: string): Promise<void> {
+    const { link } = await from.joined.handover();
+    const member = new Member(key);
+    member.attach(await spaces.join({ link, binary: from.joined.binary !== undefined, WebSocket: member.WebSocket }));
+    this.members.set(key, member);
   }
 
   async join(step: Record<string, unknown>): Promise<void> {
@@ -227,7 +236,10 @@ class Run {
     }
     if ('leader' in step) return until(() => m.leader === step.leader, within);
     if ('ack' in step) return until(() => m.ack === step.ack, within);
-    if ('member' in step) return until(() => fits(m.joined.member, step.member), within);
+    if ('member' in step) {
+      const want = this.placeholders(step.member);
+      return until(() => fits(m.joined.member, want), within);
+    }
     if ('features' in step)
       return until(() => (step.features as string[]).every((f) => m.joined.features.includes(f)), within);
     if ('message' in step) {

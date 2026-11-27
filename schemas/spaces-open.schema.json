@@ -17,7 +17,10 @@
       },
       "additionalProperties": false
     },
-    "code": { "type": "boolean" },
+    "code": {
+      "description": "true: a code Skalet picks. A code itself, which only the app's service may choose (space.open on the local socket).",
+      "anyOf": [{ "type": "boolean" }, { "type": "string", "pattern": "^[2-9A-HJ-NP-Z]{4}$" }]
+    },
     "binary": { "type": "boolean" },
     "graceSeconds": { "type": "integer", "minimum": 5, "maximum": 600 }
   },

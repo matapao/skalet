@@ -88,8 +88,8 @@ func (r *rate) take(limit int) bool {
 	return r.n <= limit
 }
 
-// serve runs one WebSocket until it ends: the hello, then the member's messages.
-func (f *Front) serve(parent context.Context, conn *ws.Conn) {
+// serve runs one WebSocket until it ends: the hello, then the member's messages. host is the one the page came by.
+func (f *Front) serve(parent context.Context, conn *ws.Conn, host string) {
 	ctx, cancel := context.WithCancel(parent)
 	defer cancel()
 	context.AfterFunc(ctx, conn.CloseNow)
@@ -152,7 +152,7 @@ func (f *Front) serve(parent context.Context, conn *ws.Conn) {
 			hello.Stop()
 			continue
 		}
-		if space == nil || !handle(c, space, member, message) {
+		if space == nil || !handle(c, space, member, message, func() string { return f.Link(space.Listener, host) }) {
 			break
 		}
 	}
@@ -226,11 +226,17 @@ func (f *Front) hello(c *wsConn, conn *ws.Conn, m *jsonrpc.Message) (*Member, *S
 	return member, space
 }
 
-// handle takes one message after the hello; false ends the connection.
-func handle(c *wsConn, space *Space, member *Member, m *jsonrpc.Message) bool {
+// handle takes one message after the hello; false ends the connection. link is the space's listener's address, with
+// its join path, as the page sees it.
+func handle(c *wsConn, space *Space, member *Member, m *jsonrpc.Message, link func() string) bool {
 	answer := func(result any) {
 		if m.IsRequest() {
 			c.Text(jsonrpc.Result(m.ID, result))
+		}
+	}
+	refuse := func(err *jsonrpc.Error) {
+		if m.IsRequest() {
+			c.Text(jsonrpc.Failure(m.ID, err))
 		}
 	}
 	params := func(out any) bool {
@@ -269,14 +275,31 @@ func handle(c *wsConn, space *Space, member *Member, m *jsonrpc.Message) bool {
 		if params(&p) {
 			answer(map[string]any{"t": p.T, "time": time.Now().UnixMilli()})
 		}
+	case "space.handover":
+		// The member's own place, for another page or device: the page that asks is the member.
+		if !m.IsRequest() {
+			break
+		}
+		if ticket, err := space.OwnHandover(member, c); err != nil {
+			refuse(err)
+		} else {
+			answer(map[string]string{"ticket": ticket, "link": space.TicketLink(link(), ticket)})
+		}
+	case "space.proof":
+		if !m.IsRequest() {
+			break
+		}
+		if proof, err := space.Proof(member, c); err != nil {
+			refuse(err)
+		} else {
+			answer(map[string]string{"proof": proof})
+		}
 	case "space.leave":
 		answer(nil)
 		space.Leave(member)
 		return false
 	default:
-		if m.IsRequest() {
-			c.Text(jsonrpc.Failure(m.ID, jsonrpc.Invalid(jsonrpc.MethodNotFound, "No method "+m.Method+".")))
-		}
+		refuse(jsonrpc.Invalid(jsonrpc.MethodNotFound, "No method "+m.Method+"."))
 	}
 	return true
 }

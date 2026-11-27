@@ -3,16 +3,28 @@
 // handshake only from that frame's window, then talks over the port alone, so nothing reaches another document. The
 // frame gets the space's members, state and messages, never an invite, a ticket or a resume token.
 //
+// The parent keeps the place. What comes while no frame is in (before its first handshake, and after its page left)
+// waits for the frame's next page, which gets it after the welcome, as Skalet sends a member what waited for it after
+// its state. A framed leave() ends the frame's view alone: onLeave tells the parent, which decides itself whether to
+// leave.
+//
 //   frame → parent window   { 'skalet.spaces': 'hello', version: 1, doc }, with the port
 //   parent → frame window   { 'skalet.spaces': 'ready' }: a frame that asked before the parent listened asks again
 //   parent → frame port     welcome, state, members, leader, message, rejected, closed, status, binary, reply, end
 //   frame → parent port     act, send, binary (one task's messages), flush, call (resync, time, leave)
 import { env, type MessageEventLike, type PortLike, type WindowLike } from './env.ts';
 import { record, SpaceError } from './rpc.ts';
-import type { BinaryTo, Space, To } from './types.ts';
+import type { BinaryTo, BridgeOptions, Space, To } from './types.ts';
 
 /** The tag of the bridge's window messages, and its version. */
 export const BRIDGE = { key: 'skalet.spaces', version: 1 } as const;
+
+/**
+ * What waits for a frame that isn't in: at most this many messages, the oldest going first, and of them this many
+ * binary bytes, the oldest binary message going first. The welcome brings the state, members and leader as they are
+ * by then, and unreliable binary messages aren't kept, as a lane drops them where its link is down.
+ */
+const HOLD = { messages: 1024, bytes: 4 << 20 } as const;
 
 /** An iframe element, as the bridge sees one. */
 export interface FrameLike {
@@ -56,7 +68,7 @@ function origins(frame: FrameLike): { expect: string | null; target: string } {
   return { expect: null, target: '*' };
 }
 
-export function bridge(frame: FrameLike, space: Space): () => void {
+export function bridge(frame: FrameLike, space: Space, options: BridgeOptions = {}): () => void {
   const win = env.window();
   if (!win?.addEventListener || !win.removeEventListener) {
     throw new Error('Spaces: bridge() needs a page with a window.');
@@ -68,23 +80,45 @@ export function bridge(frame: FrameLike, space: Space): () => void {
     // A MessagePort has no target origin.
     port?.postMessage(message);
   };
+  // What waits for the frame, and how many binary bytes of it.
+  let held: { message: Record<string, unknown>; bytes: number }[] = [],
+    heldBytes = 0;
+  const keep = (message: Record<string, unknown>, bytes = 0): void => {
+    if (port) return post(message);
+    held.push({ message, bytes });
+    heldBytes += bytes;
+    while (held.length > HOLD.messages) heldBytes -= held.shift()?.bytes ?? 0;
+    while (heldBytes > HOLD.bytes) {
+      const oldest = held.findIndex((h) => h.bytes > 0); // past the bytes, the oldest binary message goes
+      heldBytes -= held.splice(oldest, 1)[0]?.bytes ?? 0;
+    }
+  };
   const unsubscribe = [
     space.on('state', (state, update) => post({ t: 'state', state, update })),
     space.on('members', (members) => post({ t: 'members', members })),
     space.on('leader', (leader) => post({ t: 'leader', leader })),
-    space.on('message', (from, channel, data) => post({ t: 'message', from, channel, data })),
-    space.on('rejected', (rejection) => post({ t: 'rejected', rejection })),
+    space.on('message', (from, channel, data) => keep({ t: 'message', from, channel, data })),
+    space.on('rejected', (rejection) => keep({ t: 'rejected', rejection })),
     space.on('status', (status) => post({ t: 'status', status })),
-    space.on('closed', (closed) => post({ t: 'closed', closed })),
+    space.on('closed', (closed) => keep({ t: 'closed', closed })),
   ];
   if (space.binary) {
     unsubscribe.push(
       // A view of a received frame would clone the whole frame: the message's own bytes go.
-      space.binary.on('message', (from, channel, bytes, reliable) =>
-        post({ t: 'binary', from, channel, bytes: bytes.slice(), reliable }),
-      ),
+      space.binary.on('message', (from, channel, bytes, reliable) => {
+        const message = { t: 'binary', from, channel, bytes: bytes.slice(), reliable };
+        if (reliable) keep(message, bytes.length);
+        else post(message);
+      }),
     );
   }
+
+  // The frame's page left: its port goes, and what comes waits for its next page.
+  const detach = (): void => {
+    port?.close();
+    port = null;
+    doc = '';
+  };
 
   const reply = (id: number, call: Promise<unknown>): void => {
     call.then(
@@ -127,7 +161,11 @@ export function bridge(frame: FrameLike, space: Space): () => void {
       else if (m.t === 'call' && typeof m.id === 'number') {
         if (m.method === 'resync') reply(m.id, space.resync());
         else if (m.method === 'time') reply(m.id, space.time());
-        else if (m.method === 'leave') reply(m.id, space.leave());
+        else if (m.method === 'leave') {
+          post({ t: 'reply', id: m.id, value: null }); // for a frame that waits for it
+          detach();
+          options.onLeave?.();
+        }
       }
     } catch {
       // not a valid request
@@ -154,6 +192,9 @@ export function bridge(frame: FrameLike, space: Space): () => void {
       if (port === next) handle(e.data);
     };
     post({ t: 'welcome', space: describe(space) });
+    for (const { message } of held) post(message);
+    held = [];
+    heldBytes = 0;
   };
   win.addEventListener('message', onMessage);
   frame.contentWindow?.postMessage({ [BRIDGE.key]: 'ready' }, target);
@@ -164,7 +205,7 @@ export function bridge(frame: FrameLike, space: Space): () => void {
     for (const off of unsubscribe) off();
     win.removeEventListener?.('message', onMessage);
     post({ t: 'end' });
-    port?.close();
-    port = null;
+    detach();
+    held = [];
   };
 }

@@ -75,6 +75,9 @@ space.on('closed', ({ reason, message }) => goodbye(reason, message));
 space.act({ text: 'Buy milk' }); // to the rules; with shared-state-v1 it sets this member's value
 space.send('all', 3, { cursor: [10, 20] }); // to the others, past the rules; channels 0-255, any JSON
 await space.leave(); // for good: a dropped connection resumes by itself
+
+const { link } = await space.handover(); // this member's place, for another screen to open (a QR code on the TV)
+const proof = await space.proof(); // who this page is, for the app's own service to ask Skalet
 ```
 
 - A member is `{ id, n, name, role, kind, connected, away }`: `n` is its number (1-253), `role` is `participant` or
@@ -83,8 +86,16 @@ await space.leave(); // for good: a dropped connection resumes by itself
   `'all'` never includes the sender.
 - Every action and message is bounded (`space.limits`); an app that goes over the rate is cut off and reconnects.
 - The link is a secret: anyone who has it may join. Close a space (or let it expire) to revoke it.
-- A framed app (an opaque sandbox) joins the space its parent page shares with `spaces.bridge(frame, space)`, as
-  `spaces.join({ via: 'parent' })`, and never sees the invite or the token.
+- `space.handover()` moves this member's place to whoever opens its link, once, within 5 minutes: the same member, its
+  number and value. This page then ends as `replaced`. A new hand-over replaces the one before.
+- `space.proof()` is a one-time proof, for a minute, that this page is this member. Send it with a request to the
+  app's own service, which asks Skalet whose it is (`space.member`, in `rules.md`). Never trust a member id a page
+  sends.
+- A framed app (an opaque sandbox) joins the space its parent page shares with it, as
+  `spaces.join({ via: 'parent' })`, and never sees the invite or the token. The parent shares it with
+  `spaces.bridge(frame, space, { onLeave })`. What comes before the frame is in waits for it. A framed `leave()` ends
+  the frame's view alone: the parent keeps the place, and `onLeave` tells it. A frame doesn't hand over or prove its
+  parent's place.
 
 ## Real time: sync()
 

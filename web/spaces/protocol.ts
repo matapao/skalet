@@ -16,6 +16,8 @@ export const FEATURE = {
   bin: 'bin.v1',
   leader: 'leader.v1',
   time: 'time.v1',
+  handover: 'handover.v1',
+  proof: 'proof.v1',
 } as const;
 
 /**
@@ -50,6 +52,7 @@ export const ERROR = {
   closed: -32014,
   rate: -32015,
   unavailable: -32016,
+  taken: -32017,
 } as const;
 
 /** What a client assumes until the hello's result gives the space's own limits: the values Zirbel declares. */

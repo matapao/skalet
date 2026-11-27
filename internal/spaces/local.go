@@ -309,13 +309,13 @@ func (l *Local) handleSpace(_ context.Context, space *Space, m *jsonrpc.Message)
 		}
 		decoded := json.Unmarshal(m.Params, &p) == nil
 		if decoded && m.Method == "space.ticket" && p.Member != "" {
-			// A member's own place, handed over to another page or device.
-			ticket, err := space.Handover(p.Member, codeTicket)
+			// A member's own place, handed over to another page or device: a member the service knows, as a proof
+			// tells it, for a page can't be trusted to say whom it is.
+			ticket, err := space.Handover(p.Member, handoverTicket)
 			if err != nil {
 				return nil, asError(err)
 			}
-			return map[string]any{"ticket": ticket, "link": l.apps.Link(space.App, space.Listener) + "#skalet.space=" +
-				space.ID + "&skalet.ticket=" + ticket}, nil
+			return map[string]any{"ticket": ticket, "link": space.TicketLink(l.apps.Link(space.App, space.Listener), ticket)}, nil
 		}
 		if !decoded || p.Name == "" || len(p.Name) > 24 || (p.Role != Participant && p.Role != Observer) {
 			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, m.Method+" takes {space, name, role, ttl?}, or for a ticket {space, member}.")
@@ -325,8 +325,7 @@ func (l *Local) handleSpace(_ context.Context, space *Space, m *jsonrpc.Message)
 			if err != nil {
 				return nil, asError(err)
 			}
-			return map[string]any{"ticket": ticket, "link": l.apps.Link(space.App, space.Listener) + "#skalet.space=" +
-				space.ID + "&skalet.ticket=" + ticket}, nil
+			return map[string]any{"ticket": ticket, "link": space.TicketLink(l.apps.Link(space.App, space.Listener), ticket)}, nil
 		}
 		ttl := time.Duration(min(max(p.TTL, 60), 86_400)) * time.Second
 		if p.TTL == 0 {
@@ -335,6 +334,19 @@ func (l *Local) handleSpace(_ context.Context, space *Space, m *jsonrpc.Message)
 		grant := l.k.NewGrant(space, p.Role, p.Name, ttl)
 		return map[string]any{"grant": grant, "mcp": map[string]any{"name": "skalet-spaces", "transport": "http",
 			"url": l.mcpURL(), "headers": map[string]string{"authorization": "Bearer " + grant}}}, nil
+	case "space.member":
+		// Which member a page is: the proof it got on its own connection (proof.v1), which this uses up.
+		var p struct {
+			Proof string `json:"proof"`
+		}
+		if json.Unmarshal(m.Params, &p) != nil || p.Proof == "" || len(p.Proof) > 100 {
+			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, "space.member takes {space, proof}.")
+		}
+		member, ok := space.Proven(p.Proof)
+		if !ok {
+			return nil, fail("expired", "No member holds that proof: it expired, or was used.")
+		}
+		return map[string]any{"member": member}, nil
 	case "space.revoke":
 		var p struct {
 			Grant string `json:"grant"`

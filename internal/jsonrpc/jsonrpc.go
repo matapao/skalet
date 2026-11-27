@@ -46,9 +46,9 @@ const (
 
 // Spaces' errors, by their words.
 var words = map[string]int{"protocol": -32010, "expired": -32011, "full": -32012, "forbidden": -32013, "closed": -32014,
-	"rate": -32015, "unavailable": -32016}
+	"rate": -32015, "unavailable": -32016, "taken": -32017}
 
-// Fail is a Spaces error by its word: protocol, expired, full, forbidden, closed, rate, unavailable.
+// Fail is a Spaces error by its word: protocol, expired, full, forbidden, closed, rate, unavailable, taken.
 func Fail(word, message string) *Error {
 	code, ok := words[word]
 	if !ok {

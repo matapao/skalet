@@ -94,6 +94,6 @@ type LimitsInfo struct {
 const Protocol = 1
 
 // The features a hello may ask for; members.v1 and state.v1 are always on.
-var features = []string{"members.v1", "state.v1", "leader.v1", "time.v1", "bin.v1"}
+var features = []string{"members.v1", "state.v1", "leader.v1", "time.v1", "bin.v1", "handover.v1", "proof.v1"}
 
 func fail(word, message string) *jsonrpc.Error { return jsonrpc.Fail(word, message) }

@@ -32,7 +32,8 @@ func (r *scenarioRun) expect(a *actor, raw map[string]json.RawMessage) bool {
 	case raw["ack"] != nil:
 		return r.waitFor(a, within, func() bool { return a.ack == int64(number(raw["ack"])) })
 	case raw["member"] != nil:
-		return r.waitFor(a, within, func() bool { return matches(a.welcome["member"], raw["member"]) })
+		want := r.placeholders(raw["member"])
+		return r.waitFor(a, within, func() bool { return matches(a.welcome["member"], want) })
 	case raw["features"] != nil:
 		var want, got []string
 		_ = json.Unmarshal(raw["features"], &want)

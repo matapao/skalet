@@ -50,10 +50,18 @@ a tick (optional):
 The service may open and run spaces itself, as a page may:
 
 - `space.open` `{rules, listener, members?, code?, binary?, config?, graceSeconds?}`: returns `{space, link, code?}`.
+  `code` is `true` for a code Skalet picks, or the code itself: four of `23456789ABCDEFGHJKLMNPQRSTUVWXYZ`, which only
+  the service may choose. An app with codes of its own (rooms that aren't spaces) picks every code from one set, and
+  none collide; a code another space has is refused as `taken`. `graceSeconds` (5 to 600, within the manifest's) is
+  how long a dropped member's place is held.
 - `space.list`, `space.info` `{space}`, `space.close` `{space}`: its own spaces only.
+- `space.member` `{space, proof}`: the member a page's proof names (`space.proof()` on its own connection): `{member}`
+  with its id, number, name, role and kind, once; a used or expired proof is refused as `expired`. A page proves who
+  it is this way: never trust a member id a page sends.
 - `space.ticket` `{space, name, role, ttl?}`: a single-use link for one member. With `{space, member}` instead, a
-  single-use link that hands that member's own place over to another page or device (a phone's place shown on the
-  TV): the same member, number, role and state; its old page is told it was replaced (4001), and can't take it back.
+  single-use link that hands that member's own place over to another page or device: the same member, number, role
+  and state; its old page is told it was replaced (4001), and can't take it back. Hand over only a member a proof
+  named; a page hands its own place over itself with `space.handover()`.
 - `space.grant` `{space, name, role, ttl?}`: a place for an agent, through the MCP door; `space.revoke` `{grant}`.
 
 ## Bounds

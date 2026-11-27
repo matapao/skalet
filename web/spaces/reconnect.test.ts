@@ -96,7 +96,7 @@ test('a reload resumes from session storage; the member’s old connection is cl
     protocol: 1,
     space: opened.space,
     credential: { resume: token },
-    features: ['members.v1', 'state.v1', 'leader.v1', 'time.v1'],
+    features: ['members.v1', 'state.v1', 'leader.v1', 'time.v1', 'handover.v1', 'proof.v1'],
     client: { name: 'skalet-spaces', version: '0.1.0' },
   });
   assert.deepEqual([reloaded.member.n, reloaded.member.name], [1, 'Kari']);

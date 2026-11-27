@@ -45,6 +45,7 @@ type actor struct {
 	reason    string // space.closed's reason
 	answers   map[int64]chan json.RawMessage
 	nextID    int64
+	proof     string // the last its connection gave
 
 	door  *httptest.Server // the MCP door, for an agent
 	grant string

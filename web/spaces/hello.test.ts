@@ -37,7 +37,7 @@ test('the hello carries the link’s invite, the features and the client; its re
       protocol: 1,
       space: opened.space,
       credential: { invite: opened.invite, name: 'Kari', role: 'participant' },
-      features: ['members.v1', 'state.v1', 'leader.v1', 'time.v1'],
+      features: ['members.v1', 'state.v1', 'leader.v1', 'time.v1', 'handover.v1', 'proof.v1'],
       client: { name: 'skalet-spaces', version: '0.1.0' },
     },
   });
@@ -70,6 +70,8 @@ test('binary asks for both subprotocols and bin.v1; the lane is there only when 
     'state.v1',
     'leader.v1',
     'time.v1',
+    'handover.v1',
+    'proof.v1',
     'bin.v1',
     'state.delta.v1',
     'made-up.v9',
@@ -95,7 +97,7 @@ test('a ticket joins once, with the name and role it was made for', async (t) =>
     protocol: 1,
     space: opened.space,
     credential: { ticket },
-    features: ['members.v1', 'state.v1', 'leader.v1', 'time.v1'],
+    features: ['members.v1', 'state.v1', 'leader.v1', 'time.v1', 'handover.v1', 'proof.v1'],
     client: { name: 'skalet-spaces', version: '0.1.0' },
   });
   assert.deepEqual([space.member.name, space.member.role], ['Ola', 'observer']);

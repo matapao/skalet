@@ -58,6 +58,7 @@ type Member struct {
 	timers   []*time.Timer
 	queue    [][]byte // reliable binary messages kept while away
 	queued   int
+	proofs   map[string]time.Time // one-time proofs for the app's service, until they expire
 }
 
 type ticket struct {
@@ -125,23 +126,6 @@ func (s *Space) Ticket(name, role, kind string, lifetime time.Duration) (string,
 	}
 	key := secret()
 	s.tickets[key] = ticket{name, role, kind, time.Now().Add(lifetime), ""}
-	return key, nil
-}
-
-// Handover is a one-time credential for a member's own place, which its holder takes over: the same member, its
-// number, role and state, on another page or device. The member's connection is replaced (4001), and its resume token
-// is a new one, so the page that held the place doesn't take it back.
-func (s *Space) Handover(member string, lifetime time.Duration) (string, error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return "", fail("closed", "This space has closed.")
-	}
-	if s.members[member] == nil {
-		return "", fail("expired", "No such member is in the space.")
-	}
-	key := secret()
-	s.tickets[key] = ticket{expires: time.Now().Add(lifetime), member: member}
 	return key, nil
 }
 
@@ -236,7 +220,7 @@ func (s *Space) place(c Credential) (*Member, *jsonrpc.Error) {
 			if m == nil {
 				return nil, fail("expired", "That place has gone. Join again.")
 			}
-			m.resume = secret()
+			m.resume, m.proofs = secret(), nil // what the page that held the place had is no longer good
 			return m, nil
 		}
 		name, role, kind = t.name, t.role, t.kind

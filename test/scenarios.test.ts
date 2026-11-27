@@ -16,8 +16,11 @@
 //                                                  past the SDK's own check
 //   { "resync": "a" }, { "leave": "a" }            leave: space.leave, and the connection closes at once
 //   { "drop": "a" }, { "resume": "a" }             the link drops, the member away until it resumes with its token
+//   { "handover": "a", "to": "tv" }                a hands its own place to a new page, the member tv (handover.v1)
+//   { "proof": "a" }                               a asks for a proof of itself (proof.v1), which it keeps (Go only)
 //   { "app": "send", "to": …, "channel": …, "data": … }, { "app": "close" }   the app's service, as the rules, over the
-//                                                  local socket (Go only)
+//                                                  local socket (Go only); { "app": "member", "proof": "a", "member":
+//                                                  { … } | "refused": "expired" } checks a's proof
 //   { "wait": 2700 }
 //
 // Expectations, { "expect": "a", <what>: …, "within": ms } (3 s by default), each until it holds: "state" (the latest,

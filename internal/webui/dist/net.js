@@ -259,7 +259,9 @@ var FEATURE = {
   delta: "state.delta.v1",
   bin: "bin.v1",
   leader: "leader.v1",
-  time: "time.v1"
+  time: "time.v1",
+  handover: "handover.v1",
+  proof: "proof.v1"
 };
 var PEER = { all: 0, skalet: 0, rules: 254, leader: 255, maxMember: 253 };
 var CLOSE = {
@@ -284,7 +286,8 @@ var ERROR = {
   forbidden: -32013,
   closed: -32014,
   rate: -32015,
-  unavailable: -32016
+  unavailable: -32016,
+  taken: -32017
 };
 var DEFAULT_LIMITS = { jsonBytes: 16384, binaryBytes: 1048576, messagesPerSecond: 60 };
 var RECONNECT = { stepMs: 450, maxMs: 5e3, attempts: 8 };
@@ -307,6 +310,9 @@ var SpaceError = class extends Error {
     this.rpc = rpc;
   }
 };
+function unreadable(what) {
+  return new SpaceError("protocol", "Spaces: Skalet sent a " + what + " this SDK cannot read.");
+}
 function request(id, method, params) {
   return JSON.stringify(params === void 0 ? { jsonrpc: "2.0", id, method } : { jsonrpc: "2.0", id, method, params });
 }
@@ -351,6 +357,7 @@ function parse(text) {
 
 // web/spaces/bridge.ts
 var BRIDGE = { key: "skalet.spaces", version: 1 };
+var HOLD = { messages: 1024, bytes: 4 << 20 };
 function describe(space) {
   return {
     id: space.id,
@@ -378,7 +385,7 @@ function origins(frame) {
   }
   return { expect: null, target: "*" };
 }
-function bridge(frame, space) {
+function bridge(frame, space, options = {}) {
   const win = env2.window();
   if (!win?.addEventListener || !win.removeEventListener) {
     throw new Error("Spaces: bridge() needs a page with a window.");
@@ -387,24 +394,41 @@ function bridge(frame, space) {
   const post = (message) => {
     port?.postMessage(message);
   };
+  let held = [], heldBytes = 0;
+  const keep = (message, bytes = 0) => {
+    if (port) return post(message);
+    held.push({ message, bytes });
+    heldBytes += bytes;
+    while (held.length > HOLD.messages) heldBytes -= held.shift()?.bytes ?? 0;
+    while (heldBytes > HOLD.bytes) {
+      const oldest = held.findIndex((h) => h.bytes > 0);
+      heldBytes -= held.splice(oldest, 1)[0]?.bytes ?? 0;
+    }
+  };
   const unsubscribe = [
     space.on("state", (state, update) => post({ t: "state", state, update })),
     space.on("members", (members2) => post({ t: "members", members: members2 })),
     space.on("leader", (leader) => post({ t: "leader", leader })),
-    space.on("message", (from, channel, data) => post({ t: "message", from, channel, data })),
-    space.on("rejected", (rejection) => post({ t: "rejected", rejection })),
+    space.on("message", (from, channel, data) => keep({ t: "message", from, channel, data })),
+    space.on("rejected", (rejection) => keep({ t: "rejected", rejection })),
     space.on("status", (status) => post({ t: "status", status })),
-    space.on("closed", (closed) => post({ t: "closed", closed }))
+    space.on("closed", (closed) => keep({ t: "closed", closed }))
   ];
   if (space.binary) {
     unsubscribe.push(
       // A view of a received frame would clone the whole frame: the message's own bytes go.
-      space.binary.on(
-        "message",
-        (from, channel, bytes, reliable) => post({ t: "binary", from, channel, bytes: bytes.slice(), reliable })
-      )
+      space.binary.on("message", (from, channel, bytes, reliable) => {
+        const message = { t: "binary", from, channel, bytes: bytes.slice(), reliable };
+        if (reliable) keep(message, bytes.length);
+        else post(message);
+      })
     );
   }
+  const detach = () => {
+    port?.close();
+    port = null;
+    doc = "";
+  };
   const reply = (id, call2) => {
     call2.then(
       (value) => post({ t: "reply", id, value: value ?? null }),
@@ -439,7 +463,11 @@ function bridge(frame, space) {
       else if (m.t === "call" && typeof m.id === "number") {
         if (m.method === "resync") reply(m.id, space.resync());
         else if (m.method === "time") reply(m.id, space.time());
-        else if (m.method === "leave") reply(m.id, space.leave());
+        else if (m.method === "leave") {
+          post({ t: "reply", id: m.id, value: null });
+          detach();
+          options.onLeave?.();
+        }
       }
     } catch {
     }
@@ -462,6 +490,9 @@ function bridge(frame, space) {
       if (port === next) handle(e.data);
     };
     post({ t: "welcome", space: describe(space) });
+    for (const { message } of held) post(message);
+    held = [];
+    heldBytes = 0;
   };
   win.addEventListener("message", onMessage);
   frame.contentWindow?.postMessage({ [BRIDGE.key]: "ready" }, target);
@@ -471,8 +502,8 @@ function bridge(frame, space) {
     for (const off of unsubscribe) off();
     win.removeEventListener?.("message", onMessage);
     post({ t: "end" });
-    port?.close();
-    port = null;
+    detach();
+    held = [];
   };
 }
 
@@ -780,10 +811,23 @@ var BridgedSpace = class _BridgedSpace {
     const r = record(await this.#call("time"));
     return { time: typeof r?.time === "number" ? r.time : env2.now(), rtt: typeof r?.rtt === "number" ? r.rtt : 0 };
   }
-  async leave() {
-    if (this.#ended) return;
-    await this.#call("leave").catch(() => {
-    });
+  /**
+   * The frame's view ends at once, as a page that is going away can't wait; the parent keeps its place, closes the
+   * port, and holds what comes for the frame's next page.
+   */
+  leave() {
+    if (!this.#ended) {
+      this.post({ t: "call", id: this.#next++, method: "leave" });
+      this.#end("left", "This page left the space; the page around it stays.", 0, false);
+    }
+    return Promise.resolve();
+  }
+  /** Only the page that holds the connection hands its place over, or proves it: a frame never holds a credential. */
+  handover() {
+    return Promise.reject(new SpaceError("forbidden", "Spaces: a framed page doesn't hand over its parent's place."));
+  }
+  proof() {
+    return Promise.reject(new SpaceError("forbidden", "Spaces: a framed page doesn't prove its parent's place."));
   }
   /** To the parent, while the bridge lasts: the binary messages sent before it first. null: only those. */
   post(message) {
@@ -884,13 +928,14 @@ var BridgedSpace = class _BridgedSpace {
         break;
     }
   }
-  #end(reason, message, code) {
+  /** The end of the frame's view; close: of the port too, but after a leave, which the parent's end still reads. */
+  #end(reason, message, code, close = true) {
     if (this.#ended) return;
     this.#ended = true;
     this.#lane?.end();
     for (const call2 of this.#calls.values()) call2.reject(new SpaceError("ended", "Spaces: this space has ended."));
     this.#calls.clear();
-    this.#port.close();
+    if (close) this.#port.close();
     if (this.status !== "disconnected") {
       this.status = "disconnected";
       this.#events.emit("status", "disconnected");
@@ -1378,6 +1423,12 @@ var LocalSpace = class {
     if (this.#ended) return Promise.reject(new SpaceError("ended", "Spaces: this space has ended."));
     return Promise.resolve({ time: env2.now(), rtt: 0 });
   }
+  handover() {
+    return Promise.reject(new SpaceError("unsupported", "Spaces: a space on this page alone hands nothing over."));
+  }
+  proof() {
+    return Promise.reject(new SpaceError("unsupported", "Spaces: a space on this page alone proves nothing."));
+  }
   leave() {
     if (!this.#ended) {
       this.#ended = true;
@@ -1514,7 +1565,7 @@ var Outbox = class {
 };
 
 // web/spaces/hello.ts
-var ASKED = [FEATURE.members, FEATURE.state, FEATURE.leader, FEATURE.time];
+var ASKED = [FEATURE.members, FEATURE.state, FEATURE.leader, FEATURE.time, FEATURE.handover, FEATURE.proof];
 function linkCredential(link, o) {
   if (link.ticket) return { ticket: link.ticket };
   if (!link.invite) return null;
@@ -1730,7 +1781,7 @@ var RemoteSpace = class _RemoteSpace {
   async resync() {
     const socket = this.#live();
     const result = record(await socket.request("space.resync"));
-    if (!result) throw new SpaceError("protocol", "Spaces: Skalet sent a resync answer this SDK cannot read.");
+    if (!result) throw unreadable("resync answer");
     const tick = whole(result.tick);
     if (socket === this.#socket && tick !== null && tick >= this.#tick) {
       const ack = whole(result.ack);
@@ -1745,12 +1796,28 @@ var RemoteSpace = class _RemoteSpace {
     if (socket && this.status === "connected" && this.features.includes(FEATURE.time)) {
       const t = env2.clock();
       const r = record(await socket.request("space.time", { t }));
-      if (typeof r?.time !== "number" || !Number.isFinite(r.time)) {
-        throw new SpaceError("protocol", "Spaces: Skalet sent a time this SDK cannot read.");
-      }
+      if (typeof r?.time !== "number" || !Number.isFinite(r.time)) throw unreadable("time");
       this.#clock.heard(r.time, typeof r.t === "number" ? r.t : t);
     }
     return this.#clock.now();
+  }
+  async handover() {
+    const r = record(await this.#ask(FEATURE.handover, "space.handover"));
+    if (typeof r?.link !== "string" || typeof r.ticket !== "string") throw unreadable("hand-over");
+    return { link: r.link, ticket: r.ticket };
+  }
+  async proof() {
+    const r = record(await this.#ask(FEATURE.proof, "space.proof"));
+    if (typeof r?.proof !== "string") throw unreadable("proof");
+    return r.proof;
+  }
+  /** A request of a feature's own, which this Skalet turned on. */
+  #ask(feature, method) {
+    const socket = this.#live();
+    if (!this.features.includes(feature)) {
+      throw new SpaceError("unsupported", "Spaces: this Skalet has no " + feature + ".");
+    }
+    return socket.request(method);
   }
   /**
    * space.leave, then the socket closes at once with 1000: Skalet reads the request before the close, and a page that
@@ -1790,7 +1857,7 @@ var RemoteSpace = class _RemoteSpace {
             }
             const hello = error ? null : readHello(result);
             if (!hello) {
-              fail(error ?? new SpaceError("protocol", "Spaces: Skalet sent a hello result this SDK cannot read."));
+              fail(error ?? unreadable("hello result"));
               s.close(1e3, "refused");
               return;
             }

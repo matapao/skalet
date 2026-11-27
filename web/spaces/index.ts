@@ -16,7 +16,10 @@
  *   const opened = await spaces.open({ rules: 'shared-state-v1', listener: 'guests', members: { participants: 8 } });
  *   opened.link;                                   // the secret link to hand out
  *
- *   spaces.bridge(iframe, space);                  // a parent page shares its space with a sandboxed frame,
+ *   const { link } = await space.handover();       // this member's place, for another device to open
+ *   const proof = await space.proof();             // who this page is, for the app's own service to ask Skalet
+ *
+ *   spaces.bridge(iframe, space, { onLeave });     // a parent page shares its space with a sandboxed frame,
  *   const shared = await spaces.join({ via: 'parent' });   // which joins it like this, and never sees a secret
  */
 import { bridge } from './bridge.ts';
@@ -49,10 +52,12 @@ export type {
   BinaryListener,
   BinaryStats,
   BinaryTo,
+  BridgeOptions,
   Bytes,
   Closed,
   ClosedReason,
   From,
+  Handover,
   JoinOptions,
   Json,
   Kind,

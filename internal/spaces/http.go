@@ -83,7 +83,16 @@ func (f *Front) upgrade(w http.ResponseWriter, r *http.Request) {
 		}
 		return
 	}
-	go f.serve(context.WithoutCancel(r.Context()), conn)
+	go f.serve(context.WithoutCancel(r.Context()), conn, f.host(r))
+}
+
+// host is the host a guest's page came by, for links that page hands on; "" on an owner front, whose links are the
+// device's own address on its network.
+func (f *Front) host(r *http.Request) string {
+	if f.Audience == manifest.LAN {
+		return hostnameOf(r.Host)
+	}
+	return ""
 }
 
 // open opens a space from a page, when the app lets this front's audience open them.
@@ -128,11 +137,7 @@ func (f *Front) open(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, statusOf(failure))
 		return
 	}
-	host := ""
-	if f.Audience == manifest.LAN {
-		host = hostnameOf(r.Host)
-	}
-	web.Reply(w, http.StatusCreated, space.Opened(f.Link(space.Listener, host)))
+	web.Reply(w, http.StatusCreated, space.Opened(f.Link(space.Listener, f.host(r))))
 }
 
 // Opened is what opening a space answers: its id, its secret link, and its code when it has one.

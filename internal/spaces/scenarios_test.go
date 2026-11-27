@@ -105,6 +105,8 @@ func (r *scenarioRun) step(raw map[string]json.RawMessage) bool {
 	switch {
 	case raw["expect"] != nil: // first: an expectation may name a binary message, as the binary step is named
 		return r.expect(r.actor(raw["expect"]), raw)
+	case raw["app"] != nil: // and an app's step may name a member's proof
+		r.appStep(raw)
 	case raw["join"] != nil:
 		r.join(raw)
 	case raw["act"] != nil:
@@ -140,6 +142,19 @@ func (r *scenarioRun) step(raw map[string]json.RawMessage) bool {
 		// space.leave, and the connection closes at once behind it, as a page that goes away does.
 		a.write(jsonrpcRequest(99, "space.leave"))
 		a.drop()
+	case raw["handover"] != nil:
+		r.handover(r.actor(raw["handover"]), text(raw["to"]))
+	case raw["proof"] != nil:
+		a := r.actor(raw["proof"])
+		var answer struct {
+			Result struct {
+				Proof string `json:"proof"`
+			} `json:"result"`
+		}
+		_ = json.Unmarshal(a.call("space.proof", nil), &answer)
+		a.mu.Lock()
+		a.proof = answer.Result.Proof
+		a.mu.Unlock()
 	case raw["drop"] != nil:
 		r.actor(raw["drop"]).drop()
 	case raw["resume"] != nil:
@@ -148,8 +163,6 @@ func (r *scenarioRun) step(raw map[string]json.RawMessage) bool {
 			"credential": map[string]any{"resume": a.resume}, "features": a.features}); refused != "" {
 			r.t.Fatalf("%s: the resume was refused: %s", a.key, refused)
 		}
-	case raw["app"] != nil:
-		r.appStep(raw)
 	case raw["wait"] != nil:
 		time.Sleep(time.Duration(number(raw["wait"])) * time.Millisecond)
 	default:
@@ -163,7 +176,8 @@ func (r *scenarioRun) join(raw map[string]json.RawMessage) {
 	if role == "" {
 		role = Participant
 	}
-	a := &actor{t: r.t, key: key, lane: text(raw["lane"]), features: []string{"members.v1", "state.v1", "leader.v1", "time.v1"}}
+	a := &actor{t: r.t, key: key, lane: text(raw["lane"]),
+		features: []string{"members.v1", "state.v1", "leader.v1", "time.v1", "handover.v1", "proof.v1"}}
 	switch a.lane {
 	case "", "json":
 		a.lane, a.protocol = "json", r.protocol
@@ -191,6 +205,26 @@ func (r *scenarioRun) join(raw map[string]json.RawMessage) {
 		r.actors[key] = a
 		r.waitFor(a, 3*time.Second, func() bool { return a.hasState })
 	}
+}
+
+// handover hands a member's own place to a new page, the member to: the same member, on the same lane.
+func (r *scenarioRun) handover(a *actor, to string) {
+	var answer struct {
+		Result struct {
+			Ticket string `json:"ticket"`
+		} `json:"result"`
+	}
+	_ = json.Unmarshal(a.call("space.handover", nil), &answer)
+	if answer.Result.Ticket == "" {
+		r.t.Fatalf("%s: no hand-over", a.key)
+	}
+	b := &actor{t: r.t, key: to, lane: a.lane, protocol: a.protocol, features: a.features}
+	if refused := b.connect(r.r.address, r.r.origin, map[string]any{"protocol": 1, "space": r.space.ID,
+		"credential": map[string]any{"ticket": answer.Result.Ticket}, "features": b.features}); refused != "" {
+		r.t.Fatalf("%s: the hand-over was refused: %s", to, refused)
+	}
+	r.actors[to] = b
+	r.waitFor(b, 3*time.Second, func() bool { return b.hasState })
 }
 
 func (r *scenarioRun) joinAgent(a *actor, name, role string) {
@@ -228,7 +262,8 @@ func (r *scenarioRun) act(a *actor, action json.RawMessage) {
 		"action": action}))
 }
 
-// appStep is the app's service over the local socket: space.send as the space's rules, or space.close.
+// appStep is the app's service over the local socket: space.send as the space's rules, space.close, or space.member
+// with a member's proof, which names a member or is refused.
 func (r *scenarioRun) appStep(raw map[string]json.RawMessage) {
 	if r.app == nil {
 		local, err := r.r.k.Listen(context.Background(), r.t.TempDir(), fakeApps{testApp(manifest.Limits{})},
@@ -244,8 +279,27 @@ func (r *scenarioRun) appStep(raw map[string]json.RawMessage) {
 	if method == "space.send" {
 		params["to"], params["channel"], params["data"] = raw["to"], raw["channel"], raw["data"]
 	}
-	if reply := r.app.call(method, params); reply.Error != nil {
+	if method == "space.member" {
+		proof := r.actor(raw["proof"])
+		proof.mu.Lock()
+		params["proof"] = json.RawMessage(strconv.Quote(proof.proof))
+		proof.mu.Unlock()
+	}
+	reply := r.app.call(method, params)
+	if want := text(raw["refused"]); want != "" {
+		if reply.Error == nil || reply.Error.Data == nil || reply.Error.Data.Code != want {
+			r.t.Fatalf("app %s: %s, where it should be refused as %s", method, reply.Result, want)
+		}
+		return
+	}
+	if reply.Error != nil {
 		r.t.Fatalf("app %s: %v", method, reply.Error)
+	}
+	var named struct {
+		Member json.RawMessage `json:"member"`
+	}
+	if raw["member"] != nil && (json.Unmarshal(reply.Result, &named) != nil || !matches(named.Member, r.placeholders(raw["member"]))) {
+		r.t.Fatalf("app %s named %s", method, reply.Result)
 	}
 }
 

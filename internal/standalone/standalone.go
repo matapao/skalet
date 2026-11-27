@@ -212,5 +212,5 @@ func (h *handler) join(w http.ResponseWriter, r *http.Request, listener string) 
 		web.ReplyError(w, web.Fail(http.StatusConflict, "That space is full."))
 		return
 	}
-	web.Reply(w, http.StatusOK, map[string]string{"url": h.a.link(listener) + "#skalet.space=" + space.ID + "&skalet.ticket=" + ticket})
+	web.Reply(w, http.StatusOK, map[string]string{"url": space.TicketLink(h.a.link(listener), ticket)})
 }

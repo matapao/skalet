@@ -11,7 +11,7 @@ export type Credential =
   | { readonly invite: string; readonly name: string; readonly role: 'participant' | 'observer' };
 
 /** Asked for on every connection; bin.v1 too with binary, and whatever the page adds. */
-const ASKED = [FEATURE.members, FEATURE.state, FEATURE.leader, FEATURE.time];
+const ASKED = [FEATURE.members, FEATURE.state, FEATURE.leader, FEATURE.time, FEATURE.handover, FEATURE.proof];
 
 /** The link's own credential: its ticket, else its invite; null when it has neither. */
 export function linkCredential(link: Link, o: JoinOptions): Credential | null {

@@ -24,6 +24,7 @@ import type {
   BinaryTo,
   Bytes,
   ClosedReason,
+  Handover,
   Json,
   Limits,
   Member,
@@ -231,9 +232,25 @@ class BridgedSpace implements Space {
     return { time: typeof r?.time === 'number' ? r.time : env.now(), rtt: typeof r?.rtt === 'number' ? r.rtt : 0 };
   }
 
-  async leave(): Promise<void> {
-    if (this.#ended) return;
-    await this.#call('leave').catch(() => {});
+  /**
+   * The frame's view ends at once, as a page that is going away can't wait; the parent keeps its place, closes the
+   * port, and holds what comes for the frame's next page.
+   */
+  leave(): Promise<void> {
+    if (!this.#ended) {
+      this.post({ t: 'call', id: this.#next++, method: 'leave' });
+      this.#end('left', 'This page left the space; the page around it stays.', 0, false);
+    }
+    return Promise.resolve();
+  }
+
+  /** Only the page that holds the connection hands its place over, or proves it: a frame never holds a credential. */
+  handover(): Promise<Handover> {
+    return Promise.reject(new SpaceError('forbidden', "Spaces: a framed page doesn't hand over its parent's place."));
+  }
+
+  proof(): Promise<string> {
+    return Promise.reject(new SpaceError('forbidden', "Spaces: a framed page doesn't prove its parent's place."));
   }
 
   /** To the parent, while the bridge lasts: the binary messages sent before it first. null: only those. */
@@ -344,13 +361,14 @@ class BridgedSpace implements Space {
     }
   }
 
-  #end(reason: ClosedReason, message: string, code: number): void {
+  /** The end of the frame's view; close: of the port too, but after a leave, which the parent's end still reads. */
+  #end(reason: ClosedReason, message: string, code: number, close = true): void {
     if (this.#ended) return;
     this.#ended = true;
     this.#lane?.end();
     for (const call of this.#calls.values()) call.reject(new SpaceError('ended', 'Spaces: this space has ended.'));
     this.#calls.clear();
-    this.#port.close();
+    if (close) this.#port.close();
     if (this.status !== 'disconnected') {
       this.status = 'disconnected';
       this.#events.emit('status', 'disconnected');

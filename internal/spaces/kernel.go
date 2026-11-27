@@ -50,9 +50,25 @@ type Open struct {
 	Config       json.RawMessage `json:"config,omitempty"`
 	Listener     string          `json:"listener"`
 	Members      *OpenMembers    `json:"members,omitempty"`
-	Code         bool            `json:"code,omitempty"`
+	Code         OpenCode        `json:"code"`
 	Binary       bool            `json:"binary,omitempty"`
 	GraceSeconds int             `json:"graceSeconds,omitempty"`
+}
+
+// OpenCode is whether a space gets a code: Picked for one Skalet picks, or Chosen, the code itself (four of
+// codeAlphabet), which only the app's service may choose: an app with codes of its own picks them all from one set,
+// and Skalet's never collide with its own.
+type OpenCode struct {
+	Picked bool
+	Chosen string
+}
+
+// UnmarshalJSON takes true, false or a code.
+func (c *OpenCode) UnmarshalJSON(data []byte) error {
+	if json.Unmarshal(data, &c.Chosen) == nil {
+		return nil
+	}
+	return json.Unmarshal(data, &c.Picked)
 }
 
 // OpenMembers are how many of each role a space takes, within its app's limits.
@@ -66,6 +82,14 @@ func (k *Kernel) Open(app App, o Open, by string) (*Space, *jsonrpc.Error) {
 	limits, perApp := appLimits(app.Spaces)
 	if _, ok := app.Listeners[o.Listener]; !ok {
 		return nil, fail("protocol", "The app has no listener "+o.Listener+".")
+	}
+	if chosen := o.Code.Chosen; chosen != "" {
+		if by != "app" {
+			return nil, fail("forbidden", "Only the app's own service chooses a space's code.")
+		}
+		if len(chosen) != 4 || strings.Trim(chosen, codeAlphabet) != "" {
+			return nil, fail("protocol", "A code is four of "+codeAlphabet+".")
+		}
 	}
 	rulesID := ""
 	if o.Rules != nil {
@@ -85,16 +109,33 @@ func (k *Kernel) Open(app App, o Open, by string) (*Space, *jsonrpc.Error) {
 	if err := k.makeRules(app, space, rulesID, o.Config); err != nil {
 		return nil, err
 	}
-	k.mu.Lock()
-	defer k.mu.Unlock()
-	if err := k.room(app.ID, by, perApp); err != nil {
+	if err := k.admit(space, by, perApp, o.Code); err != nil {
+		if space.remote != nil {
+			space.remote.dispose(space.ID) // the rules the app's service made for it
+		}
 		return nil, err
 	}
-	if o.Code {
+	return space, nil
+}
+
+// admit takes a new space in, within the device's, the app's and guests' limits, with its code.
+func (k *Kernel) admit(space *Space, by string, perApp int, code OpenCode) *jsonrpc.Error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if err := k.room(space.App, by, perApp); err != nil {
+		return err
+	}
+	switch {
+	case code.Chosen != "":
+		if k.coded(code.Chosen) {
+			return fail("taken", "Another space has the code "+code.Chosen+".")
+		}
+		space.Code = code.Chosen
+	case code.Picked:
 		space.Code = k.freeCode()
 	}
 	k.spaces[space.ID] = space
-	return space, nil
+	return nil
 }
 
 func (k *Kernel) makeRules(app App, space *Space, id string, config json.RawMessage) *jsonrpc.Error {
@@ -277,6 +318,7 @@ func (s *Space) step(now time.Time) bool {
 // Codes are four characters without 0, O, 1 or I, which read as one another (Zirbel's lobby).
 const codeAlphabet = "23456789ABCDEFGHJKLMNPQRSTUVWXYZ"
 
+// freeCode is a code no open space has; k.mu is held.
 func (k *Kernel) freeCode() string {
 	for {
 		code := make([]byte, 4)
@@ -284,14 +326,20 @@ func (k *Kernel) freeCode() string {
 			n, _ := rand.Int(rand.Reader, big.NewInt(int64(len(codeAlphabet))))
 			code[i] = codeAlphabet[n.Int64()]
 		}
-		taken := false
-		for _, s := range k.spaces {
-			taken = taken || s.Code == string(code)
-		}
-		if !taken {
+		if !k.coded(string(code)) {
 			return string(code)
 		}
 	}
+}
+
+// coded reports whether an open space has the code; k.mu is held.
+func (k *Kernel) coded(code string) bool {
+	for _, s := range k.spaces {
+		if s.Code == code {
+			return true
+		}
+	}
+	return false
 }
 
 // ByCode finds an open space by its code, typed by the guest at address: any case, spaces and dashes. Wrong codes are

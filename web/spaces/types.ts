@@ -164,8 +164,35 @@ export interface Space {
   send(to: To, channel: number, data: unknown): void;
   resync(): Promise<Snapshot>;
   time(): Promise<SpaceTime>;
-  /** Leaves for good. */
+  /**
+   * Leaves for good. In a frame, this page's view of the space ends: the parent page keeps its place, and its bridge
+   * holds what comes for the frame's next page.
+   */
   leave(): Promise<void>;
+  /**
+   * This member's place, for another page or device (handover.v1): its link seats whoever opens it as this member, its
+   * number, name and value, once, within 5 minutes, and this page's connection then ends as replaced. A new hand-over
+   * replaces the one before. Only a page that holds the connection hands its place over: not a framed page, nor a
+   * local space.
+   */
+  handover(): Promise<Handover>;
+  /**
+   * A one-time proof that this page is this member (proof.v1), for the app's own service, which asks Skalet whose it is
+   * (space.member on the local socket). It holds for a minute. Not for a framed page or a local space.
+   */
+  proof(): Promise<string>;
+}
+
+/** A member's place, handed over: the link to open elsewhere, and its one-time ticket alone. */
+export interface Handover {
+  readonly link: string;
+  readonly ticket: string;
+}
+
+/** How spaces.bridge() shares a space with a frame. */
+export interface BridgeOptions {
+  /** The frame left (its leave()): the parent keeps its place, and decides itself whether to leave. */
+  readonly onLeave?: () => void;
 }
 
 export interface JoinOptions {
@@ -197,7 +224,7 @@ export interface OpenOptions {
   /** The listener the space is for: its fronts may join it. */
   readonly listener: string;
   readonly members?: { readonly participants?: number; readonly observers?: number };
-  /** Also give the space a four-character code. */
+  /** Also give the space a four-character code, which Skalet picks. (An app's service may choose it instead.) */
   readonly code?: boolean;
   /** Let members use the binary lane. */
   readonly binary?: boolean;

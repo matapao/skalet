@@ -19,6 +19,11 @@ export class SpaceError extends Error {
   }
 }
 
+/** What Skalet sent and this SDK can't read: a newer Skalet's, or not Skalet's. */
+export function unreadable(what: string): SpaceError {
+  return new SpaceError('protocol', 'Spaces: Skalet sent a ' + what + ' this SDK cannot read.');
+}
+
 export type Incoming =
   | { readonly kind: 'result'; readonly id: number; readonly result: unknown }
   | { readonly kind: 'error'; readonly id: number; readonly error: SpaceError }
