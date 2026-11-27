@@ -35,21 +35,22 @@ func DialHeader(ctx context.Context, address, origin string, protocols []string,
 	_, _ = rand.Read(nonce)
 	key := base64.StdEncoding.EncodeToString(nonce)
 	path := target.RequestURI()
-	request := "GET " + path + " HTTP/1.1\r\nHost: " + target.Host + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
-		"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key + "\r\n"
+	var request strings.Builder
+	request.WriteString("GET " + path + " HTTP/1.1\r\nHost: " + target.Host + "\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+		"Sec-WebSocket-Version: 13\r\nSec-WebSocket-Key: " + key + "\r\n")
 	if origin != "" {
-		request += "Origin: " + origin + "\r\n"
+		request.WriteString("Origin: " + origin + "\r\n")
 	}
 	if len(protocols) > 0 {
-		request += "Sec-WebSocket-Protocol: " + strings.Join(protocols, ", ") + "\r\n"
+		request.WriteString("Sec-WebSocket-Protocol: " + strings.Join(protocols, ", ") + "\r\n")
 	}
 	for name, values := range header {
 		for _, value := range values {
-			request += name + ": " + strings.NewReplacer("\r", "", "\n", "").Replace(value) + "\r\n"
+			request.WriteString(name + ": " + strings.NewReplacer("\r", "", "\n", "").Replace(value) + "\r\n")
 		}
 	}
 	_ = conn.SetDeadline(time.Now().Add(5 * time.Second))
-	if _, err := conn.Write([]byte(request + "\r\n")); err != nil {
+	if _, err := conn.Write([]byte(request.String() + "\r\n")); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}

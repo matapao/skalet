@@ -92,7 +92,7 @@ func Run(ctx context.Context, o Options) error {
 	if m == nil || m.Spaces == nil {
 		return errors.New("the app's skalet.json has no spaces block")
 	}
-	a := &app{App: spaces.App{ID: m.ID, Spaces: m.Spaces, Listeners: m.Listeners}, urls: o.URLs, seen: map[string]string{}}
+	a := &app{ID: m.ID, Spaces: m.Spaces, Listeners: m.Listeners, urls: o.URLs, seen: map[string]string{}}
 	k := spaces.New()
 	defer k.Dispose()
 	folder, err := os.MkdirTemp("", "skalet-spaces-")

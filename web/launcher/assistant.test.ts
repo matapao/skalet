@@ -14,10 +14,16 @@ const events = [
   'event: done\ndata: {"ok":true,"text":"Hello."}\n\n',
 ];
 
+/** The address a fetch was asked for, whichever form it came in. */
+function addressOf(input: string | URL | Request): string {
+  if (typeof input === 'string') return input;
+  return input instanceof URL ? input.href : input.url;
+}
+
 /** A fetch whose turn answers the events cut into pieces of a few bytes, and which notes every request. */
 function standIn(asked: string[]) {
   globalThis.fetch = async (input: string | URL | Request, init?: RequestInit) => {
-    const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
+    const url = addressOf(input);
     asked.push((init?.method ?? 'GET') + ' ' + url);
     if (init?.method === 'DELETE') return new Response(null, { status: 204 });
     const whole = new TextEncoder().encode(events.join(''));
