@@ -37,17 +37,19 @@ function loop(fn: (now: number) => void): () => void {
   let on = true,
     gen = 0,
     timer: unknown = null;
-  const run = (g: number) => (time?: number): void => {
-    if (!on || g !== gen) return;
-    gen++;
-    env.clearTimeout(timer);
-    try {
-      fn(typeof time === 'number' ? time : clock());
-    } catch (error) {
-      report(error);
-    }
-    next();
-  };
+  const run =
+    (g: number) =>
+    (time?: number): void => {
+      if (!on || g !== gen) return;
+      gen++;
+      env.clearTimeout(timer);
+      try {
+        fn(typeof time === 'number' ? time : clock());
+      } catch (error) {
+        report(error);
+      }
+      next();
+    };
   const next = (): void => {
     raf?.(run(gen));
     timer = env.setTimeout(run(gen), raf ? 100 : 16);

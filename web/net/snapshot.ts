@@ -266,7 +266,10 @@ export class Snapshots implements Mode {
       s.sent[at] = view;
       s.seqs[at] = seq;
       const applied = this.#predicts && s.applied >= 0;
-      const m = net.begin().u8((base ? 1 : 0) | (applied ? 2 : 0)).u16(seq);
+      const m = net
+        .begin()
+        .u8((base ? 1 : 0) | (applied ? 2 : 0))
+        .u16(seq);
       if (base) m.u16(a);
       m.f64(now);
       if (applied) m.u16(s.applied);
@@ -353,7 +356,9 @@ export class Snapshots implements Mode {
       this.#fresh = false;
       return;
     }
-    const at = app.blend ? this.#past.sample(net.now() - (this.#c.o.smooth ?? 1.5 * this.#every + 2 * net.jitter)) : null;
+    const at = app.blend
+      ? this.#past.sample(net.now() - (this.#c.o.smooth ?? 1.5 * this.#every + 2 * net.jitter))
+      : null;
     const view = at ? this.#blend(at) : values(this.#world);
     if (this.#predicting) this.#own(view, alpha);
     else app.restore(Object.fromEntries(view));

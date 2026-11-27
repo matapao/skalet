@@ -5,7 +5,13 @@
 import { el } from '../shared/dom.ts';
 
 type WorkspaceTask = { id: string; title: string; status?: string };
-export type WorkspaceMessage = { id: string; role: 'user' | 'assistant' | 'note'; text: string; detail?: string; link?: Link };
+export type WorkspaceMessage = {
+  id: string;
+  role: 'user' | 'assistant' | 'note';
+  text: string;
+  detail?: string;
+  link?: Link;
+};
 type Link = { href: string; label: string };
 
 export type WorkspaceOptions = {
@@ -34,13 +40,22 @@ const INPUT_MAX_PX = 168;
 export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {}): WorkspaceHandle {
   const labels = options.labels ?? {};
   const activity = labels.activity ?? 'Activity';
-  const back = el('button', { type: 'button', class: 'side-back', 'aria-label': labels.back ?? 'Back to ' + activity }, '‹');
+  const back = el(
+    'button',
+    { type: 'button', class: 'side-back', 'aria-label': labels.back ?? 'Back to ' + activity },
+    '‹',
+  );
   const title = el('h2', { class: 'side-title' }, activity);
   const header = el('header', { class: 'side-head' }, back, title);
   const list = el('nav', { class: 'side-list', 'aria-label': activity });
   const thread = el('div', { class: 'side-thread', role: 'log', 'aria-label': 'Conversation' });
-  const input = el('textarea', { class: 'composer-input', rows: '1', placeholder: labels.message ?? 'Message…',
-    'aria-label': labels.message ?? 'Message', maxlength: '500' });
+  const input = el('textarea', {
+    class: 'composer-input',
+    rows: '1',
+    placeholder: labels.message ?? 'Message…',
+    'aria-label': labels.message ?? 'Message',
+    maxlength: '500',
+  });
   const send = el('button', { type: 'submit', class: 'composer-send', 'aria-label': labels.send ?? 'Send' }, '↑');
   const tools = el('div', { class: 'composer-tools' }, send);
   const form = el('form', { class: 'composer', autocomplete: 'off' }, input, tools);
@@ -58,7 +73,7 @@ export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {
     list.hidden = name !== null;
     thread.hidden = back.hidden = name === null;
     title.textContent = name ?? activity;
-    if (hiding) (selected?.isConnected ? selected : list.querySelector('button') ?? input).focus();
+    if (hiding) (selected?.isConnected ? selected : (list.querySelector('button') ?? input)).focus();
   }
   function goBack() {
     showThread(null);
@@ -109,25 +124,44 @@ export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {
   refresh();
 
   return {
-    header, tools, input, showThread,
+    header,
+    tools,
+    input,
+    showThread,
     setTasks(tasks) {
-      list.replaceChildren(...tasks.map((task) => {
-        const button = el('button', { type: 'button', class: 'side-task' }, el('span', {}, task.title),
-          task.status ? el('small', {}, task.status) : null);
-        button.addEventListener('click', () => {
-          selected = button;
-          showThread(task.title);
-          back.focus();
-          options.onSelectTask?.(task.id);
-        });
-        return button;
-      }));
+      list.replaceChildren(
+        ...tasks.map((task) => {
+          const button = el(
+            'button',
+            { type: 'button', class: 'side-task' },
+            el('span', {}, task.title),
+            task.status ? el('small', {}, task.status) : null,
+          );
+          button.addEventListener('click', () => {
+            selected = button;
+            showThread(task.title);
+            back.focus();
+            options.onSelectTask?.(task.id);
+          });
+          return button;
+        }),
+      );
     },
     setMessages(messages) {
       const atEnd = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 80;
-      thread.replaceChildren(...messages.map((message) => el('div', { class: 'message', role: 'article', 'data-role': message.role,
-        'aria-label': message.role }, message.text, message.detail ? el('small', {}, message.detail) : null,
-      message.link ? el('a', { href: message.link.href, target: '_blank', rel: 'noopener' }, message.link.label) : null)));
+      thread.replaceChildren(
+        ...messages.map((message) =>
+          el(
+            'div',
+            { class: 'message', role: 'article', 'data-role': message.role, 'aria-label': message.role },
+            message.text,
+            message.detail ? el('small', {}, message.detail) : null,
+            message.link
+              ? el('a', { href: message.link.href, target: '_blank', rel: 'noopener' }, message.link.label)
+              : null,
+          ),
+        ),
+      );
       if (atEnd) thread.scrollTop = thread.scrollHeight;
     },
     setDraft(value) {

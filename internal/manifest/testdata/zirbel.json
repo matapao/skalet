@@ -36,8 +36,13 @@
     "open": ["owner", "lan"],
     "join": { "player": "/join" },
     "limits": {
-      "participants": 16, "observers": 4, "jsonBytes": 16384, "binaryBytes": 1048576,
-      "messagesPerSecond": 60, "openSpaces": 24, "graceSeconds": 90
+      "participants": 16,
+      "observers": 4,
+      "jsonBytes": 16384,
+      "binaryBytes": 1048576,
+      "messagesPerSecond": 60,
+      "openSpaces": 24,
+      "graceSeconds": 90
     }
   }
 }

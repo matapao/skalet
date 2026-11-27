@@ -1,40 +1,193 @@
 /* Dialogs: the settings, adding an app, an app's log. */
-dialog { border: 1px solid var(--line); border-radius: 20px; background: var(--card); color: var(--ink); padding: 0;
-  width: min(34rem, calc(100vw - 2rem)); box-shadow: 0 24px 64px rgb(0 0 0 / 0.25); }
-dialog::backdrop { background: rgb(10 14 12 / 0.32); backdrop-filter: blur(3px); }
-.dialog-head { display: flex; align-items: center; padding: 1rem 1rem 0.25rem 1.4rem; margin: 0; }
-.dialog-head h2 { margin: 0; font-size: 1.15rem; }
-.dialog-head .round { margin-left: auto; font-size: 0.95rem; color: var(--muted); }
-.dialog-body { padding: 0.75rem 1.4rem 1.4rem; display: grid; gap: 1.4rem; max-height: 78vh; overflow: auto; }
-.group { display: grid; gap: 0.6rem; }
-.group h3 { margin: 0; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); font-weight: 600; }
-.switch { display: flex; align-items: center; justify-content: space-between; gap: 1rem; cursor: pointer; }
-.switch input { appearance: none; flex: none; margin: 0; width: 2.75rem; height: 1.6rem; border-radius: 999px; background: var(--line);
-  position: relative; cursor: pointer; transition: background 140ms; }
-.switch input::after { content: ''; position: absolute; top: 0.2rem; left: 0.2rem; width: 1.2rem; height: 1.2rem; border-radius: 999px;
-  background: #fff; box-shadow: 0 1px 3px rgb(0 0 0 / 0.3); transition: transform 140ms; }
-.switch input:checked { background: var(--accent); }
-.switch input:checked::after { transform: translateX(1.15rem); }
-.drop { display: grid; place-items: center; gap: 0.3rem; padding: 2rem 1rem; border: 1.5px dashed var(--line); border-radius: 16px;
-  text-align: center; cursor: pointer; }
-.drop:hover, .drop.over { border-color: var(--accent); background: var(--paper); }
-.drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.command { display: inline-block; margin-top: 0.3rem; padding: 0.2rem 0.55rem; border-radius: 8px; background: var(--paper);
-  white-space: nowrap; }
-.log { margin: 0; max-height: 60vh; overflow: auto; background: var(--paper); border-radius: 12px; padding: 0.85rem; font-size: 0.8rem;
-  white-space: pre-wrap; }
+dialog {
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--card);
+  color: var(--ink);
+  padding: 0;
+  width: min(34rem, calc(100vw - 2rem));
+  box-shadow: 0 24px 64px rgb(0 0 0 / 0.25);
+}
+dialog::backdrop {
+  background: rgb(10 14 12 / 0.32);
+  backdrop-filter: blur(3px);
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  padding: 1rem 1rem 0.25rem 1.4rem;
+  margin: 0;
+}
+.dialog-head h2 {
+  margin: 0;
+  font-size: 1.15rem;
+}
+.dialog-head .round {
+  margin-left: auto;
+  font-size: 0.95rem;
+  color: var(--muted);
+}
+.dialog-body {
+  padding: 0.75rem 1.4rem 1.4rem;
+  display: grid;
+  gap: 1.4rem;
+  max-height: 78vh;
+  overflow: auto;
+}
+.group {
+  display: grid;
+  gap: 0.6rem;
+}
+.group h3 {
+  margin: 0;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--muted);
+  font-weight: 600;
+}
+.switch {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  cursor: pointer;
+}
+.switch input {
+  appearance: none;
+  flex: none;
+  margin: 0;
+  width: 2.75rem;
+  height: 1.6rem;
+  border-radius: 999px;
+  background: var(--line);
+  position: relative;
+  cursor: pointer;
+  transition: background 140ms;
+}
+.switch input::after {
+  content: '';
+  position: absolute;
+  top: 0.2rem;
+  left: 0.2rem;
+  width: 1.2rem;
+  height: 1.2rem;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 0.3);
+  transition: transform 140ms;
+}
+.switch input:checked {
+  background: var(--accent);
+}
+.switch input:checked::after {
+  transform: translateX(1.15rem);
+}
+.drop {
+  display: grid;
+  place-items: center;
+  gap: 0.3rem;
+  padding: 2rem 1rem;
+  border: 1.5px dashed var(--line);
+  border-radius: 16px;
+  text-align: center;
+  cursor: pointer;
+}
+.drop:hover,
+.drop.over {
+  border-color: var(--accent);
+  background: var(--paper);
+}
+.drop input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+}
+.command {
+  display: inline-block;
+  margin-top: 0.3rem;
+  padding: 0.2rem 0.55rem;
+  border-radius: 8px;
+  background: var(--paper);
+  white-space: nowrap;
+}
+.log {
+  margin: 0;
+  max-height: 60vh;
+  overflow: auto;
+  background: var(--paper);
+  border-radius: 12px;
+  padding: 0.85rem;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+}
 
 /* The harnesses, in the settings. */
-.harnesses { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; }
-.harnesses li { display: grid; gap: 0.55rem; padding: 0.85rem 0.95rem; border: 1px solid var(--line); border-radius: 14px; }
-.harnesses li > * { margin: 0; }
-.harness-name { display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap; }
-.pill { font-size: 0.75rem; border-radius: 999px; padding: 0.05rem 0.55rem; background: var(--paper); color: var(--muted); }
-.pill.yes { background: color-mix(in srgb, var(--ok) 16%, transparent); color: var(--ok); }
-.harnesses p { font-size: 0.82rem; overflow-wrap: anywhere; }
-.harnesses summary { cursor: pointer; color: var(--muted); font-size: 0.85rem; }
-.harnesses details[open] { display: grid; gap: 0.5rem; }
-.harnesses input[type=text] { flex: 1; min-width: 12rem; }
-.sign-in { display: grid; gap: 0.5rem; justify-items: start; padding: 0.7rem 0.8rem; background: var(--paper); border-radius: 10px; }
-.one-time { font-size: 1.25rem; letter-spacing: 0.08em; padding: 0.1rem 0.45rem; border: 1px solid var(--line); border-radius: 6px;
-  background: var(--card); }
+.harnesses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.75rem;
+}
+.harnesses li {
+  display: grid;
+  gap: 0.55rem;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+.harnesses li > * {
+  margin: 0;
+}
+.harness-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+.pill {
+  font-size: 0.75rem;
+  border-radius: 999px;
+  padding: 0.05rem 0.55rem;
+  background: var(--paper);
+  color: var(--muted);
+}
+.pill.yes {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+  color: var(--ok);
+}
+.harnesses p {
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}
+.harnesses summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.harnesses details[open] {
+  display: grid;
+  gap: 0.5rem;
+}
+.harnesses input[type='text'] {
+  flex: 1;
+  min-width: 12rem;
+}
+.sign-in {
+  display: grid;
+  gap: 0.5rem;
+  justify-items: start;
+  padding: 0.7rem 0.8rem;
+  background: var(--paper);
+  border-radius: 10px;
+}
+.one-time {
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--card);
+}

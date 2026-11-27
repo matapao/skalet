@@ -267,8 +267,13 @@ export class SpacesServer {
       const space = this.spaces.get(get[1] ?? '');
       const auth = headers.authorization ?? '',
         credential = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-      const known = !!space && !space.closed && !!credential && (credential === space.o.invite ||
-        space.tickets.has(credential) || [...space.members.values()].some((m) => m.resume === credential));
+      const known =
+        !!space &&
+        !space.closed &&
+        !!credential &&
+        (credential === space.o.invite ||
+          space.tickets.has(credential) ||
+          [...space.members.values()].some((m) => m.resume === credential));
       if (!space || !known) return answer(404, { error: 'No such space here, or not for this credential.' });
       const code = space.o.code ? { code: space.o.code } : {};
       return answer(200, { space: space.o.id, listener: 'main', rules: space.o.rules, members: space.list(), ...code });
@@ -335,7 +340,11 @@ export class SpacesServer {
     const name = typeof c?.name === 'string' ? c.name.trim() : '',
       length = name.replace(/[\uD800-\uDBFF][\uDC00-\uDFFF]/g, '_').length;
     const invite = typeof c?.invite === 'string';
-    if (p.protocol !== 1 || !c || (invite && (length < 1 || length > 24 || (c.role !== 'participant' && c.role !== 'observer')))) {
+    if (
+      p.protocol !== 1 ||
+      !c ||
+      (invite && (length < 1 || length > 24 || (c.role !== 'participant' && c.role !== 'observer')))
+    ) {
       return refuse(ERR.protocol, 'protocol', 'Invalid hello.');
     }
     const space = typeof p.space === 'string' ? this.spaces.get(p.space) : undefined;
@@ -355,7 +364,8 @@ export class SpacesServer {
     } else if (typeof c.ticket === 'string') {
       const t = space.tickets.get(c.ticket);
       space.tickets.delete(c.ticket);
-      if (!t || t.expires < Date.now()) return refuse(ERR.expired, 'expired', 'This ticket has expired or was used. Join again.');
+      if (!t || t.expires < Date.now())
+        return refuse(ERR.expired, 'expired', 'This ticket has expired or was used. Join again.');
       role = t.role;
       m = space.add(t.name, t.role, token(24));
     } else if (invite) {

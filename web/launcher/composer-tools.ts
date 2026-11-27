@@ -12,7 +12,10 @@ export type Choice = { harness: string; model: string; effort: string };
 
 function fill(select: HTMLSelectElement, setting: Setting | undefined, fallback: string) {
   const options = setting?.options ?? [];
-  select.replaceChildren(el('option', { value: '' }, fallback), ...options.map((option) => el('option', { value: option.value }, option.name)));
+  select.replaceChildren(
+    el('option', { value: '' }, fallback),
+    ...options.map((option) => el('option', { value: option.value }, option.name)),
+  );
   select.hidden = options.length === 0;
 }
 
@@ -44,15 +47,23 @@ export function composerTools(tools: HTMLElement) {
     async load() {
       const { harnesses: list, problem } = await harnesses();
       offered = list;
-      harness.replaceChildren(...list.map((one) => {
-        const option = el('option', { value: one.id }, one.ready ? one.name : one.name + (one.signIn ? ' · sign in in Settings' : ' · not here'));
-        option.disabled = !one.ready;
-        return option;
-      }), el('option', { value: RULES }, 'Skalet'));
+      harness.replaceChildren(
+        ...list.map((one) => {
+          const option = el(
+            'option',
+            { value: one.id },
+            one.ready ? one.name : one.name + (one.signIn ? ' · sign in in Settings' : ' · not here'),
+          );
+          option.disabled = !one.ready;
+          return option;
+        }),
+        el('option', { value: RULES }, 'Skalet'),
+      );
       const ready = list.filter((one) => one.ready).map((one) => one.id);
       const kept = localStorage.getItem(KEPT);
       harness.value = kept && (kept === RULES || ready.includes(kept)) ? kept : (ready[0] ?? RULES);
-      harness.title = problem ?? (ready.length ? '' : 'Sign in to Claude Code or Codex in Settings, and they answer here.');
+      harness.title =
+        problem ?? (ready.length ? '' : 'Sign in to Claude Code or Codex in Settings, and they answer here.');
       picked();
     },
     choice: (): Choice => ({ harness: harness.value || RULES, model: model.value, effort: effort.value }),

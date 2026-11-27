@@ -12,7 +12,12 @@ test('open() posts the space to /.skalet/spaces and gives its link; info() asks 
   t.after(() => server.stop());
   const calls: { url: string; method: string; headers: Record<string, string>; body?: string }[] = [];
   const fetch: FetchLike = (url, init) => {
-    calls.push({ url, method: init.method, headers: init.headers, ...(init.body !== undefined ? { body: init.body } : {}) });
+    calls.push({
+      url,
+      method: init.method,
+      headers: init.headers,
+      ...(init.body !== undefined ? { body: init.body } : {}),
+    });
     return server.fetch(url, init);
   };
   const storage = memoryStorage();
@@ -23,12 +28,26 @@ test('open() posts the space to /.skalet/spaces and gives its link; info() asks 
       location: () => ({ href: 'http://app.test/owner', protocol: 'http:', host: 'app.test' }),
     }),
   );
-  const opened = await spaces.open({ rules: 'shared-state-v1', listener: 'guests', members: { participants: 2 }, code: true, binary: true, graceSeconds: 30 });
+  const opened = await spaces.open({
+    rules: 'shared-state-v1',
+    listener: 'guests',
+    members: { participants: 2 },
+    code: true,
+    binary: true,
+    graceSeconds: 30,
+  });
   assert.deepEqual(calls[0], {
     url: '/.skalet/spaces',
     method: 'POST',
     headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ rules: 'shared-state-v1', listener: 'guests', members: { participants: 2 }, code: true, binary: true, graceSeconds: 30 }),
+    body: JSON.stringify({
+      rules: 'shared-state-v1',
+      listener: 'guests',
+      members: { participants: 2 },
+      code: true,
+      binary: true,
+      graceSeconds: 30,
+    }),
   });
   assert.match(opened.space, /^[0-9a-f]{12}$/);
   assert.equal(opened.code, 'ABCD');
@@ -36,14 +55,23 @@ test('open() posts the space to /.skalet/spaces and gives its link; info() asks 
 
   // With the invite from the link, before joining; then with the resume token the join left in storage.
   const before = await spaces.info({ link: opened.link });
-  assert.deepEqual(before, { space: opened.space, rules: { id: 'shared-state-v1' }, members: [], listener: 'main', code: 'ABCD' });
+  assert.deepEqual(before, {
+    space: opened.space,
+    rules: { id: 'shared-state-v1' },
+    members: [],
+    listener: 'main',
+    code: 'ABCD',
+  });
   const invite = new URLSearchParams(opened.link.split('#')[1]).get('skalet.invite');
   assert.equal(calls[1]?.headers.authorization, 'Bearer ' + invite);
   assert.equal(calls[1]?.url, '/.skalet/spaces/' + opened.space);
   const space = await spaces.join({ link: opened.link, WebSocket: server.WebSocket, name: 'Kari' });
   t.after(() => space.leave());
   const after = await spaces.info({ link: opened.link });
-  assert.deepEqual(after.members.map((m) => m.name), ['Kari']);
+  assert.deepEqual(
+    after.members.map((m) => m.name),
+    ['Kari'],
+  );
   assert.equal(calls[2]?.headers.authorization, 'Bearer ' + storage.getItem('skalet.space.' + opened.space));
 
   await assert.rejects(spaces.open({ listener: '' }), /needs the listener/);

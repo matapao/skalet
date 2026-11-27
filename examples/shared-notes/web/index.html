@@ -1,33 +1,33 @@
 <!doctype html>
 <!-- Shared notes: the page of a static app that keeps a list of notes in a space, with the Spaces SDK. -->
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Shared notes</title>
-<link rel="stylesheet" href="app.css">
-</head>
-<body>
-<main>
-<h1>Shared notes</h1>
-<p id="status">Starting…</p>
-<section id="share" hidden>
-  <p>Guests on this network join with the link, or with the code on Skalet's door.</p>
-  <p><input id="link" readonly aria-label="The space's link"> <strong id="code"></strong></p>
-</section>
-<button id="open" type="button" hidden>Open a space for guests</button>
-<form id="join" hidden>
-  <label>Your name <input id="name" maxlength="24" required></label>
-  <button type="submit">Join</button>
-</form>
-<form id="add" hidden>
-  <input id="note" maxlength="200" required aria-label="A note" placeholder="A note for everyone">
-  <button type="submit">Add</button>
-</form>
-<p id="problem" role="alert"></p>
-<ul id="members"></ul>
-<div id="notes"></div>
-</main>
-<script type="module" src="app.js"></script>
-</body>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Shared notes</title>
+    <link rel="stylesheet" href="app.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Shared notes</h1>
+      <p id="status">Starting…</p>
+      <section id="share" hidden>
+        <p>Guests on this network join with the link, or with the code on Skalet's door.</p>
+        <p><input id="link" readonly aria-label="The space's link" /> <strong id="code"></strong></p>
+      </section>
+      <button id="open" type="button" hidden>Open a space for guests</button>
+      <form id="join" hidden>
+        <label>Your name <input id="name" maxlength="24" required /></label>
+        <button type="submit">Join</button>
+      </form>
+      <form id="add" hidden>
+        <input id="note" maxlength="200" required aria-label="A note" placeholder="A note for everyone" />
+        <button type="submit">Add</button>
+      </form>
+      <p id="problem" role="alert"></p>
+      <ul id="members"></ul>
+      <div id="notes"></div>
+    </main>
+    <script type="module" src="app.js"></script>
+  </body>
 </html>

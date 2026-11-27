@@ -11,7 +11,17 @@ const CHUNK = 60_000;
 export function sendChunks(net: Connection, type: number, to: number, id: number, bytes: Uint8Array): void {
   const size = Math.max(1024, Math.min(CHUNK, net.maxMsg - 64));
   const n = Math.max(1, Math.ceil(bytes.length / size));
-  for (let i = 0; i < n; i++) net.send(to, type, net.begin().varint(id).varint(i).varint(n).raw(bytes.subarray(i * size, (i + 1) * size)));
+  for (let i = 0; i < n; i++)
+    net.send(
+      to,
+      type,
+      net
+        .begin()
+        .varint(id)
+        .varint(i)
+        .varint(n)
+        .raw(bytes.subarray(i * size, (i + 1) * size)),
+    );
 }
 
 export class Assembler {
@@ -21,7 +31,9 @@ export class Assembler {
 
   /** Adds a chunk; returns the whole once its last chunk is in. A newer transfer replaces one in progress. */
   add(r: Reader): Uint8Array | null {
-    const id = r.varint(), i = r.varint(), n = r.varint();
+    const id = r.varint(),
+      i = r.varint(),
+      n = r.varint();
     if (i === 0) {
       this.#id = id;
       this.#next = 0;

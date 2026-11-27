@@ -1,35 +1,163 @@
 /* The apps: each its icon and its name, as on a phone's home screen; its few actions behind ⋯; one more to add one. */
-.tiles { list-style: none; margin: 0; padding: 0; display: grid; gap: clamp(1.25rem, 3vw, 2rem) clamp(0.5rem, 2vw, 1.25rem);
-  grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr)); }
-.tile { position: relative; }
-.tile-open { position: relative; display: grid; justify-items: center; align-content: start; gap: 0.6rem; width: 100%;
-  padding: 0.85rem 0.4rem 0.7rem; border: 0; border-radius: 18px; background: transparent; color: var(--ink); text-decoration: none;
-  text-align: center; transition: background 140ms ease; font: inherit; }
-.tile-open:hover { background: color-mix(in srgb, var(--ink) 5%, transparent); }
-.tile-icon { width: 4.75rem; height: 4.75rem; border-radius: 1.35rem; display: grid; place-items: center; overflow: hidden;
-  font-size: 2rem; font-weight: 650; color: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / 0.08), 0 6px 18px rgb(0 0 0 / 0.12);
+.tiles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: clamp(1.25rem, 3vw, 2rem) clamp(0.5rem, 2vw, 1.25rem);
+  grid-template-columns: repeat(auto-fill, minmax(7.25rem, 1fr));
+}
+.tile {
+  position: relative;
+}
+.tile-open {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  align-content: start;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.85rem 0.4rem 0.7rem;
+  border: 0;
+  border-radius: 18px;
+  background: transparent;
+  color: var(--ink);
+  text-decoration: none;
+  text-align: center;
+  transition: background 140ms ease;
+  font: inherit;
+}
+.tile-open:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.tile-icon {
+  width: 4.75rem;
+  height: 4.75rem;
+  border-radius: 1.35rem;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  font-size: 2rem;
+  font-weight: 650;
+  color: #fff;
+  box-shadow:
+    0 1px 2px rgb(0 0 0 / 0.08),
+    0 6px 18px rgb(0 0 0 / 0.12);
   background: linear-gradient(145deg, hsl(var(--hue, 160) 58% 55%), hsl(calc(var(--hue, 160) + 40) 62% 40%));
-  transition: transform 160ms ease, box-shadow 160ms ease; }
-.tile-open:hover .tile-icon { transform: translateY(-2px); box-shadow: 0 2px 4px rgb(0 0 0 / 0.1), 0 12px 26px rgb(0 0 0 / 0.16); }
-.tile-icon img { width: 100%; height: 100%; object-fit: cover; }
-.tile-name { font-weight: 550; font-size: 0.9rem; line-height: 1.25; }
-.tile-state { font-size: 0.75rem; color: var(--muted); }
-.tile-state:empty { display: none; }
-.tile-state.crashed { color: var(--danger); }
-.dot { position: absolute; top: 0.6rem; left: calc(50% + 1.95rem); width: 0.7rem; height: 0.7rem; border-radius: 999px;
-  background: var(--ok); box-shadow: 0 0 0 3px var(--paper); z-index: 1; pointer-events: none; }
-.more { position: absolute; z-index: 2; top: 0.15rem; right: 0.15rem; width: 1.9rem; height: 1.9rem; padding: 0; border-radius: 999px;
-  border-color: transparent; background: transparent; color: var(--muted); font-size: 1.1rem; line-height: 1; opacity: 0;
-  transition: opacity 120ms; }
-.more:hover { background: var(--card); box-shadow: var(--shadow); }
-.tile:hover .more, .tile:focus-within .more, .more[aria-expanded=true] { opacity: 1; }
-@media (hover: none) { .more { opacity: 1; } }
-.menu { position: absolute; top: 2.3rem; right: 0.15rem; z-index: 20; min-width: 12rem; list-style: none; margin: 0;
-  padding: 0.35rem; background: var(--card); border: 1px solid var(--line); border-radius: 14px;
-  box-shadow: 0 12px 32px rgb(16 24 20 / 0.18); }
-.menu button { width: 100%; text-align: left; border: 0; background: transparent; border-radius: 9px; padding: 0.5rem 0.75rem; }
-.menu button:hover, .menu button:focus-visible { background: var(--paper); outline: none; }
-.add .tile-open { color: var(--muted); cursor: pointer; }
-.add .tile-icon { background: transparent; color: var(--muted); border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent);
-  box-shadow: none; font-weight: 300; font-size: 2.2rem; }
-.add .tile-open:hover .tile-icon { border-color: var(--accent); color: var(--accent); box-shadow: none; }
+  transition:
+    transform 160ms ease,
+    box-shadow 160ms ease;
+}
+.tile-open:hover .tile-icon {
+  transform: translateY(-2px);
+  box-shadow:
+    0 2px 4px rgb(0 0 0 / 0.1),
+    0 12px 26px rgb(0 0 0 / 0.16);
+}
+.tile-icon img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.tile-name {
+  font-weight: 550;
+  font-size: 0.9rem;
+  line-height: 1.25;
+}
+.tile-state {
+  font-size: 0.75rem;
+  color: var(--muted);
+}
+.tile-state:empty {
+  display: none;
+}
+.tile-state.crashed {
+  color: var(--danger);
+}
+.dot {
+  position: absolute;
+  top: 0.6rem;
+  left: calc(50% + 1.95rem);
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 999px;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px var(--paper);
+  z-index: 1;
+  pointer-events: none;
+}
+.more {
+  position: absolute;
+  z-index: 2;
+  top: 0.15rem;
+  right: 0.15rem;
+  width: 1.9rem;
+  height: 1.9rem;
+  padding: 0;
+  border-radius: 999px;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 1.1rem;
+  line-height: 1;
+  opacity: 0;
+  transition: opacity 120ms;
+}
+.more:hover {
+  background: var(--card);
+  box-shadow: var(--shadow);
+}
+.tile:hover .more,
+.tile:focus-within .more,
+.more[aria-expanded='true'] {
+  opacity: 1;
+}
+@media (hover: none) {
+  .more {
+    opacity: 1;
+  }
+}
+.menu {
+  position: absolute;
+  top: 2.3rem;
+  right: 0.15rem;
+  z-index: 20;
+  min-width: 12rem;
+  list-style: none;
+  margin: 0;
+  padding: 0.35rem;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 12px 32px rgb(16 24 20 / 0.18);
+}
+.menu button {
+  width: 100%;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  border-radius: 9px;
+  padding: 0.5rem 0.75rem;
+}
+.menu button:hover,
+.menu button:focus-visible {
+  background: var(--paper);
+  outline: none;
+}
+.add .tile-open {
+  color: var(--muted);
+  cursor: pointer;
+}
+.add .tile-icon {
+  background: transparent;
+  color: var(--muted);
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 45%, transparent);
+  box-shadow: none;
+  font-weight: 300;
+  font-size: 2.2rem;
+}
+.add .tile-open:hover .tile-icon {
+  border-color: var(--accent);
+  color: var(--accent);
+  box-shadow: none;
+}

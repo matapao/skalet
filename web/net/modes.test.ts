@@ -65,16 +65,25 @@ test('actions: every member applies every action in the leader’s order, and ch
     if (i === 2) B.act('bad');
   }
   await until(
-    () => [a, b, c].every((g) => g.list.length === a.list.length && g.list.filter((x) => /^\d:[abc]\d$/.test(x)).length === 15),
+    () =>
+      [a, b, c].every(
+        (g) => g.list.length === a.list.length && g.list.filter((x) => /^\d:[abc]\d$/.test(x)).length === 15,
+      ),
     3000,
     'every action everywhere',
   );
   assert.deepEqual(b.list, a.list);
   assert.deepEqual(c.list, a.list);
-  assert.equal(a.list.some((x) => x.endsWith(':bad')), false);
+  assert.equal(
+    a.list.some((x) => x.endsWith(':bad')),
+    false,
+  );
   // The leader's own actions and each member's keep their order.
   for (const member of ['1:a', '2:b', '3:c']) {
-    assert.deepEqual(a.list.filter((x) => x.startsWith(member)), [0, 1, 2, 3, 4].map((i) => member + i));
+    assert.deepEqual(
+      a.list.filter((x) => x.startsWith(member)),
+      [0, 1, 2, 3, 4].map((i) => member + i),
+    );
   }
 
   // A newcomer gets the state, and every action after it.
@@ -94,7 +103,10 @@ test('actions: every member applies every action in the leader’s order, and ch
   A.act('last');
   await until(() => o.list.at(-1) === '1:last', 2000, 'the observer following');
   assert.equal(a.list.includes('+5'), false);
-  assert.equal(a.list.some((x) => x.includes('observer')), false);
+  assert.equal(
+    a.list.some((x) => x.includes('observer')),
+    false,
+  );
 });
 
 test('actions: a new leader carries on with the log, and actions sent to the old one are not lost', async (t) => {
@@ -112,7 +124,11 @@ test('actions: a new leader carries on with the log, and actions sent to the old
   A.stop();
   // Sent while the leader is leaving: C asks whoever leads, and asks again when the leader changes.
   C.act('during');
-  await until(() => B.isLeader() && c.list.includes('3:during') && b.list.includes('3:during'), 3000, 'the action on the new leader');
+  await until(
+    () => B.isLeader() && c.list.includes('3:during') && b.list.includes('3:during'),
+    3000,
+    'the action on the new leader',
+  );
   B.act('next');
   await until(() => c.list.at(-1) === '2:next', 2000, 'the new leader’s own action');
   assert.deepEqual(c.list, b.list);
@@ -125,7 +141,7 @@ function count(frames: readonly (string | Uint8Array)[], channel: number) {
   let n = 0;
   for (const f of frames) {
     if (typeof f === 'string') continue;
-    for (const c = new Cursor().reset(f, 1, f.length); c.next(); ) if (c.channel === channel) n++;
+    for (const c = new Cursor().reset(f, 1, f.length); c.next();) if (c.channel === channel) n++;
   }
   return n;
 }
@@ -250,7 +266,10 @@ test('lockstep: every member steps the same app with everyone’s inputs; newcom
   assert.deepEqual(agree(a, b).same, true);
   assert.deepEqual(agree(a, c).same, true);
   assert.deepEqual(agree(a, o).same, true);
-  assert.deepEqual([...a.members.keys()].sort((x, y) => x - y), [1, 2, 3]);
+  assert.deepEqual(
+    [...a.members.keys()].sort((x, y) => x - y),
+    [1, 2, 3],
+  );
 
   // C leaves: the others go on without waiting for it.
   C.leave();

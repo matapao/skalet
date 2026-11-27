@@ -14,6 +14,12 @@
     { "expect": "o", "rejected": { "code": "forbidden" } },
     { "leave": "a" },
     { "expect": "b", "state": { "@b": { "z": 1, "a": [true, null] } } },
-    { "expect": "o", "members": [{ "name": "B", "role": "participant" }, { "name": "O", "role": "observer" }] }
+    {
+      "expect": "o",
+      "members": [
+        { "name": "B", "role": "participant" },
+        { "name": "O", "role": "observer" }
+      ]
+    }
   ]
 }

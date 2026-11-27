@@ -115,7 +115,8 @@ export class Writer {
 
   u16(v: number): this {
     this.ensure(2);
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     b[p] = v;
     b[p + 1] = v >>> 8;
     this.pos = p + 2;
@@ -128,7 +129,8 @@ export class Writer {
 
   u32(v: number): this {
     this.ensure(4);
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     b[p] = v;
     b[p + 1] = v >>> 8;
     b[p + 2] = v >>> 16;
@@ -143,7 +145,8 @@ export class Writer {
 
   f32(v: number): this {
     this.ensure(4);
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     F32[0] = v;
     if (LE) for (let i = 0; i < 4; i++) b[p + i] = FB[i]!;
     else for (let i = 0; i < 4; i++) b[p + i] = FB[3 - i]!;
@@ -153,7 +156,8 @@ export class Writer {
 
   f64(v: number): this {
     this.ensure(8);
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     F64[0] = v;
     if (LE) for (let i = 0; i < 8; i++) b[p + i] = FB[i]!;
     else for (let i = 0; i < 8; i++) b[p + i] = FB[7 - i]!;
@@ -163,7 +167,8 @@ export class Writer {
 
   /** Unsigned LEB128 for whole numbers 0 to 2^53 - 1: one byte below 128. */
   varint(v: number): this {
-    if (!Number.isSafeInteger(v) || v < 0) throw new RangeError('@skalet/net: varint takes a whole number from 0 to 2^53 - 1, got ' + v);
+    if (!Number.isSafeInteger(v) || v < 0)
+      throw new RangeError('@skalet/net: varint takes a whole number from 0 to 2^53 - 1, got ' + v);
     this.ensure(8);
     const b = this.buf;
     let p = this.pos;
@@ -274,7 +279,8 @@ export class Reader {
   }
 
   u16(): number {
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     this.pos = p + 2;
     return p + 2 <= this.end ? b[p]! | (b[p + 1]! << 8) : 0;
   }
@@ -284,7 +290,8 @@ export class Reader {
   }
 
   i32(): number {
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     this.pos = p + 4;
     return p + 4 <= this.end ? b[p]! | (b[p + 1]! << 8) | (b[p + 2]! << 16) | (b[p + 3]! << 24) : 0;
   }
@@ -294,7 +301,8 @@ export class Reader {
   }
 
   f32(): number {
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     this.pos = p + 4;
     if (p + 4 > this.end) return 0;
     if (LE) for (let i = 0; i < 4; i++) FB[i] = b[p + i]!;
@@ -303,7 +311,8 @@ export class Reader {
   }
 
   f64(): number {
-    const b = this.buf, p = this.pos;
+    const b = this.buf,
+      p = this.pos;
     this.pos = p + 8;
     if (p + 8 > this.end) return 0;
     if (LE) for (let i = 0; i < 8; i++) FB[i] = b[p + i]!;
@@ -378,7 +387,8 @@ export function toBytes(data: Exclude<Payload, string> | null | undefined): Uint
   if (isWriter(data)) return data.buf.subarray(0, data.pos);
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   // instanceof fails for buffers from another realm (an iframe, a worker): ask for the tag instead.
-  if (data instanceof ArrayBuffer || Object.prototype.toString.call(data) === '[object ArrayBuffer]') return new Uint8Array(data);
+  if (data instanceof ArrayBuffer || Object.prototype.toString.call(data) === '[object ArrayBuffer]')
+    return new Uint8Array(data);
   throw new TypeError('@skalet/net: data must be a Writer, Uint8Array, ArrayBuffer, typed array or string');
 }
 

@@ -10,12 +10,20 @@ import { SpacesServer } from './testing/server.ts';
 import { record, until, wait } from './testing/util.ts';
 
 test('join() without a space in the address gives a local space: one participant, the leader, no rules', async (t) => {
-  const restore = setEnvironment({ location: () => ({ href: 'http://app.test/play#level=3', protocol: 'http:', host: 'app.test' }) });
+  const restore = setEnvironment({
+    location: () => ({ href: 'http://app.test/play#level=3', protocol: 'http:', host: 'app.test' }),
+  });
   t.after(restore);
   const space = await spaces.join({ name: 'Kari' });
-  assert.deepEqual([space.local, space.status, space.leader, space.rules, space.state], [true, 'connected', 1, { id: null }, null]);
+  assert.deepEqual(
+    [space.local, space.status, space.leader, space.rules, space.state],
+    [true, 'connected', 1, { id: null }, null],
+  );
   assert.match(space.id, /^[0-9a-f]{12}$/);
-  assert.deepEqual([space.member.n, space.member.name, space.member.role, space.member.kind], [1, 'Kari', 'participant', 'person']);
+  assert.deepEqual(
+    [space.member.n, space.member.name, space.member.role, space.member.kind],
+    [1, 'Kari', 'participant', 'person'],
+  );
   assert.deepEqual(space.members, [{ ...space.member, connected: true, away: false }]);
   assert.ok(space.binary, 'a local space has the binary lane');
   assert.ok(space.features.includes('bin.v1'));
@@ -41,7 +49,10 @@ test('join() without a space in the address gives a local space: one participant
   space.binary.send('rules', 19, Uint8Array.of(9));
   await until(() => bytes.length === 2, 1000, 'the binary loopback');
   await wait(10);
-  assert.deepEqual(bytes, [[1, 16, [1, 2], true], [1, 17, [3, 4], false]]);
+  assert.deepEqual(bytes, [
+    [1, 16, [1, 2], true],
+    [1, 17, [3, 4], false],
+  ]);
   // One frame each way: out, the four messages, reliable first; back, the two to the leader and to 1.
   assert.deepEqual(space.binary.stats, { framesIn: 1, framesOut: 1, bytesIn: 11, bytesOut: 19, dropped: 0 });
 
@@ -52,7 +63,10 @@ test('join() without a space in the address gives a local space: one participant
   assert.deepEqual(await space.resync(), { tick: 0, ack: 0, members: space.members, state: null });
   await space.leave();
   assert.equal(space.status, 'disconnected');
-  assert.deepEqual(seen.slice(3), [['status', 'disconnected'], ['closed', { reason: 'left', message: 'This member left.', code: 0 }]]);
+  assert.deepEqual(seen.slice(3), [
+    ['status', 'disconnected'],
+    ['closed', { reason: 'left', message: 'This member left.', code: 0 }],
+  ]);
   await assert.rejects(space.time(), /has ended/);
 });
 
@@ -89,9 +103,15 @@ test('shared-state-v1 in a local space: the value is the member’s, its key ord
   tight.act('12345678'); // "12345678" is 10 units
   tight.act('123456789');
   await until(() => out.length === 3, 1000, 'a rejection and two states');
-  assert.deepEqual(out.map((e) => e[0] as string).sort((x, y) => x.localeCompare(y)), ['rejected', 'state', 'state']);
+  assert.deepEqual(
+    out.map((e) => e[0] as string).sort((x, y) => x.localeCompare(y)),
+    ['rejected', 'state', 'state'],
+  );
   await tight.leave();
-  await assert.rejects(spaces.join({ link: 'http://app.test/', rules: 'chess-v1' as 'shared-state-v1' }), /rules are null or/);
+  await assert.rejects(
+    spaces.join({ link: 'http://app.test/', rules: 'chess-v1' as 'shared-state-v1' }),
+    /rules are null or/,
+  );
   await assert.rejects(spaces.join({ link: 'http://app.test/', stateChars: 70_000 }), /stateChars/);
 });
 
@@ -110,7 +130,10 @@ test('boundedJson holds Zirbel’s bounds: depth 8 below the root, 256 values, s
   assert.equal(boundedJson(new Date()), false);
   assert.equal(boundedJson(Object.create(null) as object), true);
   assert.equal(boundedJson(Number.POSITIVE_INFINITY), false);
-  assert.equal(boundedJson(() => 1), false);
+  assert.equal(
+    boundedJson(() => 1),
+    false,
+  );
 });
 
 test('shared-state-v1 gives the same state in the page and through Skalet', async (t) => {
@@ -127,7 +150,7 @@ test('shared-state-v1 gives the same state in the page and through Skalet', asyn
     const out: unknown[] = [];
     space.on('state', (state) => out.push(Object.values(state as Record<string, Json>)));
     space.on('rejected', (r) => out.push(r.code + ': ' + r.message));
-    for (const action of [{ q: 1, p: [true, null] }, 'x'.repeat(3000), { 'é': 'ü', n: -0.5 }, [[[[[[[[[[1]]]]]]]]]]]) {
+    for (const action of [{ q: 1, p: [true, null] }, 'x'.repeat(3000), { é: 'ü', n: -0.5 }, [[[[[[[[[[1]]]]]]]]]]]) {
       space.act(action);
       await until(() => out.length > 0, 1000, 'an answer');
       await wait(15);

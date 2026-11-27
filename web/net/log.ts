@@ -232,7 +232,13 @@ export class Log implements Mode {
       body = new Writer(1024);
     if (!raw) codec.state.write(body, state);
     const w = new Writer(body.pos + 256);
-    pack.write(w, { s: this.#seq, m: [...this.#members], l: [...this.#done], w: raw ? state : body.view(), b: raw ? 1 : 0 });
+    pack.write(w, {
+      s: this.#seq,
+      m: [...this.#members],
+      l: [...this.#done],
+      w: raw ? state : body.view(),
+      b: raw ? 1 : 0,
+    });
     sendChunks(net, T.CHUNK, member, ++this.#transfers, w.view());
   }
 

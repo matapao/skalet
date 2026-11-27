@@ -52,4 +52,3 @@ export const asFrame = (w: ReturnType<typeof windows>) =>
       ancestorOrigins: { length: 1, 0: 'http://app.test' },
     }),
   });
-

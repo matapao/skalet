@@ -10,35 +10,42 @@ const dismissed = new Set<string>();
 
 export async function showSuggestions(changed: () => void, app = '') {
   const bar = byId('suggestions');
-  const { suggestions } = await api<{ suggestions: Suggestion[] }>('/api/suggestions' + (app ? '?app=' + encodeURIComponent(app) : ''));
+  const { suggestions } = await api<{ suggestions: Suggestion[] }>(
+    '/api/suggestions' + (app ? '?app=' + encodeURIComponent(app) : ''),
+  );
   const shown = suggestions.filter((suggestion) => !dismissed.has(suggestion.id));
   bar.hidden = shown.length === 0;
-  bar.replaceChildren(...shown.map((suggestion) => {
-    const item = el('div', { class: 'suggestion' }, el('span', {}, suggestion.text));
-    const action = suggestion.action;
-    if (action) {
-      const run = el('button', { class: 'primary' }, action.label);
-      run.addEventListener('click', () => {
-        run.disabled = true;
-        api(action.path, action.body ?? {}, action.method).then(() => {
-          dismissed.add(suggestion.id);
-          changed();
-        }, (error: unknown) => {
-          showError(error);
-          run.disabled = false;
+  bar.replaceChildren(
+    ...shown.map((suggestion) => {
+      const item = el('div', { class: 'suggestion' }, el('span', {}, suggestion.text));
+      const action = suggestion.action;
+      if (action) {
+        const run = el('button', { class: 'primary' }, action.label);
+        run.addEventListener('click', () => {
+          run.disabled = true;
+          api(action.path, action.body ?? {}, action.method).then(
+            () => {
+              dismissed.add(suggestion.id);
+              changed();
+            },
+            (error: unknown) => {
+              showError(error);
+              run.disabled = false;
+            },
+          );
         });
+        item.append(run);
+      }
+      const aside = el('button', { 'aria-label': 'Put this suggestion aside' }, '×');
+      aside.addEventListener('click', () => {
+        dismissed.add(suggestion.id);
+        item.remove();
+        bar.hidden = bar.childElementCount === 0;
       });
-      item.append(run);
-    }
-    const aside = el('button', { 'aria-label': 'Put this suggestion aside' }, '×');
-    aside.addEventListener('click', () => {
-      dismissed.add(suggestion.id);
-      item.remove();
-      bar.hidden = bar.childElementCount === 0;
-    });
-    item.append(aside);
-    return item;
-  }));
+      item.append(aside);
+      return item;
+    }),
+  );
 }
 
 export function hideSuggestions() {

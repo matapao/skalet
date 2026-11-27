@@ -1,5 +1,9 @@
 {
-  "manifest": "app.v0", "id": "vindu", "name": "Vindu", "version": "0.1.0", "description": "Panes for an agent's work.",
+  "manifest": "app.v0",
+  "id": "vindu",
+  "name": "Vindu",
+  "version": "0.1.0",
+  "description": "Panes for an agent's work.",
   "requires": { "skalet": ">=0.1.0" },
   "run": { "service": [{ "node": { "entry": "server/main.mjs", "engine": ">=24.11.0" } }] },
   "listeners": { "desktop": { "audience": "owner" }, "pages": { "audience": "owner" } },

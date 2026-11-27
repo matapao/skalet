@@ -29,11 +29,14 @@ async function start() {
   await renderApps(byId('apps'));
   addDialog(refresh);
   sidebar(refresh);
-  settings(() => version, (saved) => {
-    suggesting = saved.suggestions;
-    if (!suggesting) hideSuggestions();
-    refresh();
-  });
+  settings(
+    () => version,
+    (saved) => {
+      suggesting = saved.suggestions;
+      if (!suggesting) hideSuggestions();
+      refresh();
+    },
+  );
   // Opening an app shows what to do with it, when suggestions are on.
   document.addEventListener('skalet:opened', (event) => {
     if (suggesting && event instanceof CustomEvent && typeof event.detail === 'string') {

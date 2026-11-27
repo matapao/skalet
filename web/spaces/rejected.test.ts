@@ -48,7 +48,9 @@ test('a space without rules has nowhere to send an act: it is forbidden', async 
   a.on('rejected', (r) => rejected.push(r));
   a.act('anything');
   await until(() => rejected.length === 1, 1000, 'the rejection');
-  assert.deepEqual(rejected, [{ seq: 1, code: 'forbidden', message: 'This space has no rules to act on.', action: 'anything' }]);
+  assert.deepEqual(rejected, [
+    { seq: 1, code: 'forbidden', message: 'This space has no rules to act on.', action: 'anything' },
+  ]);
 });
 
 test('Skalet rejects an act at or below the member’s ack as stale', async (t) => {
@@ -58,7 +60,17 @@ test('Skalet rejects an act at or below the member’s ack as stale', async (t) 
   ws.onmessage = (event) => got.push(JSON.parse(event.data as string) as Record<string, unknown>);
   await new Promise((done) => (ws.onopen = done));
   const say = (m: unknown) => ws.send(JSON.stringify(m));
-  say({ jsonrpc: '2.0', id: 1, method: 'space.hello', params: { protocol: 1, space: opened.space, credential: { invite: opened.invite, name: 'Raw', role: 'participant' }, features: [] } });
+  say({
+    jsonrpc: '2.0',
+    id: 1,
+    method: 'space.hello',
+    params: {
+      protocol: 1,
+      space: opened.space,
+      credential: { invite: opened.invite, name: 'Raw', role: 'participant' },
+      features: [],
+    },
+  });
   say({ jsonrpc: '2.0', method: 'space.act', params: { seq: 5, action: 1 } });
   say({ jsonrpc: '2.0', method: 'space.act', params: { seq: 5, action: 2 } });
   say({ jsonrpc: '2.0', method: 'space.act', params: { seq: 3, action: 3 } });

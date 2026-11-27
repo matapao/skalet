@@ -81,8 +81,14 @@ test('a frame joins the parent’s space over the bridge, with the same API and 
   other.send(host.member.n, 6, 'to the frame');
   other.binary?.send(host.member.n, 17, Uint8Array.of(3));
   await until(() => heard.length === 2 && otherHeard.length === 2 && states.length > 0, 2000, 'both ways');
-  assert.deepEqual(otherHeard, [['json', 2, 5, 'hello from the frame'], ['bin', 2, 16, [1, 2]]]);
-  assert.deepEqual(heard, [['json', 1, 6, 'to the frame'], ['bin', 1, 17, [3], true]]);
+  assert.deepEqual(otherHeard, [
+    ['json', 2, 5, 'hello from the frame'],
+    ['bin', 2, 16, [1, 2]],
+  ]);
+  assert.deepEqual(heard, [
+    ['json', 1, 6, 'to the frame'],
+    ['bin', 1, 17, [3], true],
+  ]);
   assert.deepEqual(states.at(-1), { [host.member.id]: { from: 'the frame' } });
   assert.deepEqual(framed.state, host.state);
   assert.ok((await framed.time()).time > 0);

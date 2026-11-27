@@ -1,53 +1,98 @@
 <!doctype html>
 <html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Skalet</title>
-<link rel="stylesheet" href="/launcher/app.css">
-<script type="module" src="/launcher/app.js"></script>
-</head>
-<body>
-<header class="top">
-<h1 id="name">Skalet</h1>
-<div class="actions">
-<button id="sidebar-button" class="round" type="button" aria-expanded="false" aria-controls="sidebar" title="Ask and see what happened">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5Z"/></svg>
-<span class="sr">Sidebar</span>
-</button>
-<button id="settings-button" class="round" type="button" aria-haspopup="dialog" title="Settings">
-<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>
-<span class="sr">Settings</span>
-</button>
-</div>
-</header>
-<main>
-<p id="status" role="status"></p>
-<ul id="apps" class="tiles" aria-label="Apps"></ul>
-</main>
-<footer><small id="version"></small></footer>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Skalet</title>
+    <link rel="stylesheet" href="/launcher/app.css" />
+    <script type="module" src="/launcher/app.js"></script>
+  </head>
+  <body>
+    <header class="top">
+      <h1 id="name">Skalet</h1>
+      <div class="actions">
+        <button
+          id="sidebar-button"
+          class="round"
+          type="button"
+          aria-expanded="false"
+          aria-controls="sidebar"
+          title="Ask and see what happened"
+        >
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M20 12.5a7.5 7.5 0 0 1-11.1 6.6L4 20.5l1.4-4.6A7.5 7.5 0 1 1 20 12.5Z" />
+          </svg>
+          <span class="sr">Sidebar</span>
+        </button>
+        <button id="settings-button" class="round" type="button" aria-haspopup="dialog" title="Settings">
+          <svg
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <circle cx="12" cy="12" r="3" />
+            <path
+              d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"
+            />
+          </svg>
+          <span class="sr">Settings</span>
+        </button>
+      </div>
+    </header>
+    <main>
+      <p id="status" role="status"></p>
+      <ul id="apps" class="tiles" aria-label="Apps"></ul>
+    </main>
+    <footer><small id="version"></small></footer>
 
-<aside id="sidebar" class="sidebar" aria-label="Sidebar" hidden></aside>
+    <aside id="sidebar" class="sidebar" aria-label="Sidebar" hidden></aside>
 
-<dialog id="settings" aria-labelledby="settings-title">
-<form method="dialog" class="dialog-head"><h2 id="settings-title">Settings</h2><button class="round" aria-label="Close">✕</button></form>
-<div id="settings-body" class="dialog-body"></div>
-</dialog>
+    <dialog id="settings" aria-labelledby="settings-title">
+      <form method="dialog" class="dialog-head">
+        <h2 id="settings-title">Settings</h2>
+        <button class="round" aria-label="Close">✕</button>
+      </form>
+      <div id="settings-body" class="dialog-body"></div>
+    </dialog>
 
-<dialog id="add" aria-labelledby="add-title">
-<form method="dialog" class="dialog-head"><h2 id="add-title">Add an app</h2><button class="round" aria-label="Close">✕</button></form>
-<div class="dialog-body">
-<label class="drop" for="package"><strong>Choose a package</strong><span class="muted">or drop its .tgz here</span>
-<input type="file" id="package" accept=".tgz,application/gzip"></label>
-<p class="muted">An app in a folder on this device installs from a terminal:<br><code class="command">skalet install &lt;folder&gt;</code></p>
-</div>
-</dialog>
+    <dialog id="add" aria-labelledby="add-title">
+      <form method="dialog" class="dialog-head">
+        <h2 id="add-title">Add an app</h2>
+        <button class="round" aria-label="Close">✕</button>
+      </form>
+      <div class="dialog-body">
+        <label class="drop" for="package"
+          ><strong>Choose a package</strong><span class="muted">or drop its .tgz here</span>
+          <input type="file" id="package" accept=".tgz,application/gzip"
+        /></label>
+        <p class="muted">
+          An app in a folder on this device installs from a terminal:<br /><code class="command"
+            >skalet install &lt;folder&gt;</code
+          >
+        </p>
+      </div>
+    </dialog>
 
-<dialog id="log" aria-labelledby="log-title">
-<form method="dialog" class="dialog-head"><h2 id="log-title">Log</h2><button class="round" aria-label="Close">✕</button></form>
-<div class="dialog-body"><pre id="log-text" class="log"></pre></div>
-</dialog>
+    <dialog id="log" aria-labelledby="log-title">
+      <form method="dialog" class="dialog-head">
+        <h2 id="log-title">Log</h2>
+        <button class="round" aria-label="Close">✕</button>
+      </form>
+      <div class="dialog-body"><pre id="log-text" class="log"></pre></div>
+    </dialog>
 
-<div id="suggestions" class="suggestions" role="region" aria-label="Suggestions" hidden></div>
-</body>
+    <div id="suggestions" class="suggestions" role="region" aria-label="Suggestions" hidden></div>
+  </body>
 </html>

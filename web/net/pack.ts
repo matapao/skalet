@@ -29,7 +29,8 @@ function put(w: Writer, v: unknown, f32: boolean): void {
     for (const x of v as unknown[]) put(w, x, f32);
   } else if (typeof v === 'object') {
     // As JSON does: own enumerable properties, leaving out those that are undefined.
-    const o = v as Record<string, unknown>, keys = Object.keys(o).filter((k) => o[k] !== undefined);
+    const o = v as Record<string, unknown>,
+      keys = Object.keys(o).filter((k) => o[k] !== undefined);
     w.u8(8).varint(keys.length);
     for (const k of keys) put(w.str(k), o[k], f32);
   } else throw new TypeError('@skalet/net: cannot send a ' + typeof v);
@@ -39,13 +40,20 @@ function get(r: Reader, depth: number): unknown {
   const t = r.u8();
   if (t >= SMALL) return t - SMALL;
   switch (t) {
-    case 1: return false;
-    case 2: return true;
-    case 3: return r.svarint();
-    case 4: return r.f64();
-    case 5: return r.f32();
-    case 6: return r.str();
-    case 9: return r.bytes().slice();
+    case 1:
+      return false;
+    case 2:
+      return true;
+    case 3:
+      return r.svarint();
+    case 4:
+      return r.f64();
+    case 5:
+      return r.f32();
+    case 6:
+      return r.str();
+    case 9:
+      return r.bytes().slice();
     case 7:
     case 8: {
       const n = r.varint();
@@ -56,7 +64,8 @@ function get(r: Reader, depth: number): unknown {
       // fromEntries makes own properties, so a key such as __proto__ stays a key.
       return t === 7 ? items : Object.fromEntries(items as [string, unknown][]);
     }
-    default: return null;
+    default:
+      return null;
   }
 }
 
@@ -71,7 +80,9 @@ export const pack32: Codec = { write: (w, v) => put(w, v, true), read: (r) => ge
 
 /** JSON text, for apps that prefer it: what JSON.stringify keeps, and nothing else. */
 export const json: Codec = {
-  write: (w, v) => { w.str(JSON.stringify(v) ?? 'null'); },
+  write: (w, v) => {
+    w.str(JSON.stringify(v) ?? 'null');
+  },
   read: (r) => {
     try {
       return JSON.parse(r.str()) as unknown;

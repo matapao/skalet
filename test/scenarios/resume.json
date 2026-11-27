@@ -10,7 +10,13 @@
     { "expect": "a", "state": { "@a": "two" } },
     { "expect": "a", "ack": 2 },
     { "drop": "a" },
-    { "expect": "b", "members": [{ "name": "A", "away": true }, { "name": "B", "away": false }] },
+    {
+      "expect": "b",
+      "members": [
+        { "name": "A", "away": true },
+        { "name": "B", "away": false }
+      ]
+    },
     { "resume": "a" },
     { "expect": "a", "member": { "n": 1, "name": "A" } },
     { "expect": "a", "ack": 2 },

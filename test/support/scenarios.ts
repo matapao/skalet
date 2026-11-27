@@ -26,7 +26,10 @@ export function scenarios(): Scenario[] {
   return readdirSync(folder)
     .filter((file) => file.endsWith('.json'))
     .sort()
-    .map((file) => ({ name: file.slice(0, -5), ...(JSON.parse(readFileSync(path.join(folder, file), 'utf8')) as Omit<Scenario, 'name'>) }));
+    .map((file) => ({
+      name: file.slice(0, -5),
+      ...(JSON.parse(readFileSync(path.join(folder, file), 'utf8')) as Omit<Scenario, 'name'>),
+    }));
 }
 
 const sleep = (ms: number): Promise<void> => new Promise((done) => setTimeout(done, ms));
@@ -82,7 +85,12 @@ class Run {
       ...(space.binary ? { binary: true } : {}),
       ...(space.config ? { config: space.config } : {}),
       ...(space.participants || space.observers
-        ? { members: { ...(space.participants ? { participants: space.participants } : {}), observers: space.observers ?? 0 } }
+        ? {
+            members: {
+              ...(space.participants ? { participants: space.participants } : {}),
+              observers: space.observers ?? 0,
+            },
+          }
         : {}),
     };
     const opened = await spaces.open(o);
@@ -102,7 +110,8 @@ class Run {
     if ('act' in step) return this.member(step.act).joined.act(step.action);
     if ('send' in step) {
       const space = this.member(step.send).joined;
-      for (let i = 0; i < Math.max(1, Number(step.times ?? 1)); i++) space.send(step.to as never, Number(step.channel), step.data);
+      for (let i = 0; i < Math.max(1, Number(step.times ?? 1)); i++)
+        space.send(step.to as never, Number(step.channel), step.data);
       return;
     }
     if ('binary' in step) return this.binary(this.member(step.binary), step);
@@ -118,7 +127,8 @@ class Run {
   }
 
   async join(step: Record<string, unknown>): Promise<void> {
-    if (step.lane === 'mcp') throw new Error('an agent through the MCP door is the Go runner’s: mark the scenario "go" only');
+    if (step.lane === 'mcp')
+      throw new Error('an agent through the MCP door is the Go runner’s: mark the scenario "go" only');
     const key = text(step.join),
       member = new Member(key),
       space = this.s.space;
@@ -192,7 +202,8 @@ class Run {
   /** "@b" where an expectation says it: member b's id. */
   placeholders(value: unknown): Json {
     let out = JSON.stringify(value);
-    for (const [key, member] of this.members) out = out.replaceAll(JSON.stringify('@' + key), JSON.stringify(member.space?.member.id ?? ''));
+    for (const [key, member] of this.members)
+      out = out.replaceAll(JSON.stringify('@' + key), JSON.stringify(member.space?.member.id ?? ''));
     return JSON.parse(out) as Json;
   }
 
@@ -217,7 +228,8 @@ class Run {
     if ('leader' in step) return until(() => m.leader === step.leader, within);
     if ('ack' in step) return until(() => m.ack === step.ack, within);
     if ('member' in step) return until(() => fits(m.joined.member, step.member), within);
-    if ('features' in step) return until(() => (step.features as string[]).every((f) => m.joined.features.includes(f)), within);
+    if ('features' in step)
+      return until(() => (step.features as string[]).every((f) => m.joined.features.includes(f)), within);
     if ('message' in step) {
       const want = this.placeholders(step.message);
       return until(() => take(m.messages, (heard) => fits(heard, want)), within);

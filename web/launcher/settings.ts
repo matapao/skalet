@@ -26,7 +26,13 @@ function toggle(id: string, label: string, on: boolean, save: (on: boolean) => P
 
 function doorLine(status: Status) {
   return status.door
-    ? el('p', { class: 'muted' }, 'Guests open ', el('a', { href: status.door, target: '_blank', rel: 'noopener' }, status.door), '.')
+    ? el(
+        'p',
+        { class: 'muted' },
+        'Guests open ',
+        el('a', { href: status.door, target: '_blank', rel: 'noopener' }, status.door),
+        '.',
+      )
     : el('p', { class: 'muted' }, 'Only this device reaches Skalet.');
 }
 
@@ -47,11 +53,26 @@ export function settings(version: () => string, changed: (status: Status) => voi
       changed(saved);
     };
     body.replaceChildren(
-      group('This network', toggle('lan', 'Let devices on this network open guest apps', status.lan, (lan) => save({ lan })), door),
-      group('Harnesses', el('p', { class: 'muted' }, 'Claude Code and Codex run agents for the apps that ask for them. Sign in to each once, here.'),
-        harnesses),
-      group('Suggestions', toggle('suggestions-on', 'Show suggestions at the bottom', status.suggestions,
-        (suggestions) => save({ suggestions }))),
+      group(
+        'This network',
+        toggle('lan', 'Let devices on this network open guest apps', status.lan, (lan) => save({ lan })),
+        door,
+      ),
+      group(
+        'Harnesses',
+        el(
+          'p',
+          { class: 'muted' },
+          'Claude Code and Codex run agents for the apps that ask for them. Sign in to each once, here.',
+        ),
+        harnesses,
+      ),
+      group(
+        'Suggestions',
+        toggle('suggestions-on', 'Show suggestions at the bottom', status.suggestions, (suggestions) =>
+          save({ suggestions }),
+        ),
+      ),
       group('About', el('p', { class: 'muted' }, status.name + ' · ' + version())),
     );
   }

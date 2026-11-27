@@ -5,7 +5,13 @@ import { api } from '../shared/api.ts';
 type Choice = { value: string; name: string };
 export type Setting = { currentValue: string; options: Choice[] };
 export type Harness = {
-  id: string; name: string; ready: boolean; signIn: boolean; detail?: string; model?: Setting; effort?: Setting;
+  id: string;
+  name: string;
+  ready: boolean;
+  signIn: boolean;
+  detail?: string;
+  model?: Setting;
+  effort?: Setting;
 };
 export type TurnRequest = { harness: string; prompt: string; model?: string; effort?: string; session?: string };
 export type TurnEvents = {
@@ -42,7 +48,9 @@ export function runTurn(request: TurnRequest, events: TurnEvents): { done: Promi
   };
   const done = (async (): Promise<TurnEnd> => {
     const response = await fetch('/api/assistant/turns', {
-      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(request),
     });
     if (!response.ok || !response.body) {
       const said = (await response.json().catch(() => ({}))) as { error?: string };
@@ -64,14 +72,18 @@ export function runTurn(request: TurnRequest, events: TurnEvents): { done: Promi
           if (stopped) stop();
         } else if (name === 'text' && typeof value.text === 'string') events.text?.(value.text);
         else if (name === 'tool') {
-          events.tool?.({ tool: typeof value.tool === 'string' ? value.tool : '', summary: typeof value.summary === 'string' ? value.summary : '' });
-        }
-        else if (name === 'open' && typeof value.url === 'string') events.open?.(value.url);
+          events.tool?.({
+            tool: typeof value.tool === 'string' ? value.tool : '',
+            summary: typeof value.summary === 'string' ? value.summary : '',
+          });
+        } else if (name === 'open' && typeof value.url === 'string') events.open?.(value.url);
         else if (name === 'session' && typeof value.session === 'string') events.session?.(value.session);
         else if (name === 'done') return value as TurnEnd;
       }
     }
-    return stopped ? { ok: false, text: '', cancelled: true } : { ok: false, text: '', error: 'The request ended without its reply.' };
+    return stopped
+      ? { ok: false, text: '', cancelled: true }
+      : { ok: false, text: '', error: 'The request ended without its reply.' };
   })();
   return { done, stop };
 }

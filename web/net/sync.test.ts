@@ -29,7 +29,10 @@ test('sync() without a space carries on alone at once and steps the app itself',
   g.local = { dx: 30, dy: 0 };
   await until(() => g.world.get(1)!.x > 1, 2000, 'the app stepping alone');
   assert.throws(() => s.act('x'), /act\(\) is for the actions and events modes/);
-  assert.throws(() => sync(g.hooks, { mode: 'turbo' as ModeName }), /modes are snapshot, predict, actions, events, lockstep/);
+  assert.throws(
+    () => sync(g.hooks, { mode: 'turbo' as ModeName }),
+    /modes are snapshot, predict, actions, events, lockstep/,
+  );
   // A link without a space in it is no space either.
   const alone = start(t, dots().hooks, { join: { link: 'http://app.test/#level=2' } });
   assert.equal(await alone.ready, false);
@@ -79,7 +82,10 @@ test('sync() carries on alone when refused, when no space comes in time, and whe
   room.close();
   await until(() => ended.length === 1, 2000, 'the space closing');
   // B carries on alone from the last state it had: its own member, nobody else's, and it runs the app now.
-  assert.deepEqual([ended[0], B.net, B.isLeader(), b.simulating, [...b.world.keys()]], ['closed', null, true, true, [2]]);
+  assert.deepEqual(
+    [ended[0], B.net, B.isLeader(), b.simulating, [...b.world.keys()]],
+    ['closed', null, true, true, [2]],
+  );
 });
 
 test('snapshot: the leader runs the app, every member draws its state, and a late joiner gets all of it', async (t) => {
@@ -110,7 +116,10 @@ test('snapshot: the leader runs the app, every member draws its state, and a lat
   assert.equal(await C.ready, true);
   await until(() => c.world.size === 3, 2000, 'the newcomer drawing every member');
   assert.deepEqual(positions(c.world), positions(a.world));
-  assert.deepEqual([...a.world.keys()].sort((x, y) => x - y), [1, 2, 3]);
+  assert.deepEqual(
+    [...a.world.keys()].sort((x, y) => x - y),
+    [1, 2, 3],
+  );
 
   // Leaving takes the member out everywhere.
   C.leave();
@@ -154,9 +163,18 @@ test('snapshot: each member gets what changed since the state it confirmed, enti
   t.after(() => f.net.close());
   await until(() => f.states.length >= 3, 2000, 'states');
   // The first state is everything; after it is confirmed, nothing changed, so nothing is sent.
-  assert.deepEqual(f.states[0], { full: true, seq: f.states[0]!.seq, base: -1, keys: ['p1', 'p2', 'rock1', 'rock2'], gone: [] });
+  assert.deepEqual(f.states[0], {
+    full: true,
+    seq: f.states[0]!.seq,
+    base: -1,
+    keys: ['p1', 'p2', 'rock1', 'rock2'],
+    gone: [],
+  });
   const quiet = f.states.slice(1).filter((s) => !s.full);
-  assert.ok(quiet.length >= 1 && quiet.every((s) => s.keys.length === 0 && s.gone.length === 0), JSON.stringify(f.states));
+  assert.ok(
+    quiet.length >= 1 && quiet.every((s) => s.keys.length === 0 && s.gone.length === 0),
+    JSON.stringify(f.states),
+  );
 
   // One entity changes, one goes: only those.
   const seen = f.states.length;
@@ -188,7 +206,10 @@ test('snapshot: interest gives each member only the entities it should see', asy
   a.extra = { secret: { x: 1, y: 1, hp: 1 } };
   a.hooks.interest = (member: number, key: string) => key !== 'secret' || member === 3;
   const keys: Record<number, Set<string>> = { 2: new Set(), 3: new Set() };
-  for (const [member, g] of [[2, b], [3, c]] as const) {
+  for (const [member, g] of [
+    [2, b],
+    [3, c],
+  ] as const) {
     const restore = g.hooks.restore!.bind(g.hooks);
     g.hooks.restore = (state: unknown) => {
       for (const k of Object.keys(state as object)) keys[member]!.add(k);
@@ -244,7 +265,10 @@ test('snapshot: a dropped link comes back as the same member, and the others hea
   A.on('away', (id) => heard.push(['away', id])).on('back', (id) => heard.push(['back', id]));
   socket.kill();
   await until(() => heard.length === 2, 3000, 'away and back');
-  assert.deepEqual(heard, [['away', 2], ['back', 2]]);
+  assert.deepEqual(heard, [
+    ['away', 2],
+    ['back', 2],
+  ]);
   assert.equal(B.id, 2);
   a.world.get(1)!.hp = 9;
   await until(() => b.world.get(1)?.hp === 9, 2000, 'state after the resume');
@@ -268,7 +292,11 @@ test('predict: a follower moves its own member at once and settles on the leader
   await wait(400);
   b.local = { dx: 0, dy: 0 };
   // Once the leader has applied every input, the prediction and the leader agree.
-  await until(() => Math.abs((a.world.get(2)?.x ?? 0) - (b.world.get(2)?.x ?? -1)) < 0.01, 3000, 'prediction and leader agreeing');
+  await until(
+    () => Math.abs((a.world.get(2)?.x ?? 0) - (b.world.get(2)?.x ?? -1)) < 0.01,
+    3000,
+    'prediction and leader agreeing',
+  );
   assert.ok((b.calls.predict ?? 0) > 0);
   assert.ok(a.world.get(2)!.x > 20, 'every input reached the leader: ' + a.world.get(2)!.x);
   assert.equal(B.isLeader(), false);
@@ -318,6 +346,10 @@ test('sync() runs in a sandboxed frame over the bridge: the frame follows the le
   assert.deepEqual([B.id, B.isLeader(), B.net?.name], [host.member.n, false, 'Page']);
   a.local = { dx: 40, dy: 0 };
   b.local = { dx: 0, dy: 40 };
-  await until(() => (a.world.get(2)?.y ?? 0) > 2 && (b.world.get(1)?.x ?? 0) > 2, 3000, 'inputs and state through the bridge');
+  await until(
+    () => (a.world.get(2)?.y ?? 0) > 2 && (b.world.get(1)?.x ?? 0) > 2,
+    3000,
+    'inputs and state through the bridge',
+  );
   assert.ok((B.net?.rtt ?? -1) >= 0);
 });

@@ -30,7 +30,11 @@ let page: Page;
 before(async () => {
   mkdirSync(path.join(made.home, '.local', 'bin'), { recursive: true });
   writeFileSync(path.join(made.home, '.local', 'bin', 'claude'), FAKE_CLAUDE, { mode: 0o700 });
-  app = await electron.launch({ executablePath: ELECTRON, args: [DESKTOP, '--use-mock-keychain'], env: launchEnv(made) });
+  app = await electron.launch({
+    executablePath: ELECTRON,
+    args: [DESKTOP, '--use-mock-keychain'],
+    env: launchEnv(made),
+  });
   page = await app.firstWindow();
   await page.waitForURL(/^http:\/\/127\.0\.0\.1:\d+\/$/, { timeout: 60_000 });
   const launcher = new URL(page.url()).origin;
@@ -75,7 +79,9 @@ test("the sidebar opens on Skalet's thread, where the owner asks; every app's se
   assert.equal(await page.getAttribute('#sidebar-button', 'aria-expanded'), 'true');
   await page.fill('#ask', 'help');
   await page.press('#ask', 'Enter');
-  await sidebar.locator('.message[data-role=assistant]', { hasText: 'I can open, start, stop and restart an app' }).waitFor();
+  await sidebar
+    .locator('.message[data-role=assistant]', { hasText: 'I can open, start, stop and restart an app' })
+    .waitFor();
   await sidebar.getByRole('button', { name: 'All sessions' }).click();
   await sidebar.locator('.side-task', { hasText: 'Static hello' }).click();
   await sidebar.locator('.side-thread', { hasText: 'Installed Static hello 0.1.0.' }).waitFor();

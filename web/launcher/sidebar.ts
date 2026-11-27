@@ -79,22 +79,30 @@ export function sidebar(changed: () => void, alone = false) {
     const kept = 'skalet.sidebar.session.' + choice.harness;
     const session = localStorage.getItem(kept);
     let openedNow = '';
-    const turn = runTurn({ harness: choice.harness, prompt: text, ...(choice.model ? { model: choice.model } : {}),
-      ...(choice.effort ? { effort: choice.effort } : {}), ...(session ? { session } : {}) }, {
-      text: (said) => {
-        reply = { ...reply, text: said };
-        draw();
+    const turn = runTurn(
+      {
+        harness: choice.harness,
+        prompt: text,
+        ...(choice.model ? { model: choice.model } : {}),
+        ...(choice.effort ? { effort: choice.effort } : {}),
+        ...(session ? { session } : {}),
       },
-      tool: ({ tool, summary }) => {
-        notes.push({ id: 'tool' + notes.length, role: 'note', text: summary || tool });
-        draw();
+      {
+        text: (said) => {
+          reply = { ...reply, text: said };
+          draw();
+        },
+        tool: ({ tool, summary }) => {
+          notes.push({ id: 'tool' + notes.length, role: 'note', text: summary || tool });
+          draw();
+        },
+        open: (url) => {
+          openedNow = url;
+          window.open(url, '_blank', 'noopener');
+        },
+        session: (id) => localStorage.setItem(kept, id),
       },
-      open: (url) => {
-        openedNow = url;
-        window.open(url, '_blank', 'noopener');
-      },
-      session: (id) => localStorage.setItem(kept, id),
-    });
+    );
     tools.running(turn.stop);
     const end = await turn.done.finally(() => tools.running(null));
     if (end.ended === 'session-not-found') localStorage.removeItem(kept);
@@ -141,16 +149,21 @@ export function sidebar(changed: () => void, alone = false) {
     chips.replaceChildren();
     if (showing !== SKALET) return;
     const [{ apps }, status] = await Promise.all([api<{ apps: App[] }>('/api/apps'), api<Status>('/api/settings')]);
-    const asks = [...apps.slice(0, 2).map((app) => 'Open ' + app.name), status.lan ? 'Keep guests out' : 'Let guests in',
-      'What can you do?'];
-    chips.replaceChildren(...asks.map((ask) => {
-      const chip = el('button', { type: 'button', class: 'chip' }, ask);
-      chip.addEventListener('click', () => {
-        workspace.setDraft(ask);
-        workspace.input.form?.requestSubmit();
-      });
-      return chip;
-    }));
+    const asks = [
+      ...apps.slice(0, 2).map((app) => 'Open ' + app.name),
+      status.lan ? 'Keep guests out' : 'Let guests in',
+      'What can you do?',
+    ];
+    chips.replaceChildren(
+      ...asks.map((ask) => {
+        const chip = el('button', { type: 'button', class: 'chip' }, ask);
+        chip.addEventListener('click', () => {
+          workspace.setDraft(ask);
+          workspace.input.form?.requestSubmit();
+        });
+        return chip;
+      }),
+    );
   }
 
   async function show(id: string): Promise<Session[]> {
@@ -159,8 +172,17 @@ export function sidebar(changed: () => void, alone = false) {
     const session = sessions.find((one) => one.id === id);
     workspace.showThread(session?.title ?? 'Skalet');
     const entries = session?.entries ?? [];
-    workspace.setMessages(entries.length ? entries.map(message)
-      : [{ id: 'empty', role: 'note', text: id === SKALET ? 'Ask for something below.' : 'Nothing has happened here yet.' }]);
+    workspace.setMessages(
+      entries.length
+        ? entries.map(message)
+        : [
+            {
+              id: 'empty',
+              role: 'note',
+              text: id === SKALET ? 'Ask for something below.' : 'Nothing has happened here yet.',
+            },
+          ],
+    );
     await suggest();
     return sessions;
   }
@@ -169,11 +191,17 @@ export function sidebar(changed: () => void, alone = false) {
     const { sessions } = await api<{ sessions: Session[] }>('/api/sessions');
     showing = '';
     chips.replaceChildren();
-    workspace.setTasks(sessions.map((session) => ({ id: session.id, title: session.title || session.id,
-      status: (session.entries.at(-1)?.text ?? '') + ' · ' + time(session.updated) })));
+    workspace.setTasks(
+      sessions.map((session) => ({
+        id: session.id,
+        title: session.title || session.id,
+        status: (session.entries.at(-1)?.text ?? '') + ' · ' + time(session.updated),
+      })),
+    );
   }
 
-  const opening = () => Promise.all([list().then(() => show(SKALET)), tools.load()]).then(() => workspace.input.focus(), showError);
+  const opening = () =>
+    Promise.all([list().then(() => show(SKALET)), tools.load()]).then(() => workspace.input.focus(), showError);
   if (alone) {
     panel.hidden = false;
     void opening();
@@ -190,6 +218,7 @@ export function sidebar(changed: () => void, alone = false) {
   });
   document.addEventListener('keydown', (event) => {
     // Escape goes back from a thread first (the workspace's own), then closes the sidebar.
-    if (event.key === 'Escape' && !event.defaultPrevented && !panel.hidden && !document.querySelector('dialog[open]')) close();
+    if (event.key === 'Escape' && !event.defaultPrevented && !panel.hidden && !document.querySelector('dialog[open]'))
+      close();
   });
 }

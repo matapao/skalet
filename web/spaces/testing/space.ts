@@ -88,7 +88,19 @@ export class TestSpace {
     while (taken.has(n)) n++;
     if (n > MAX_N) return null;
     const id = crypto.randomUUID();
-    const m: Held = { id, n, name, role, kind: 'person', resume, link: null, away: false, ack: 0, queue: [], queued: 0 };
+    const m: Held = {
+      id,
+      n,
+      name,
+      role,
+      kind: 'person',
+      resume,
+      link: null,
+      away: false,
+      ack: 0,
+      queue: [],
+      queued: 0,
+    };
     this.members.set(m.id, m);
     if (role === 'participant') this.shared?.join(m.id);
     return m;

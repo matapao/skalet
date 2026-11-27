@@ -52,7 +52,11 @@ function render() {
 
 async function enter(options) {
   space = await spaces.join({ rules: 'shared-state-v1', ...options });
-  say(space.local ? 'Notes on this page only: open a space to share them.' : 'In the space, as ' + space.member.name + '.');
+  say(
+    space.local
+      ? 'Notes on this page only: open a space to share them.'
+      : 'In the space, as ' + space.member.name + '.',
+  );
   space.on('state', render);
   space.on('members', render);
   space.on('rejected', (rejection) => problem(new Error(rejection.message)));

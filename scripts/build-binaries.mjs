@@ -16,9 +16,16 @@ const ARMS = new Set(['6', '7']);
 function target(spec) {
   if (!spec) return { env: {}, name: 'skalet' };
   const [goos = '', goarch = '', goarm = '', ...rest] = spec.split('/');
-  if (!OSES.has(goos) || !ARCHES.has(goarch) || rest.length || (goarch === 'arm') !== (goarm !== '') ||
-    (goarm && (goos !== 'linux' || !ARMS.has(goarm))))
-    throw new Error(`${spec}: a target is os/arch, or linux/arm/6 or linux/arm/7; os is linux, darwin or windows, arch amd64, arm64 or arm.`);
+  if (
+    !OSES.has(goos) ||
+    !ARCHES.has(goarch) ||
+    rest.length ||
+    (goarch === 'arm') !== (goarm !== '') ||
+    (goarm && (goos !== 'linux' || !ARMS.has(goarm)))
+  )
+    throw new Error(
+      `${spec}: a target is os/arch, or linux/arm/6 or linux/arm/7; os is linux, darwin or windows, arch amd64, arm64 or arm.`,
+    );
   const env = { GOOS: goos, GOARCH: goarch, ...(goarm ? { GOARM: goarm } : {}) };
   return { env, name: `skalet-${goos}-${goarch}${goarm ? 'v' + goarm : ''}${goos === 'windows' ? '.exe' : ''}` };
 }
@@ -33,7 +40,9 @@ for (const spec of specs.length ? specs : ['']) {
   const out = path.join('bin', name);
   // No cgo: every binary is static, as the distroless image and a bare Pi want.
   execFileSync('go', ['build', '-trimpath', '-ldflags=' + ldflags, '-o', out, './cmd/skalet'], {
-    cwd: root, stdio: 'inherit', env: { ...process.env, CGO_ENABLED: '0', ...env },
+    cwd: root,
+    stdio: 'inherit',
+    env: { ...process.env, CGO_ENABLED: '0', ...env },
   });
   console.log(out);
 }

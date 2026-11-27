@@ -50,7 +50,10 @@ test('the hello carries the link’s invite, the features and the client; its re
   );
   assert.match(space.member.id, /^[0-9a-f-]{36}$/);
   assert.deepEqual([...space.features].sort(), ['leader.v1', 'members.v1', 'state.v1', 'time.v1']);
-  assert.deepEqual([space.leader, space.rules, space.state, space.binary], [1, { id: 'shared-state-v1' }, {}, undefined]);
+  assert.deepEqual(
+    [space.leader, space.rules, space.state, space.binary],
+    [1, { id: 'shared-state-v1' }, {}, undefined],
+  );
   assert.deepEqual(space.limits, { jsonBytes: 16384, binaryBytes: 1048576, messagesPerSecond: 60 });
   assert.deepEqual(space.members, [{ ...space.member, connected: true, away: false }]);
   assert.equal('binary' in space, false, 'no binary lane without bin.v1');
@@ -62,7 +65,15 @@ test('binary asks for both subprotocols and bin.v1; the lane is there only when 
   const socket = newest(server.sockets);
   assert.equal(socket.protocol, 'skalet.spaces.v1.bin');
   const hello = texts(socket.sent)[0]?.params as { features: string[] };
-  assert.deepEqual(hello.features, ['members.v1', 'state.v1', 'leader.v1', 'time.v1', 'bin.v1', 'state.delta.v1', 'made-up.v9']);
+  assert.deepEqual(hello.features, [
+    'members.v1',
+    'state.v1',
+    'leader.v1',
+    'time.v1',
+    'bin.v1',
+    'state.delta.v1',
+    'made-up.v9',
+  ]);
   // The server has no deltas and knows no made-up.v9: the client uses only what the result lists.
   assert.deepEqual([...space.features].sort(), ['bin.v1', 'leader.v1', 'members.v1', 'state.v1', 'time.v1']);
   assert.ok(space.binary);
@@ -124,8 +135,14 @@ test('names and roles are checked before anything is sent; a link without a spac
   await assert.rejects(join({ role: 'host' as 'participant' }), /a role is 'participant' or 'observer'/);
   const space = await join({ name: '🎈'.repeat(24) });
   assert.equal(space.member.name, '🎈'.repeat(24));
-  await assert.rejects(spaces.join({ link: 'http://app.test/#skalet.space=nope', WebSocket: server.WebSocket }), /no valid space/);
-  await assert.rejects(spaces.join({ link: 'http://app.test/#skalet.space=0123456789ab', WebSocket: server.WebSocket }), /no invite or ticket/);
+  await assert.rejects(
+    spaces.join({ link: 'http://app.test/#skalet.space=nope', WebSocket: server.WebSocket }),
+    /no valid space/,
+  );
+  await assert.rejects(
+    spaces.join({ link: 'http://app.test/#skalet.space=0123456789ab', WebSocket: server.WebSocket }),
+    /no invite or ticket/,
+  );
   const unnamed = await join();
   assert.equal(unnamed.member.name, 'Guest');
 });
@@ -139,12 +156,19 @@ test('members joining and leaving reach the others as members events; the first 
   await until(() => a.members.length === 3, 1000, 'three members');
   assert.deepEqual(
     a.members.map((m) => [m.n, m.name, m.role, m.connected, m.away]),
-    [[1, 'A', 'participant', true, false], [2, 'B', 'participant', true, false], [3, 'C', 'observer', true, false]],
+    [
+      [1, 'A', 'participant', true, false],
+      [2, 'B', 'participant', true, false],
+      [3, 'C', 'observer', true, false],
+    ],
   );
   assert.deepEqual([b.leader, c.leader], [1, 1]);
   await a.leave();
   await until(() => b.leader === 2 && c.leader === 2, 1000, 'B leading');
-  assert.deepEqual(b.members.map((m) => m.name), ['B', 'C']);
+  assert.deepEqual(
+    b.members.map((m) => m.name),
+    ['B', 'C'],
+  );
   assert.deepEqual(seen.filter(([name]) => name === 'members').length, 2);
   // A new member takes the lowest number free.
   const d = await join({ name: 'D' });

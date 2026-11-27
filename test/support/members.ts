@@ -142,9 +142,22 @@ export class Member {
 
   describe(): string {
     return (
-      this.key + ' heard: state ' + JSON.stringify(this.state) + ', ack ' + this.ack + ', members ' +
-      JSON.stringify(this.members) + ', leader ' + this.leader + ', messages ' + JSON.stringify(this.messages) +
-      ', ' + this.binaries.length + ' binary, rejected ' + JSON.stringify(this.rejected) + ', closes ' +
+      this.key +
+      ' heard: state ' +
+      JSON.stringify(this.state) +
+      ', ack ' +
+      this.ack +
+      ', members ' +
+      JSON.stringify(this.members) +
+      ', leader ' +
+      this.leader +
+      ', messages ' +
+      JSON.stringify(this.messages) +
+      ', ' +
+      this.binaries.length +
+      ' binary, rejected ' +
+      JSON.stringify(this.rejected) +
+      ', closes ' +
       JSON.stringify(this.closes)
     );
   }

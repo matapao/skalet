@@ -2,7 +2,21 @@
 // simulator and its ?net= switch, and the stats overlay.
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
-import { ALL, channels, connect, json, netParams, netsim, overlay, pack, pack32, Reader, sync, Writer, type Connection } from './index.ts';
+import {
+  ALL,
+  channels,
+  connect,
+  json,
+  netParams,
+  netsim,
+  overlay,
+  pack,
+  pack32,
+  Reader,
+  sync,
+  Writer,
+  type Connection,
+} from './index.ts';
 import { dots, memorySpace, until, wait } from './testing/fixture.ts';
 
 const roundTrip = (codec: typeof pack, value: unknown) => {
@@ -31,13 +45,18 @@ function anyValue(next: () => number, depth = 0): unknown {
       return Math.fround(next() * 100);
     case 5:
       return String.fromCodePoint(
-        ...Array.from({ length: Math.floor(next() * 6) }, () => Math.floor(next() * 0x2ffff)).filter((c) => c < 0xd800 || c > 0xdfff),
+        ...Array.from({ length: Math.floor(next() * 6) }, () => Math.floor(next() * 0x2ffff)).filter(
+          (c) => c < 0xd800 || c > 0xdfff,
+        ),
       );
     case 6:
       return Array.from({ length: Math.floor(next() * 5) }, () => anyValue(next, depth + 1));
     default:
       return Object.fromEntries(
-        Array.from({ length: Math.floor(next() * 5) }, (_, i) => ['k' + i + Math.floor(next() * 9), anyValue(next, depth + 1)]),
+        Array.from({ length: Math.floor(next() * 5) }, (_, i) => [
+          'k' + i + Math.floor(next() * 9),
+          anyValue(next, depth + 1),
+        ]),
       );
   }
 }
@@ -51,8 +70,32 @@ function space(t: TestContext) {
 const opened = (net: Connection) => new Promise<void>((done) => net.on('open', () => done()));
 
 test('pack keeps every value exactly, small ones small, and never throws on bytes that are not a value', () => {
-  for (const value of [null, true, false, 0, 239, 240, -1, 2 ** 52 - 1, -(2 ** 52 - 1), 2 ** 52, -(2 ** 52), 2 ** 53, 1.5, -2.5, 0.1,
-    Number.NaN, Infinity, -0, 'skalet', 'grüß 🎈', [], [1, [2, [3]]], { x: 1, y: [true, null], z: { w: 'w' } }, Uint8Array.of(1, 2, 3)]) {
+  for (const value of [
+    null,
+    true,
+    false,
+    0,
+    239,
+    240,
+    -1,
+    2 ** 52 - 1,
+    -(2 ** 52 - 1),
+    2 ** 52,
+    -(2 ** 52),
+    2 ** 53,
+    1.5,
+    -2.5,
+    0.1,
+    Number.NaN,
+    Infinity,
+    -0,
+    'skalet',
+    'grüß 🎈',
+    [],
+    [1, [2, [3]]],
+    { x: 1, y: [true, null], z: { w: 'w' } },
+    Uint8Array.of(1, 2, 3),
+  ]) {
     assert.deepStrictEqual(roundTrip(pack, value).value, value);
   }
   // Property-style: random plain values come back as they went.
@@ -61,7 +104,10 @@ test('pack keeps every value exactly, small ones small, and never throws on byte
     const value = anyValue(next);
     assert.deepStrictEqual(roundTrip(pack, value).value, value);
   }
-  assert.deepEqual([0, 239, 240, -1, true, 'ab', { x: 1 }].map((v) => roundTrip(pack, v).size), [1, 1, 3, 2, 1, 4, 5]);
+  assert.deepEqual(
+    [0, 239, 240, -1, true, 'ab', { x: 1 }].map((v) => roundTrip(pack, v).size),
+    [1, 1, 3, 2, 1, 4, 5],
+  );
   // As JSON: an undefined property is left out, an undefined item is null.
   assert.deepStrictEqual(roundTrip(pack, { a: undefined, b: [undefined] }).value, { b: [null] });
   assert.throws(() => roundTrip(pack, () => 1), /cannot send a function/);
@@ -76,7 +122,8 @@ test('pack keeps every value exactly, small ones small, and never throws on byte
   const r = new Reader(w.view());
   assert.deepEqual([pack.read(r), pack.read(r), pack.read(r)], [1, 'two', [3]]);
   const bytes = random(3);
-  for (let i = 0; i < 2000; i++) pack.read(new Reader(Uint8Array.from({ length: 1 + Math.floor(bytes() * 40) }, () => Math.floor(bytes() * 256))));
+  for (let i = 0; i < 2000; i++)
+    pack.read(new Reader(Uint8Array.from({ length: 1 + Math.floor(bytes() * 40) }, () => Math.floor(bytes() * 256))));
   assert.equal(pack.read(new Reader(Uint8Array.of(7, 0xff, 0xff, 0xff, 0x7f))), null, 'a count past the end');
   // json: what JSON keeps; text that is not JSON reads as null.
   assert.deepEqual(roundTrip(json, { x: [1, 'a'], u: undefined }).value, { x: [1, 'a'] });
@@ -88,7 +135,11 @@ test('pack32 sends numbers that aren’t whole as 32-bit floats, and sync() with
   const exact = roundTrip(pack, value),
     small = roundTrip(pack32, value);
   assert.deepStrictEqual(exact.value, value);
-  assert.deepStrictEqual(small.value, { ...value, x: Math.fround(0.1), y: [-2.5, Math.fround(1e-9), Number.NaN, -Infinity] });
+  assert.deepStrictEqual(small.value, {
+    ...value,
+    x: Math.fround(0.1),
+    y: [-2.5, Math.fround(1e-9), Number.NaN, -Infinity],
+  });
   assert.equal(exact.size - small.size, 12);
 
   const room = space(t);
@@ -103,8 +154,15 @@ test('pack32 sends numbers that aren’t whole as 32-bit floats, and sync() with
   });
   await Promise.all([A.ready, B.ready]);
   b.local = { dx: 0.3, dy: 1 };
-  await until(() => (b.world.get(1)?.x ?? 0) !== 0 && (a.world.get(2)?.input?.dx ?? 0) !== 0, 2000, 'a state and an input');
-  assert.deepEqual([b.world.get(1)!.x, a.world.get(2)!.input, a.world.get(1)!.x], [Math.fround(0.1), { dx: Math.fround(0.3), dy: 1 }, 0.1]);
+  await until(
+    () => (b.world.get(1)?.x ?? 0) !== 0 && (a.world.get(2)?.input?.dx ?? 0) !== 0,
+    2000,
+    'a state and an input',
+  );
+  assert.deepEqual(
+    [b.world.get(1)!.x, a.world.get(2)!.input, a.world.get(1)!.x],
+    [Math.fround(0.1), { dx: Math.fround(0.3), dy: 1 }, 0.1],
+  );
 });
 
 function pair(t: TestContext) {
@@ -135,7 +193,10 @@ test('channels map names to channels in the order they are declared, the same on
   ca.send('shot', { x: 1, y: 2 });
   ca.stream('chat', 'hi', ALL);
   await until(() => got.length === 2, 2000, 'both messages');
-  assert.deepEqual(got, [['shot', { x: 1, y: 2 }, 1, true], ['chat', 'hi', 1, false]]);
+  assert.deepEqual(got, [
+    ['shot', { x: 1, y: 2 }, 1, true],
+    ['chat', 'hi', 1, false],
+  ]);
   assert.deepEqual(types, [20, 21]);
   cb.off('shot', shot);
   ca.send('shot', 1);
@@ -164,11 +225,20 @@ test('sync() sessions talk on the app’s own channels', async (t) => {
   A.send('boom', { at: [3, 4] });
   A.stream('chat', 'gg');
   await until(() => heard.length === 2, 2000, 'both');
-  assert.deepEqual(heard, [['boom', { at: [3, 4] }, 1], ['chat', 'gg', 1]]);
+  assert.deepEqual(heard, [
+    ['boom', { at: [3, 4] }, 1],
+    ['chat', 'gg', 1],
+  ]);
 });
 
 test('?net= asks for lag, jitter, loss, a bandwidth cap and the stats overlay; anything else is left out', () => {
-  assert.deepEqual(netParams('?x=AB&net=lag:120,jitter:30,loss:5,kbps:256,stats&key=k'), { lag: 120, jitter: 30, loss: 5, kbps: 256, stats: true });
+  assert.deepEqual(netParams('?x=AB&net=lag:120,jitter:30,loss:5,kbps:256,stats&key=k'), {
+    lag: 120,
+    jitter: 30,
+    loss: 5,
+    kbps: 256,
+    stats: true,
+  });
   assert.deepEqual(netParams('?net=lag%3A50%2Closs%3A200,lag:-1,jitter:,foo:3,kbps:x'), { lag: 50 });
   assert.equal(netParams('?x=AB'), null);
   assert.equal(netParams('?net=%E0%A4%A'), null);
@@ -197,7 +267,11 @@ test('the simulator delays both ways, keeps frames in order, and drops only unre
   await wait(200);
   const reliable = got.filter((m) => m.reliable),
     unreliable = got.filter((m) => !m.reliable);
-  assert.deepEqual(reliable.map((m) => m.n), Array.from({ length: 200 }, (_, n) => n), 'reliable: all, in order');
+  assert.deepEqual(
+    reliable.map((m) => m.n),
+    Array.from({ length: 200 }, (_, n) => n),
+    'reliable: all, in order',
+  );
   assert.ok(unreliable.length > 40 && unreliable.length < 160, 'about half the unreliable ones: ' + unreliable.length);
   assert.equal(sim.lost, 200 - unreliable.length);
   assert.ok(got[0]!.at - sent >= 75, 'half the lag on the way in: ' + (got[0]!.at - sent));
@@ -225,7 +299,10 @@ test('the simulator closes at once, after what it still holds: a clean leave sta
   b.close();
   await until(() => heard.length === 2, 2000, 'the leave');
   assert.deepEqual(heard, ['last words', 'leave 2']);
-  assert.ok(performance.now() - began < 100, 'took ' + (performance.now() - began) + ' ms, not the 200 ms lag on the way up');
+  assert.ok(
+    performance.now() - began < 100,
+    'took ' + (performance.now() - began) + ' ms, not the 200 ms lag on the way up',
+  );
 });
 
 test('the simulator’s bandwidth cap queues frames, and the SDK drops unreliable data behind the queue', async (t) => {
@@ -284,7 +361,12 @@ test('the stats overlay shows the round trip, the traffic and the drops, and goe
   };
   // The link and ?net= come from the address, as in a page: the options only say how to reach this test's Skalet.
   const search = '?net=lag:80,stats';
-  g.location = { protocol: 'http:', host: 'app.test', search, href: 'http://app.test/' + search + room.opened.link.slice(room.opened.link.indexOf('#')) };
+  g.location = {
+    protocol: 'http:',
+    host: 'app.test',
+    search,
+    href: 'http://app.test/' + search + room.opened.link.slice(room.opened.link.indexOf('#')),
+  };
   t.after(() => Object.assign(g, saved));
   const a = dots(),
     b = dots();
@@ -297,8 +379,15 @@ test('the stats overlay shows the round trip, the traffic and the drops, and goe
   assert.deepEqual(await Promise.all([A.ready, B.ready]), [true, true]);
   assert.equal(body.children.length, 2);
   assert.match(body.children[0]!.style.cssText, /position:fixed/);
-  await until(() => /member 2[^]*rtt ([7-9]\d|\d{3,}) ms/.test(body.children[1]!.textContent ?? ''), 4000, 'the lag in the overlay');
-  assert.match(body.children[1]!.textContent!, /^snapshot member 2 {2}lost 0\nrtt \d+ ms {2}jitter \d+ ms\nin [\d.]+ kB\/s {2}out [\d.]+ kB\/s\ndropped 0$/);
+  await until(
+    () => /member 2[^]*rtt ([7-9]\d|\d{3,}) ms/.test(body.children[1]!.textContent ?? ''),
+    4000,
+    'the lag in the overlay',
+  );
+  assert.match(
+    body.children[1]!.textContent!,
+    /^snapshot member 2 {2}lost 0\nrtt \d+ ms {2}jitter \d+ ms\nin [\d.]+ kB\/s {2}out [\d.]+ kB\/s\ndropped 0$/,
+  );
   B.stop();
   assert.equal(body.children.length, 1);
   const hide = overlay(A.net!, () => 'mine');

@@ -35,7 +35,10 @@ test('a lost link reconnects with the resume token to the same member; the other
   socket.kill();
   await until(() => statuses.length === 2, 3000, 'reconnecting, then connected');
   assert.ok(performance.now() - began >= 440, 'the first attempt waits 450 ms');
-  assert.deepEqual(statuses, [['status', 'reconnecting'], ['status', 'connected']]);
+  assert.deepEqual(statuses, [
+    ['status', 'reconnecting'],
+    ['status', 'connected'],
+  ]);
   const again = newest(server.sockets);
   assert.notEqual(again, socket);
   const hello = texts(again.sent)[0]?.params as { credential: unknown };
@@ -43,7 +46,16 @@ test('a lost link reconnects with the resume token to the same member; the other
   assert.deepEqual(hello.credential, { resume: result.resume });
   assert.deepEqual([b.member.n, b.status], [2, 'connected']);
   await until(() => presence.length === 2, 1000, 'away and back');
-  assert.deepEqual(presence, [[[1, true, false], [2, false, true]], [[1, true, false], [2, true, false]]]);
+  assert.deepEqual(presence, [
+    [
+      [1, true, false],
+      [2, false, true],
+    ],
+    [
+      [1, true, false],
+      [2, true, false],
+    ],
+  ]);
 });
 
 test('what was sent while the link was down goes once it is back, in order; acts Skalet had are not sent again', async (t) => {
@@ -62,7 +74,11 @@ test('what was sent while the link was down goes once it is back, in order; acts
   await until(() => JSON.stringify(a.state).includes('"v":3'), 2000, 'the last act in the state');
   assert.deepEqual(heard, [[2, 7, 'while away']]);
   const acts = [...server.sockets].flatMap((s) => texts(s.sent)).filter((m) => m.method === 'space.act');
-  assert.deepEqual(acts.map((m) => (m.params as { seq: number }).seq), [2, 3], 'the new socket sends 2 and 3 only');
+  assert.deepEqual(
+    acts.map((m) => (m.params as { seq: number }).seq),
+    [2, 3],
+    'the new socket sends 2 and 3 only',
+  );
   const order = texts(newest(server.sockets).sent).map((m) => m.method);
   assert.deepEqual(order, ['space.hello', 'space.act', 'space.send', 'space.act']);
 });
@@ -97,7 +113,10 @@ test('a resume Skalet refuses falls back on the link’s invite; a member gone f
   storage.setItem('skalet.space.' + opened.space, 'stale-token');
   const space = await join({ name: 'Ola' });
   const hellos = [...server.sockets].map((s) => texts(s.sent)[0]?.params as { credential: unknown });
-  assert.deepEqual(hellos.map((h) => h.credential), [{ invite: opened.invite, name: 'Ola', role: 'participant' }]);
+  assert.deepEqual(
+    hellos.map((h) => h.credential),
+    [{ invite: opened.invite, name: 'Ola', role: 'participant' }],
+  );
   assert.equal(space.member.name, 'Ola');
   assert.notEqual(storage.getItem('skalet.space.' + opened.space), 'stale-token');
 
@@ -118,7 +137,11 @@ test('the close codes that end a space: 4002 with the space’s reason, 4003, an
     endB = closedWith(b),
     endC = closedWith(c);
   server.expire(opened.space, 1);
-  assert.deepEqual(await endA, { reason: 'credential-expired', message: 'This member’s credential expired.', code: 4003 });
+  assert.deepEqual(await endA, {
+    reason: 'credential-expired',
+    message: 'This member’s credential expired.',
+    code: 4003,
+  });
   [...server.conns].find((conn) => conn.member?.n === 2)?.close(1000, 'done');
   assert.deepEqual(await endB, { reason: 'left', message: 'done', code: 1000 });
   server.close(opened.space, 'app-updated', 'The app updated.');

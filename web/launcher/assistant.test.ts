@@ -41,12 +41,15 @@ test('a turn hands on its events in order, whatever pieces they come in, and end
   const asked: string[] = [];
   standIn(asked);
   const seen: string[] = [];
-  const turn = runTurn({ harness: 'claude-code', prompt: 'open notes' }, {
-    session: (session) => seen.push('session ' + session),
-    text: (text) => seen.push('text ' + text),
-    tool: ({ summary }) => seen.push('tool ' + summary),
-    open: (url) => seen.push('open ' + url),
-  });
+  const turn = runTurn(
+    { harness: 'claude-code', prompt: 'open notes' },
+    {
+      session: (session) => seen.push('session ' + session),
+      text: (text) => seen.push('text ' + text),
+      tool: ({ summary }) => seen.push('tool ' + summary),
+      open: (url) => seen.push('open ' + url),
+    },
+  );
   const end = await turn.done;
   assert.deepEqual(seen, ['session s-1', 'text Hel', 'tool Opened Notes', 'open http://127.0.0.1:4110', 'text Hello.']);
   assert.deepEqual(end, { ok: true, text: 'Hello.' });

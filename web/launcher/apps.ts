@@ -5,8 +5,16 @@ import { dialogById, el, showError } from '../shared/dom.ts';
 
 type Listener = { name: string; audience: 'owner' | 'lan'; url: string | null };
 export type AppView = {
-  id: string; name: string; version: string; description: string; icon: string | null; state: string;
-  problem: string | null; static: boolean; open: string | null; listeners: Listener[];
+  id: string;
+  name: string;
+  version: string;
+  description: string;
+  icon: string | null;
+  state: string;
+  problem: string | null;
+  static: boolean;
+  open: string | null;
+  listeners: Listener[];
 };
 type Action = { label: string; run: () => Promise<unknown>; kind?: string };
 
@@ -55,11 +63,15 @@ function actions(app: AppView): Action[] {
   }
   for (const listener of app.listeners) {
     const url = listener.url;
-    if (listener.audience === 'lan' && url) list.push({ label: 'Copy the guests’ address', run: () => navigator.clipboard.writeText(url) });
+    if (listener.audience === 'lan' && url)
+      list.push({ label: 'Copy the guests’ address', run: () => navigator.clipboard.writeText(url) });
   }
   list.push({
-    label: 'Remove…', kind: 'danger', run: async () => {
-      if (confirm('Remove ' + app.name + '? Its data is kept aside.')) await api('/api/apps/' + app.id, undefined, 'DELETE');
+    label: 'Remove…',
+    kind: 'danger',
+    run: async () => {
+      if (confirm('Remove ' + app.name + '? Its data is kept aside.'))
+        await api('/api/apps/' + app.id, undefined, 'DELETE');
     },
   });
   return list;
@@ -68,15 +80,25 @@ function actions(app: AppView): Action[] {
 /** The one menu open, closed by Escape, a click elsewhere, or opening another. */
 let closeMenu: (() => void) | null = null;
 document.addEventListener('click', (event) => {
-  if (closeMenu && !event.composedPath().some((node) => node instanceof HTMLElement && node.classList.contains('menu'))) closeMenu();
+  if (closeMenu && !event.composedPath().some((node) => node instanceof HTMLElement && node.classList.contains('menu')))
+    closeMenu();
 });
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && closeMenu) closeMenu();
 });
 
 function more(app: AppView, tile: HTMLElement, refresh: () => void) {
-  const button = el('button', { class: 'more', type: 'button', 'aria-label': 'More for ' + app.name, 'aria-haspopup': 'menu',
-    'aria-expanded': 'false' }, '⋯');
+  const button = el(
+    'button',
+    {
+      class: 'more',
+      type: 'button',
+      'aria-label': 'More for ' + app.name,
+      'aria-haspopup': 'menu',
+      'aria-expanded': 'false',
+    },
+    '⋯',
+  );
   button.addEventListener('click', (event) => {
     event.stopPropagation();
     const wasOpen = button.getAttribute('aria-expanded') === 'true';
@@ -84,7 +106,11 @@ function more(app: AppView, tile: HTMLElement, refresh: () => void) {
     if (wasOpen) return;
     const menu = el('ul', { class: 'menu', role: 'menu', 'aria-label': app.name });
     for (const action of actions(app)) {
-      const item = el('button', { type: 'button', role: 'menuitem', ...(action.kind ? { class: action.kind } : {}) }, action.label);
+      const item = el(
+        'button',
+        { type: 'button', role: 'menuitem', ...(action.kind ? { class: action.kind } : {}) },
+        action.label,
+      );
       item.addEventListener('click', () => {
         closeMenu?.();
         action.run().then(refresh, showError);
@@ -106,11 +132,19 @@ function more(app: AppView, tile: HTMLElement, refresh: () => void) {
 function tile(app: AppView, refresh: () => void) {
   const item = el('li', { class: 'tile', 'data-app': app.id });
   const [said, kind] = state(app);
-  const content = [icon(app), el('span', { class: 'tile-name' }, app.name), el('span', { class: 'tile-state ' + kind }, said)];
+  const content = [
+    icon(app),
+    el('span', { class: 'tile-name' }, app.name),
+    el('span', { class: 'tile-state ' + kind }, said),
+  ];
   const running = !app.static && app.state === 'running' ? el('span', { class: 'dot', title: 'Running' }) : null;
   if (app.open) {
-    const open = el('a', { class: 'tile-open', href: app.open, target: '_blank', rel: 'noopener', title: app.description },
-      running, ...content);
+    const open = el(
+      'a',
+      { class: 'tile-open', href: app.open, target: '_blank', rel: 'noopener', title: app.description },
+      running,
+      ...content,
+    );
     open.addEventListener('click', () => document.dispatchEvent(new CustomEvent('skalet:opened', { detail: app.id })));
     item.append(open);
   } else item.append(el('div', { class: 'tile-open', title: app.description }, running, ...content));
@@ -119,8 +153,12 @@ function tile(app: AppView, refresh: () => void) {
 }
 
 function addTile() {
-  const open = el('button', { class: 'tile-open', type: 'button' }, el('span', { class: 'tile-icon', 'aria-hidden': 'true' }, '+'),
-    el('span', { class: 'tile-name' }, 'Add an app'));
+  const open = el(
+    'button',
+    { class: 'tile-open', type: 'button' },
+    el('span', { class: 'tile-icon', 'aria-hidden': 'true' }, '+'),
+    el('span', { class: 'tile-name' }, 'Add an app'),
+  );
   open.addEventListener('click', () => dialogById('add').showModal());
   return el('li', { class: 'tile add' }, open);
 }
@@ -141,10 +179,13 @@ export function addDialog(refresh: () => void) {
     if (!chosen) return;
     fetch('/api/apps', { method: 'POST', headers: { 'content-type': 'application/gzip' }, body: chosen })
       .then(async (response) => {
-        if (!response.ok) throw new Error(((await response.json()) as { error?: string }).error ?? 'The install failed.');
+        if (!response.ok)
+          throw new Error(((await response.json()) as { error?: string }).error ?? 'The install failed.');
         dialog.close();
         refresh();
-      }).catch(showError).finally(() => {
+      })
+      .catch(showError)
+      .finally(() => {
         file.value = '';
       });
   };

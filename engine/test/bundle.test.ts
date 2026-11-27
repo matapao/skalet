@@ -28,23 +28,27 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-test('the bundle holds a stand-in for the Claude Agent SDK, the pin the lockfile holds for it, and neither SDK binary', { skip: unbuilt }, () => {
-  const bundle = readFileSync(BUNDLE, 'utf8');
-  const lock =
-    /\n {2}'@anthropic-ai\/claude-agent-sdk@(\d+\.\d+\.\d+)':\n {4}resolution: \{integrity: (sha512-[^}]+)\}/.exec(
-      readFileSync(LOCKFILE, 'utf8'),
+test(
+  'the bundle holds a stand-in for the Claude Agent SDK, the pin the lockfile holds for it, and neither SDK binary',
+  { skip: unbuilt },
+  () => {
+    const bundle = readFileSync(BUNDLE, 'utf8');
+    const lock =
+      /\n {2}'@anthropic-ai\/claude-agent-sdk@(\d+\.\d+\.\d+)':\n {4}resolution: \{integrity: (sha512-[^}]+)\}/.exec(
+        readFileSync(LOCKFILE, 'utf8'),
+      );
+    assert.ok(lock, 'engine/pnpm-lock.yaml holds the Claude Agent SDK');
+    assert.ok(
+      bundle.includes(`"${lock[1]}"`) && bundle.includes(`"${lock[2]}"`),
+      'the bundle holds its version and hash',
     );
-  assert.ok(lock, 'engine/pnpm-lock.yaml holds the Claude Agent SDK');
-  assert.ok(
-    bundle.includes(`"${lock[1]}"`) && bundle.includes(`"${lock[2]}"`),
-    'the bundle holds its version and hash',
-  );
-  assert.match(bundle, /Symbol\.for\(["']skalet\.claude-agent-sdk["']\)/);
-  assert.doesNotMatch(bundle, /node_modules\/@anthropic-ai\/claude-agent-sdk\//);
-  assert.doesNotMatch(bundle, /node_modules\/@openai\/codex\//);
-  assert.match(bundle, /^\/\/ Skalet's engine, built from engine\//);
-  assert.match(bundle, /The packages this bundle holds, and their licences\./);
-});
+    assert.match(bundle, /Symbol\.for\(["']skalet\.claude-agent-sdk["']\)/);
+    assert.doesNotMatch(bundle, /node_modules\/@anthropic-ai\/claude-agent-sdk\//);
+    assert.doesNotMatch(bundle, /node_modules\/@openai\/codex\//);
+    assert.match(bundle, /^\/\/ Skalet's engine, built from engine\//);
+    assert.match(bundle, /The packages this bundle holds, and their licences\./);
+  },
+);
 
 test('the bundle runs as Skalet runs it, and ends when Skalet closes its stdin', { skip: unbuilt }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'skalet-engine-bundle-'));

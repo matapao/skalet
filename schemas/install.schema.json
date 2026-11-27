@@ -4,7 +4,12 @@
   "title": "POST /api/apps: install or update an app from a package on this device",
   "type": "object",
   "properties": {
-    "source": { "type": "string", "minLength": 1, "maxLength": 4096, "description": "an absolute path: a folder or a .tgz" },
+    "source": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "an absolute path: a folder or a .tgz"
+    },
     "force": { "type": "boolean", "description": "install even when the version is not newer than the installed one" }
   },
   "required": ["source"],

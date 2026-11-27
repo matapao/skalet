@@ -327,8 +327,7 @@ class BridgedSpace implements Space {
         if (e) {
           const message = typeof e.message === 'string' ? e.message : 'Spaces: that failed.';
           call.reject(new SpaceError(typeof e.code === 'string' ? e.code : 'error', message));
-        }
-        else call.resolve(m.value);
+        } else call.resolve(m.value);
         break;
       }
       case 'closed': {

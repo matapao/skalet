@@ -32,7 +32,12 @@ interface Envelope {
 }
 
 const isEnvelope = (e: Partial<Envelope> | null): e is Envelope =>
-  !!e && typeof e.t === 'number' && Array.isArray(e.m) && Array.isArray(e.c) && Array.isArray(e.i) && e.w instanceof Uint8Array;
+  !!e &&
+  typeof e.t === 'number' &&
+  Array.isArray(e.m) &&
+  Array.isArray(e.c) &&
+  Array.isArray(e.i) &&
+  e.w instanceof Uint8Array;
 
 export class Lockstep implements Mode {
   #tick = 0;
@@ -122,15 +127,19 @@ export class Lockstep implements Mode {
     const { net, codec } = this.#c;
     if (!net) return;
     if (type === T.INPUT) {
-      const t = r.varint(), v = codec.input.read(r);
+      const t = r.varint(),
+        v = codec.input.read(r);
       // A newcomer keeps what comes before its state, whose tick it doesn't know yet.
-      if (!r.overrun && (this.#loaded ? t >= this.#tick && t < this.#tick + 1000 : this.#inputs.size < 4096)) this.#put(t, from, v);
+      if (!r.overrun && (this.#loaded ? t >= this.#tick && t < this.#tick + 1000 : this.#inputs.size < 4096))
+        this.#put(t, from, v);
     } else if (this.#leading) {
       if (type === T.WANT) this.#want(from);
       else if (type === T.CHECK) this.#compare(from, r.varint(), r.f64());
     } else if (from === net.leaderId) {
       if (type === T.MEMBER && this.#loaded) {
-        const kind = r.u8(), member = r.u8(), t = r.varint();
+        const kind = r.u8(),
+          member = r.u8(),
+          t = r.varint();
         if (!r.overrun) this.#changes.push([t, member, kind]);
       } else if (type === T.CHUNK && !this.#loaded) this.#load(r);
       else if (type === T.DRIFT) this.#c.drift(this.#c.me, r.varint());
@@ -172,7 +181,8 @@ export class Lockstep implements Mode {
   /** Puts the joins and leaves due by tick t into effect, in the leader's order. */
   #effect(t: number): void {
     if (!this.#changes.some((ch) => ch[0] <= t)) return;
-    const app = this.#c.app, due = this.#changes.filter((ch) => ch[0] <= t);
+    const app = this.#c.app,
+      due = this.#changes.filter((ch) => ch[0] <= t);
     this.#changes = this.#changes.filter((ch) => ch[0] > t);
     for (const [at, member, kind] of due) {
       if (kind === 1) {
@@ -192,15 +202,25 @@ export class Lockstep implements Mode {
   }
 
   #step(): void {
-    const { app, net, me, codec } = this.#c, t = this.#tick;
+    const { app, net, me, codec } = this.#c,
+      t = this.#tick;
     if (this.#members.has(me)) {
       // As the others will read it, so every member steps with the same value.
       codec.input.write(this.#w.reset(), app.input ? app.input() : null);
       this.#put(t + this.#delay, me, codec.input.read(this.#rd.set(this.#w.view())));
-      if (net) net.send(ALL, T.INPUT, net.begin().varint(t + this.#delay).raw(this.#w.view()));
+      if (net)
+        net.send(
+          ALL,
+          T.INPUT,
+          net
+            .begin()
+            .varint(t + this.#delay)
+            .raw(this.#w.view()),
+        );
     }
     const got = this.#inputs.get(t);
-    for (const member of [...this.#members.keys()].sort((a, b) => a - b)) app.control?.(member, got?.get(member) ?? null);
+    for (const member of [...this.#members.keys()].sort((a, b) => a - b))
+      app.control?.(member, got?.get(member) ?? null);
     app.step?.(this.#t.ms / 1000);
     this.#inputs.delete(t);
     this.#tick = t + 1;
@@ -225,7 +245,8 @@ export class Lockstep implements Mode {
   #compare(member: number, t: number, sum: number): void {
     const mine = this.#sums.get(t);
     if (mine === undefined) {
-      if (t >= this.#tick && t < this.#tick + 1000) this.#theirs.set(t, [...(this.#theirs.get(t) ?? []), [member, sum]]);
+      if (t >= this.#tick && t < this.#tick + 1000)
+        this.#theirs.set(t, [...(this.#theirs.get(t) ?? []), [member, sum]]);
       return;
     }
     if (Object.is(mine, sum)) return;
@@ -282,7 +303,8 @@ export class Lockstep implements Mode {
   #give(member: number): void {
     const { app, net, codec } = this.#c;
     if (!net) return;
-    const body = new Writer(1024), i: [number, number, Uint8Array][] = [];
+    const body = new Writer(1024),
+      i: [number, number, Uint8Array][] = [];
     codec.state.write(body, app.snapshot?.());
     for (const [t, m] of this.#inputs) {
       for (const [s, v] of m) {

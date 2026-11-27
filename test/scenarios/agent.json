@@ -6,7 +6,13 @@
     { "join": "a", "name": "Kari" },
     { "join": "h", "name": "Helper", "lane": "mcp" },
     { "expect": "h", "member": { "n": 2, "name": "Helper", "role": "participant", "kind": "agent" } },
-    { "expect": "a", "members": [{ "name": "Kari", "kind": "person" }, { "name": "Helper", "kind": "agent" }] },
+    {
+      "expect": "a",
+      "members": [
+        { "name": "Kari", "kind": "person" },
+        { "name": "Helper", "kind": "agent" }
+      ]
+    },
     { "act": "h", "action": { "note": "hi" } },
     { "expect": "a", "state": { "@h": { "note": "hi" } } },
     { "act": "a", "action": "from a person" },

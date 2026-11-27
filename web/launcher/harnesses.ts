@@ -6,12 +6,24 @@ import { api } from '../shared/api.ts';
 import { el, showError } from '../shared/dom.ts';
 
 type SignIn = {
-  elsewhere: boolean; state: 'waiting' | 'done' | 'failed'; url: string | null; userCode: string | null;
-  takesCode: boolean; error: string | null;
+  elsewhere: boolean;
+  state: 'waiting' | 'done' | 'failed';
+  url: string | null;
+  userCode: string | null;
+  takesCode: boolean;
+  error: string | null;
 };
 type Harness = {
-  id: string; name: string; program: string | null; chosen: boolean; version: string | null; signedIn: boolean | null;
-  problem: string | null; install: string; elsewhere: boolean; signIn: SignIn | null;
+  id: string;
+  name: string;
+  program: string | null;
+  chosen: boolean;
+  version: string | null;
+  signedIn: boolean | null;
+  problem: string | null;
+  install: string;
+  elsewhere: boolean;
+  signIn: SignIn | null;
 };
 
 /** How often a sign-in under way is looked at again. */
@@ -23,7 +35,11 @@ const path = (harness: Harness, rest = '') => '/api/harnesses/' + harness.id + r
 function summary(harness: Harness): HTMLElement {
   if (harness.signedIn) return el('span', { class: 'pill yes' }, 'Signed in.');
   if (harness.problem) return el('span', { class: 'problem' }, harness.problem);
-  return el('span', { class: 'pill' }, harness.signedIn === false ? 'Not signed in.' : 'Whether you are signed in is unknown.');
+  return el(
+    'span',
+    { class: 'pill' },
+    harness.signedIn === false ? 'Not signed in.' : 'Whether you are signed in is unknown.',
+  );
 }
 
 function button(label: string, run: () => Promise<unknown>, kind = '') {
@@ -43,23 +59,39 @@ function signInBox(harness: Harness, signIn: SignIn, show: (h: Harness) => void)
   if (signIn.state === 'failed') return el('p', { class: 'problem' }, signIn.error ?? "The sign-in didn't finish.");
   if (signIn.state !== 'waiting') return null;
   const box = el('div', { class: 'sign-in' });
-  box.append(signIn.url
-    ? el('p', {}, 'Sign in on ', el('a', { href: signIn.url, target: '_blank', rel: 'noopener noreferrer' }, 'its page'),
-      signIn.elsewhere ? ', from any device.' : '.')
-    : el('p', { class: 'muted' }, 'Waiting for its page…'));
-  if (signIn.userCode) box.append(el('p', {}, 'Enter this code there: ', el('code', { class: 'one-time' }, signIn.userCode)));
+  box.append(
+    signIn.url
+      ? el(
+          'p',
+          {},
+          'Sign in on ',
+          el('a', { href: signIn.url, target: '_blank', rel: 'noopener noreferrer' }, 'its page'),
+          signIn.elsewhere ? ', from any device.' : '.',
+        )
+      : el('p', { class: 'muted' }, 'Waiting for its page…'),
+  );
+  if (signIn.userCode)
+    box.append(el('p', {}, 'Enter this code there: ', el('code', { class: 'one-time' }, signIn.userCode)));
   if (signIn.takesCode) {
     const input = el('input', { type: 'text', id: 'code-' + harness.id, autocomplete: 'off', spellcheck: 'false' });
     const send = el('button', { class: 'primary', type: 'submit' }, 'Send');
-    const form = el('form', { class: 'row' }, el('label', { for: input.id }, 'If the page shows a code, paste it here:'),
-      input, send);
+    const form = el(
+      'form',
+      { class: 'row' },
+      el('label', { for: input.id }, 'If the page shows a code, paste it here:'),
+      input,
+      send,
+    );
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       send.disabled = true;
-      api(path(harness, '/sign-in/code'), { code: input.value }).then(() => poll(harness.id, show, 300), (error: unknown) => {
-        showError(error);
-        send.disabled = false;
-      });
+      api(path(harness, '/sign-in/code'), { code: input.value }).then(
+        () => poll(harness.id, show, 300),
+        (error: unknown) => {
+          showError(error);
+          send.disabled = false;
+        },
+      );
     });
     box.append(form);
   }
@@ -69,7 +101,12 @@ function signInBox(harness: Harness, signIn: SignIn, show: (h: Harness) => void)
 
 /** Where the program is: the owner shows Skalet its full path, or has Skalet look for it again. */
 function where(harness: Harness, show: (h: Harness) => void) {
-  const input = el('input', { type: 'text', id: 'program-' + harness.id, spellcheck: 'false', placeholder: '/full/path/to/' + harness.id });
+  const input = el('input', {
+    type: 'text',
+    id: 'program-' + harness.id,
+    spellcheck: 'false',
+    placeholder: '/full/path/to/' + harness.id,
+  });
   const use = el('button', { type: 'submit' }, 'Use');
   const form = el('form', { class: 'row' }, el('label', { for: input.id }, 'Its program:'), input, use);
   form.addEventListener('submit', (event) => {
@@ -80,9 +117,16 @@ function where(harness: Harness, show: (h: Harness) => void) {
       use.disabled = false;
     });
   });
-  const details = el('details', {}, el('summary', {}, harness.program ? 'Use another program' : 'Show Skalet where it is'), form);
+  const details = el(
+    'details',
+    {},
+    el('summary', {}, harness.program ? 'Use another program' : 'Show Skalet where it is'),
+    form,
+  );
   if (harness.chosen) {
-    details.append(button('Look for it again', () => api<Harness>(path(harness, '/program'), { program: null }, 'PUT').then(show)));
+    details.append(
+      button('Look for it again', () => api<Harness>(path(harness, '/program'), { program: null }, 'PUT').then(show)),
+    );
   }
   return details;
 }
@@ -98,7 +142,13 @@ function row(harness: Harness, show: (h: Harness) => void) {
     if (harness.elsewhere) buttons.append(button('Sign in from another device', start(true)));
   }
   if (!harness.program) {
-    buttons.append(el('a', { href: harness.install, target: '_blank', rel: 'noopener noreferrer', class: 'button' }, 'How to install'));
+    buttons.append(
+      el(
+        'a',
+        { href: harness.install, target: '_blank', rel: 'noopener noreferrer', class: 'button' },
+        'How to install',
+      ),
+    );
   }
   const item = el('li', { id: 'harness-' + harness.id }, name, about, buttons.childElementCount ? buttons : null);
   const signIn = harness.signIn && signInBox(harness, harness.signIn, show);
@@ -110,9 +160,12 @@ function row(harness: Harness, show: (h: Harness) => void) {
 /** Looks at a harness again after a while, and keeps looking while its sign-in is under way. */
 function poll(id: string, show: (h: Harness) => void, after = POLL_MS) {
   clearTimeout(polls.get(id));
-  polls.set(id, setTimeout(() => {
-    api<Harness>('/api/harnesses/' + id).then(show, showError);
-  }, after));
+  polls.set(
+    id,
+    setTimeout(() => {
+      api<Harness>('/api/harnesses/' + id).then(show, showError);
+    }, after),
+  );
 }
 
 export async function renderHarnesses(box: HTMLElement) {

@@ -11,12 +11,18 @@ const counter = join(env.SKALET_APP_DATA ?? '.', 'count.json');
 
 /** @returns {number} */
 function count() {
-  try { return Number(JSON.parse(readFileSync(counter, 'utf8')).count) || 0; } catch { return 0; }
+  try {
+    return Number(JSON.parse(readFileSync(counter, 'utf8')).count) || 0;
+  } catch {
+    return 0;
+  }
 }
 
 /** What this service got from Skalet, without its secrets, for the owner to see. */
 function given() {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => name.startsWith('SKALET_') && name !== 'SKALET_PROXY_TOKEN'));
+  return Object.fromEntries(
+    Object.entries(env).filter(([name]) => name.startsWith('SKALET_') && name !== 'SKALET_PROXY_TOKEN'),
+  );
 }
 
 /**
@@ -25,11 +31,25 @@ function given() {
  */
 function handler(who) {
   return (request, response) => {
-    if (request.url === '/health') { response.end('ok'); return; }
-    if (request.headers['x-skalet-proxy'] !== token) { response.statusCode = 403; response.end('Through Skalet only.'); return; }
+    if (request.url === '/health') {
+      response.end('ok');
+      return;
+    }
+    if (request.headers['x-skalet-proxy'] !== token) {
+      response.statusCode = 403;
+      response.end('Through Skalet only.');
+      return;
+    }
     if (request.url === '/env' && who === 'owner') {
       response.setHeader('content-type', 'application/json');
-      response.end(JSON.stringify({ skalet: given(), others: Object.keys(env).filter((name) => !name.startsWith('SKALET_')).sort() }));
+      response.end(
+        JSON.stringify({
+          skalet: given(),
+          others: Object.keys(env)
+            .filter((name) => !name.startsWith('SKALET_'))
+            .sort(),
+        }),
+      );
       return;
     }
     if (request.url === '/count' && request.method === 'POST') {

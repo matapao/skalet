@@ -142,7 +142,9 @@ function channels(net, names, options = {}) {
   const first = options.first ?? 0, codec = options.codec ?? pack;
   if (new Set(names).size !== names.length) throw new RangeError("@skalet/net: channel names must differ");
   if (!Number.isInteger(first) || first < 0 || first + names.length - 1 > MAX_CHANNEL) {
-    throw new RangeError("@skalet/net: these names take channels " + first + " to " + (first + names.length - 1) + ", past " + MAX_CHANNEL);
+    throw new RangeError(
+      "@skalet/net: these names take channels " + first + " to " + (first + names.length - 1) + ", past " + MAX_CHANNEL
+    );
   }
   const types = /* @__PURE__ */ Object.create(null);
   const listeners = names.map(() => []);
@@ -2175,7 +2177,8 @@ var Writer = class {
   }
   /** Unsigned LEB128 for whole numbers 0 to 2^53 - 1: one byte below 128. */
   varint(v) {
-    if (!Number.isSafeInteger(v) || v < 0) throw new RangeError("@skalet/net: varint takes a whole number from 0 to 2^53 - 1, got " + v);
+    if (!Number.isSafeInteger(v) || v < 0)
+      throw new RangeError("@skalet/net: varint takes a whole number from 0 to 2^53 - 1, got " + v);
     this.ensure(8);
     const b = this.buf;
     let p = this.pos;
@@ -2346,7 +2349,8 @@ function toBytes2(data) {
   if (data instanceof Uint8Array) return data;
   if (isWriter(data)) return data.buf.subarray(0, data.pos);
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
-  if (data instanceof ArrayBuffer || Object.prototype.toString.call(data) === "[object ArrayBuffer]") return new Uint8Array(data);
+  if (data instanceof ArrayBuffer || Object.prototype.toString.call(data) === "[object ArrayBuffer]")
+    return new Uint8Array(data);
   throw new TypeError("@skalet/net: data must be a Writer, Uint8Array, ArrayBuffer, typed array or string");
 }
 function isWriter(data) {
@@ -3008,7 +3012,12 @@ var CHUNK = 6e4;
 function sendChunks(net, type, to, id, bytes) {
   const size = Math.max(1024, Math.min(CHUNK, net.maxMsg - 64));
   const n = Math.max(1, Math.ceil(bytes.length / size));
-  for (let i = 0; i < n; i++) net.send(to, type, net.begin().varint(id).varint(i).varint(n).raw(bytes.subarray(i * size, (i + 1) * size)));
+  for (let i = 0; i < n; i++)
+    net.send(
+      to,
+      type,
+      net.begin().varint(id).varint(i).varint(n).raw(bytes.subarray(i * size, (i + 1) * size))
+    );
 }
 var Assembler = class {
   #id = -1;
@@ -3115,7 +3124,8 @@ var Lockstep = class {
     if (!net) return;
     if (type === T.INPUT) {
       const t = r.varint(), v = codec.input.read(r);
-      if (!r.overrun && (this.#loaded ? t >= this.#tick && t < this.#tick + 1e3 : this.#inputs.size < 4096)) this.#put(t, from, v);
+      if (!r.overrun && (this.#loaded ? t >= this.#tick && t < this.#tick + 1e3 : this.#inputs.size < 4096))
+        this.#put(t, from, v);
     } else if (this.#leading) {
       if (type === T.WANT) this.#want(from);
       else if (type === T.CHECK) this.#compare(from, r.varint(), r.f64());
@@ -3181,10 +3191,16 @@ var Lockstep = class {
     if (this.#members.has(me)) {
       codec.input.write(this.#w.reset(), app.input ? app.input() : null);
       this.#put(t + this.#delay, me, codec.input.read(this.#rd.set(this.#w.view())));
-      if (net) net.send(ALL, T.INPUT, net.begin().varint(t + this.#delay).raw(this.#w.view()));
+      if (net)
+        net.send(
+          ALL,
+          T.INPUT,
+          net.begin().varint(t + this.#delay).raw(this.#w.view())
+        );
     }
     const got = this.#inputs.get(t);
-    for (const member of [...this.#members.keys()].sort((a, b) => a - b)) app.control?.(member, got?.get(member) ?? null);
+    for (const member of [...this.#members.keys()].sort((a, b) => a - b))
+      app.control?.(member, got?.get(member) ?? null);
     app.step?.(this.#t.ms / 1e3);
     this.#inputs.delete(t);
     this.#tick = t + 1;
@@ -3208,7 +3224,8 @@ var Lockstep = class {
   #compare(member, t, sum) {
     const mine = this.#sums.get(t);
     if (mine === void 0) {
-      if (t >= this.#tick && t < this.#tick + 1e3) this.#theirs.set(t, [...this.#theirs.get(t) ?? [], [member, sum]]);
+      if (t >= this.#tick && t < this.#tick + 1e3)
+        this.#theirs.set(t, [...this.#theirs.get(t) ?? [], [member, sum]]);
       return;
     }
     if (Object.is(mine, sum)) return;
@@ -3467,7 +3484,13 @@ var Log = class {
     const state = app.snapshot?.(), raw = state instanceof Uint8Array, body = new Writer(1024);
     if (!raw) codec.state.write(body, state);
     const w = new Writer(body.pos + 256);
-    pack.write(w, { s: this.#seq, m: [...this.#members], l: [...this.#done], w: raw ? state : body.view(), b: raw ? 1 : 0 });
+    pack.write(w, {
+      s: this.#seq,
+      m: [...this.#members],
+      l: [...this.#done],
+      w: raw ? state : body.view(),
+      b: raw ? 1 : 0
+    });
     sendChunks(net, T.CHUNK, member, ++this.#transfers, w.view());
   }
   #load(r) {

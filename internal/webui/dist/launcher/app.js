@@ -90,32 +90,39 @@ function actions(app) {
   }
   for (const listener of app.listeners) {
     const url = listener.url;
-    if (listener.audience === "lan" && url) list.push({ label: "Copy the guests\u2019 address", run: () => navigator.clipboard.writeText(url) });
+    if (listener.audience === "lan" && url)
+      list.push({ label: "Copy the guests\u2019 address", run: () => navigator.clipboard.writeText(url) });
   }
   list.push({
     label: "Remove\u2026",
     kind: "danger",
     run: async () => {
-      if (confirm("Remove " + app.name + "? Its data is kept aside.")) await api("/api/apps/" + app.id, void 0, "DELETE");
+      if (confirm("Remove " + app.name + "? Its data is kept aside."))
+        await api("/api/apps/" + app.id, void 0, "DELETE");
     }
   });
   return list;
 }
 var closeMenu = null;
 document.addEventListener("click", (event) => {
-  if (closeMenu && !event.composedPath().some((node) => node instanceof HTMLElement && node.classList.contains("menu"))) closeMenu();
+  if (closeMenu && !event.composedPath().some((node) => node instanceof HTMLElement && node.classList.contains("menu")))
+    closeMenu();
 });
 document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && closeMenu) closeMenu();
 });
 function more(app, tile2, refresh) {
-  const button2 = el("button", {
-    class: "more",
-    type: "button",
-    "aria-label": "More for " + app.name,
-    "aria-haspopup": "menu",
-    "aria-expanded": "false"
-  }, "\u22EF");
+  const button2 = el(
+    "button",
+    {
+      class: "more",
+      type: "button",
+      "aria-label": "More for " + app.name,
+      "aria-haspopup": "menu",
+      "aria-expanded": "false"
+    },
+    "\u22EF"
+  );
   button2.addEventListener("click", (event) => {
     event.stopPropagation();
     const wasOpen = button2.getAttribute("aria-expanded") === "true";
@@ -123,7 +130,11 @@ function more(app, tile2, refresh) {
     if (wasOpen) return;
     const menu = el("ul", { class: "menu", role: "menu", "aria-label": app.name });
     for (const action of actions(app)) {
-      const item = el("button", { type: "button", role: "menuitem", ...action.kind ? { class: action.kind } : {} }, action.label);
+      const item = el(
+        "button",
+        { type: "button", role: "menuitem", ...action.kind ? { class: action.kind } : {} },
+        action.label
+      );
       item.addEventListener("click", () => {
         closeMenu?.();
         action.run().then(refresh, showError);
@@ -144,7 +155,11 @@ function more(app, tile2, refresh) {
 function tile(app, refresh) {
   const item = el("li", { class: "tile", "data-app": app.id });
   const [said, kind] = state(app);
-  const content = [icon(app), el("span", { class: "tile-name" }, app.name), el("span", { class: "tile-state " + kind }, said)];
+  const content = [
+    icon(app),
+    el("span", { class: "tile-name" }, app.name),
+    el("span", { class: "tile-state " + kind }, said)
+  ];
   const running = !app.static && app.state === "running" ? el("span", { class: "dot", title: "Running" }) : null;
   if (app.open) {
     const open = el(
@@ -182,7 +197,8 @@ function addDialog(refresh) {
   const upload = (chosen) => {
     if (!chosen) return;
     fetch("/api/apps", { method: "POST", headers: { "content-type": "application/gzip" }, body: chosen }).then(async (response) => {
-      if (!response.ok) throw new Error((await response.json()).error ?? "The install failed.");
+      if (!response.ok)
+        throw new Error((await response.json()).error ?? "The install failed.");
       dialog.close();
       refresh();
     }).catch(showError).finally(() => {
@@ -209,7 +225,11 @@ var path = (harness, rest = "") => "/api/harnesses/" + harness.id + rest;
 function summary(harness) {
   if (harness.signedIn) return el("span", { class: "pill yes" }, "Signed in.");
   if (harness.problem) return el("span", { class: "problem" }, harness.problem);
-  return el("span", { class: "pill" }, harness.signedIn === false ? "Not signed in." : "Whether you are signed in is unknown.");
+  return el(
+    "span",
+    { class: "pill" },
+    harness.signedIn === false ? "Not signed in." : "Whether you are signed in is unknown."
+  );
 }
 function button(label, run, kind = "") {
   const node = el("button", kind ? { class: kind } : {}, label);
@@ -226,14 +246,17 @@ function signInBox(harness, signIn, show) {
   if (signIn.state === "failed") return el("p", { class: "problem" }, signIn.error ?? "The sign-in didn't finish.");
   if (signIn.state !== "waiting") return null;
   const box = el("div", { class: "sign-in" });
-  box.append(signIn.url ? el(
-    "p",
-    {},
-    "Sign in on ",
-    el("a", { href: signIn.url, target: "_blank", rel: "noopener noreferrer" }, "its page"),
-    signIn.elsewhere ? ", from any device." : "."
-  ) : el("p", { class: "muted" }, "Waiting for its page\u2026"));
-  if (signIn.userCode) box.append(el("p", {}, "Enter this code there: ", el("code", { class: "one-time" }, signIn.userCode)));
+  box.append(
+    signIn.url ? el(
+      "p",
+      {},
+      "Sign in on ",
+      el("a", { href: signIn.url, target: "_blank", rel: "noopener noreferrer" }, "its page"),
+      signIn.elsewhere ? ", from any device." : "."
+    ) : el("p", { class: "muted" }, "Waiting for its page\u2026")
+  );
+  if (signIn.userCode)
+    box.append(el("p", {}, "Enter this code there: ", el("code", { class: "one-time" }, signIn.userCode)));
   if (signIn.takesCode) {
     const input = el("input", { type: "text", id: "code-" + harness.id, autocomplete: "off", spellcheck: "false" });
     const send = el("button", { class: "primary", type: "submit" }, "Send");
@@ -247,10 +270,13 @@ function signInBox(harness, signIn, show) {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       send.disabled = true;
-      api(path(harness, "/sign-in/code"), { code: input.value }).then(() => poll(harness.id, show, 300), (error) => {
-        showError(error);
-        send.disabled = false;
-      });
+      api(path(harness, "/sign-in/code"), { code: input.value }).then(
+        () => poll(harness.id, show, 300),
+        (error) => {
+          showError(error);
+          send.disabled = false;
+        }
+      );
     });
     box.append(form);
   }
@@ -258,7 +284,12 @@ function signInBox(harness, signIn, show) {
   return box;
 }
 function where(harness, show) {
-  const input = el("input", { type: "text", id: "program-" + harness.id, spellcheck: "false", placeholder: "/full/path/to/" + harness.id });
+  const input = el("input", {
+    type: "text",
+    id: "program-" + harness.id,
+    spellcheck: "false",
+    placeholder: "/full/path/to/" + harness.id
+  });
   const use = el("button", { type: "submit" }, "Use");
   const form = el("form", { class: "row" }, el("label", { for: input.id }, "Its program:"), input, use);
   form.addEventListener("submit", (event) => {
@@ -269,9 +300,16 @@ function where(harness, show) {
       use.disabled = false;
     });
   });
-  const details = el("details", {}, el("summary", {}, harness.program ? "Use another program" : "Show Skalet where it is"), form);
+  const details = el(
+    "details",
+    {},
+    el("summary", {}, harness.program ? "Use another program" : "Show Skalet where it is"),
+    form
+  );
   if (harness.chosen) {
-    details.append(button("Look for it again", () => api(path(harness, "/program"), { program: null }, "PUT").then(show)));
+    details.append(
+      button("Look for it again", () => api(path(harness, "/program"), { program: null }, "PUT").then(show))
+    );
   }
   return details;
 }
@@ -286,7 +324,13 @@ function row(harness, show) {
     if (harness.elsewhere) buttons.append(button("Sign in from another device", start2(true)));
   }
   if (!harness.program) {
-    buttons.append(el("a", { href: harness.install, target: "_blank", rel: "noopener noreferrer", class: "button" }, "How to install"));
+    buttons.append(
+      el(
+        "a",
+        { href: harness.install, target: "_blank", rel: "noopener noreferrer", class: "button" },
+        "How to install"
+      )
+    );
   }
   const item = el("li", { id: "harness-" + harness.id }, name, about, buttons.childElementCount ? buttons : null);
   const signIn = harness.signIn && signInBox(harness, harness.signIn, show);
@@ -296,9 +340,12 @@ function row(harness, show) {
 }
 function poll(id, show, after = POLL_MS) {
   clearTimeout(polls.get(id));
-  polls.set(id, setTimeout(() => {
-    api("/api/harnesses/" + id).then(show, showError);
-  }, after));
+  polls.set(
+    id,
+    setTimeout(() => {
+      api("/api/harnesses/" + id).then(show, showError);
+    }, after)
+  );
 }
 async function renderHarnesses(box) {
   const { harnesses: harnesses2 } = await api("/api/harnesses");
@@ -327,7 +374,13 @@ function toggle(id, label, on, save) {
   return el("label", { class: "switch", for: id }, el("span", {}, label), input);
 }
 function doorLine(status) {
-  return status.door ? el("p", { class: "muted" }, "Guests open ", el("a", { href: status.door, target: "_blank", rel: "noopener" }, status.door), ".") : el("p", { class: "muted" }, "Only this device reaches Skalet.");
+  return status.door ? el(
+    "p",
+    { class: "muted" },
+    "Guests open ",
+    el("a", { href: status.door, target: "_blank", rel: "noopener" }, status.door),
+    "."
+  ) : el("p", { class: "muted" }, "Only this device reaches Skalet.");
 }
 function settings(version, changed) {
   const dialog = dialogById("settings");
@@ -344,18 +397,29 @@ function settings(version, changed) {
       changed(saved);
     };
     body.replaceChildren(
-      group("This network", toggle("lan", "Let devices on this network open guest apps", status.lan, (lan) => save({ lan })), door),
+      group(
+        "This network",
+        toggle("lan", "Let devices on this network open guest apps", status.lan, (lan) => save({ lan })),
+        door
+      ),
       group(
         "Harnesses",
-        el("p", { class: "muted" }, "Claude Code and Codex run agents for the apps that ask for them. Sign in to each once, here."),
+        el(
+          "p",
+          { class: "muted" },
+          "Claude Code and Codex run agents for the apps that ask for them. Sign in to each once, here."
+        ),
         harnesses2
       ),
-      group("Suggestions", toggle(
-        "suggestions-on",
-        "Show suggestions at the bottom",
-        status.suggestions,
-        (suggestions) => save({ suggestions })
-      )),
+      group(
+        "Suggestions",
+        toggle(
+          "suggestions-on",
+          "Show suggestions at the bottom",
+          status.suggestions,
+          (suggestions) => save({ suggestions })
+        )
+      ),
       group("About", el("p", { class: "muted" }, status.name + " \xB7 " + version()))
     );
   }
@@ -412,7 +476,10 @@ function runTurn(request, events) {
           if (stopped) stop();
         } else if (name === "text" && typeof value2.text === "string") events.text?.(value2.text);
         else if (name === "tool") {
-          events.tool?.({ tool: typeof value2.tool === "string" ? value2.tool : "", summary: typeof value2.summary === "string" ? value2.summary : "" });
+          events.tool?.({
+            tool: typeof value2.tool === "string" ? value2.tool : "",
+            summary: typeof value2.summary === "string" ? value2.summary : ""
+          });
         } else if (name === "open" && typeof value2.url === "string") events.open?.(value2.url);
         else if (name === "session" && typeof value2.session === "string") events.session?.(value2.session);
         else if (name === "done") return value2;
@@ -428,7 +495,10 @@ var RULES = "skalet";
 var KEPT = "skalet.sidebar.harness";
 function fill(select, setting, fallback) {
   const options = setting?.options ?? [];
-  select.replaceChildren(el("option", { value: "" }, fallback), ...options.map((option) => el("option", { value: option.value }, option.name)));
+  select.replaceChildren(
+    el("option", { value: "" }, fallback),
+    ...options.map((option) => el("option", { value: option.value }, option.name))
+  );
   select.hidden = options.length === 0;
 }
 function composerTools(tools) {
@@ -456,11 +526,18 @@ function composerTools(tools) {
     async load() {
       const { harnesses: list, problem } = await harnesses();
       offered = list;
-      harness.replaceChildren(...list.map((one) => {
-        const option = el("option", { value: one.id }, one.ready ? one.name : one.name + (one.signIn ? " \xB7 sign in in Settings" : " \xB7 not here"));
-        option.disabled = !one.ready;
-        return option;
-      }), el("option", { value: RULES }, "Skalet"));
+      harness.replaceChildren(
+        ...list.map((one) => {
+          const option = el(
+            "option",
+            { value: one.id },
+            one.ready ? one.name : one.name + (one.signIn ? " \xB7 sign in in Settings" : " \xB7 not here")
+          );
+          option.disabled = !one.ready;
+          return option;
+        }),
+        el("option", { value: RULES }, "Skalet")
+      );
       const ready = list.filter((one) => one.ready).map((one) => one.id);
       const kept = localStorage.getItem(KEPT);
       harness.value = kept && (kept === RULES || ready.includes(kept)) ? kept : ready[0] ?? RULES;
@@ -482,7 +559,11 @@ var INPUT_MAX_PX = 168;
 function mountWorkspace(aside, options = {}) {
   const labels = options.labels ?? {};
   const activity = labels.activity ?? "Activity";
-  const back = el("button", { type: "button", class: "side-back", "aria-label": labels.back ?? "Back to " + activity }, "\u2039");
+  const back = el(
+    "button",
+    { type: "button", class: "side-back", "aria-label": labels.back ?? "Back to " + activity },
+    "\u2039"
+  );
   const title = el("h2", { class: "side-title" }, activity);
   const header = el("header", { class: "side-head" }, back, title);
   const list = el("nav", { class: "side-list", "aria-label": activity });
@@ -562,36 +643,37 @@ function mountWorkspace(aside, options = {}) {
     input,
     showThread,
     setTasks(tasks) {
-      list.replaceChildren(...tasks.map((task) => {
-        const button2 = el(
-          "button",
-          { type: "button", class: "side-task" },
-          el("span", {}, task.title),
-          task.status ? el("small", {}, task.status) : null
-        );
-        button2.addEventListener("click", () => {
-          selected = button2;
-          showThread(task.title);
-          back.focus();
-          options.onSelectTask?.(task.id);
-        });
-        return button2;
-      }));
+      list.replaceChildren(
+        ...tasks.map((task) => {
+          const button2 = el(
+            "button",
+            { type: "button", class: "side-task" },
+            el("span", {}, task.title),
+            task.status ? el("small", {}, task.status) : null
+          );
+          button2.addEventListener("click", () => {
+            selected = button2;
+            showThread(task.title);
+            back.focus();
+            options.onSelectTask?.(task.id);
+          });
+          return button2;
+        })
+      );
     },
     setMessages(messages) {
       const atEnd = thread.scrollHeight - thread.clientHeight - thread.scrollTop < 80;
-      thread.replaceChildren(...messages.map((message) => el(
-        "div",
-        {
-          class: "message",
-          role: "article",
-          "data-role": message.role,
-          "aria-label": message.role
-        },
-        message.text,
-        message.detail ? el("small", {}, message.detail) : null,
-        message.link ? el("a", { href: message.link.href, target: "_blank", rel: "noopener" }, message.link.label) : null
-      )));
+      thread.replaceChildren(
+        ...messages.map(
+          (message) => el(
+            "div",
+            { class: "message", role: "article", "data-role": message.role, "aria-label": message.role },
+            message.text,
+            message.detail ? el("small", {}, message.detail) : null,
+            message.link ? el("a", { href: message.link.href, target: "_blank", rel: "noopener" }, message.link.label) : null
+          )
+        )
+      );
       if (atEnd) thread.scrollTop = thread.scrollHeight;
     },
     setDraft(value) {
@@ -657,27 +739,30 @@ function sidebar(changed, alone = false) {
     const kept = "skalet.sidebar.session." + choice.harness;
     const session = localStorage.getItem(kept);
     let openedNow = "";
-    const turn = runTurn({
-      harness: choice.harness,
-      prompt: text,
-      ...choice.model ? { model: choice.model } : {},
-      ...choice.effort ? { effort: choice.effort } : {},
-      ...session ? { session } : {}
-    }, {
-      text: (said) => {
-        reply = { ...reply, text: said };
-        draw();
+    const turn = runTurn(
+      {
+        harness: choice.harness,
+        prompt: text,
+        ...choice.model ? { model: choice.model } : {},
+        ...choice.effort ? { effort: choice.effort } : {},
+        ...session ? { session } : {}
       },
-      tool: ({ tool, summary: summary2 }) => {
-        notes.push({ id: "tool" + notes.length, role: "note", text: summary2 || tool });
-        draw();
-      },
-      open: (url) => {
-        openedNow = url;
-        window.open(url, "_blank", "noopener");
-      },
-      session: (id) => localStorage.setItem(kept, id)
-    });
+      {
+        text: (said) => {
+          reply = { ...reply, text: said };
+          draw();
+        },
+        tool: ({ tool, summary: summary2 }) => {
+          notes.push({ id: "tool" + notes.length, role: "note", text: summary2 || tool });
+          draw();
+        },
+        open: (url) => {
+          openedNow = url;
+          window.open(url, "_blank", "noopener");
+        },
+        session: (id) => localStorage.setItem(kept, id)
+      }
+    );
     tools.running(turn.stop);
     const end = await turn.done.finally(() => tools.running(null));
     if (end.ended === "session-not-found") localStorage.removeItem(kept);
@@ -726,14 +811,16 @@ function sidebar(changed, alone = false) {
       status.lan ? "Keep guests out" : "Let guests in",
       "What can you do?"
     ];
-    chips.replaceChildren(...asks.map((ask2) => {
-      const chip = el("button", { type: "button", class: "chip" }, ask2);
-      chip.addEventListener("click", () => {
-        workspace.setDraft(ask2);
-        workspace.input.form?.requestSubmit();
-      });
-      return chip;
-    }));
+    chips.replaceChildren(
+      ...asks.map((ask2) => {
+        const chip = el("button", { type: "button", class: "chip" }, ask2);
+        chip.addEventListener("click", () => {
+          workspace.setDraft(ask2);
+          workspace.input.form?.requestSubmit();
+        });
+        return chip;
+      })
+    );
   }
   async function show(id) {
     const { sessions } = await api("/api/sessions");
@@ -741,7 +828,15 @@ function sidebar(changed, alone = false) {
     const session = sessions.find((one) => one.id === id);
     workspace.showThread(session?.title ?? "Skalet");
     const entries = session?.entries ?? [];
-    workspace.setMessages(entries.length ? entries.map(message) : [{ id: "empty", role: "note", text: id === SKALET ? "Ask for something below." : "Nothing has happened here yet." }]);
+    workspace.setMessages(
+      entries.length ? entries.map(message) : [
+        {
+          id: "empty",
+          role: "note",
+          text: id === SKALET ? "Ask for something below." : "Nothing has happened here yet."
+        }
+      ]
+    );
     await suggest();
     return sessions;
   }
@@ -749,11 +844,13 @@ function sidebar(changed, alone = false) {
     const { sessions } = await api("/api/sessions");
     showing = "";
     chips.replaceChildren();
-    workspace.setTasks(sessions.map((session) => ({
-      id: session.id,
-      title: session.title || session.id,
-      status: (session.entries.at(-1)?.text ?? "") + " \xB7 " + time(session.updated)
-    })));
+    workspace.setTasks(
+      sessions.map((session) => ({
+        id: session.id,
+        title: session.title || session.id,
+        status: (session.entries.at(-1)?.text ?? "") + " \xB7 " + time(session.updated)
+      }))
+    );
   }
   const opening = () => Promise.all([list().then(() => show(SKALET)), tools.load()]).then(() => workspace.input.focus(), showError);
   if (alone) {
@@ -771,7 +868,8 @@ function sidebar(changed, alone = false) {
     void opening();
   });
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && !event.defaultPrevented && !panel.hidden && !document.querySelector("dialog[open]")) close();
+    if (event.key === "Escape" && !event.defaultPrevented && !panel.hidden && !document.querySelector("dialog[open]"))
+      close();
   });
 }
 
@@ -779,35 +877,42 @@ function sidebar(changed, alone = false) {
 var dismissed = /* @__PURE__ */ new Set();
 async function showSuggestions(changed, app = "") {
   const bar = byId("suggestions");
-  const { suggestions } = await api("/api/suggestions" + (app ? "?app=" + encodeURIComponent(app) : ""));
+  const { suggestions } = await api(
+    "/api/suggestions" + (app ? "?app=" + encodeURIComponent(app) : "")
+  );
   const shown = suggestions.filter((suggestion) => !dismissed.has(suggestion.id));
   bar.hidden = shown.length === 0;
-  bar.replaceChildren(...shown.map((suggestion) => {
-    const item = el("div", { class: "suggestion" }, el("span", {}, suggestion.text));
-    const action = suggestion.action;
-    if (action) {
-      const run = el("button", { class: "primary" }, action.label);
-      run.addEventListener("click", () => {
-        run.disabled = true;
-        api(action.path, action.body ?? {}, action.method).then(() => {
-          dismissed.add(suggestion.id);
-          changed();
-        }, (error) => {
-          showError(error);
-          run.disabled = false;
+  bar.replaceChildren(
+    ...shown.map((suggestion) => {
+      const item = el("div", { class: "suggestion" }, el("span", {}, suggestion.text));
+      const action = suggestion.action;
+      if (action) {
+        const run = el("button", { class: "primary" }, action.label);
+        run.addEventListener("click", () => {
+          run.disabled = true;
+          api(action.path, action.body ?? {}, action.method).then(
+            () => {
+              dismissed.add(suggestion.id);
+              changed();
+            },
+            (error) => {
+              showError(error);
+              run.disabled = false;
+            }
+          );
         });
+        item.append(run);
+      }
+      const aside = el("button", { "aria-label": "Put this suggestion aside" }, "\xD7");
+      aside.addEventListener("click", () => {
+        dismissed.add(suggestion.id);
+        item.remove();
+        bar.hidden = bar.childElementCount === 0;
       });
-      item.append(run);
-    }
-    const aside = el("button", { "aria-label": "Put this suggestion aside" }, "\xD7");
-    aside.addEventListener("click", () => {
-      dismissed.add(suggestion.id);
-      item.remove();
-      bar.hidden = bar.childElementCount === 0;
-    });
-    item.append(aside);
-    return item;
-  }));
+      item.append(aside);
+      return item;
+    })
+  );
 }
 function hideSuggestions() {
   const bar = byId("suggestions");
@@ -836,11 +941,14 @@ async function start() {
   await renderApps(byId("apps"));
   addDialog(refresh);
   sidebar(refresh);
-  settings(() => version, (saved) => {
-    suggesting = saved.suggestions;
-    if (!suggesting) hideSuggestions();
-    refresh();
-  });
+  settings(
+    () => version,
+    (saved) => {
+      suggesting = saved.suggestions;
+      if (!suggesting) hideSuggestions();
+      refresh();
+    }
+  );
   document.addEventListener("skalet:opened", (event) => {
     if (suggesting && event instanceof CustomEvent && typeof event.detail === "string") {
       void showSuggestions(refresh, event.detail).catch(showError);

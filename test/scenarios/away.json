@@ -8,7 +8,13 @@
     { "act": "b", "action": 1 },
     { "expect": "a", "state": { "@b": 1 } },
     { "drop": "b" },
-    { "expect": "a", "members": [{ "name": "A", "away": false }, { "name": "B", "connected": false, "away": true }] },
+    {
+      "expect": "a",
+      "members": [
+        { "name": "A", "away": false },
+        { "name": "B", "connected": false, "away": true }
+      ]
+    },
     { "binary": "a", "to": 2, "channel": 16, "data": "kept" },
     { "binary": "a", "to": 2, "channel": 17, "data": "dropped", "unreliable": true },
     { "send": "a", "to": 2, "channel": 3, "data": "not kept" },

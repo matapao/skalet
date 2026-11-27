@@ -43,7 +43,8 @@ export class Interp<T> {
   sample(t: number): Sample<T> | null {
     const o = this.out;
     if (!this.count || !o) return null;
-    const n = this.size, newest = (this.head - 1 + n) % n;
+    const n = this.size,
+      newest = (this.head - 1 + n) % n;
     for (let k = 0; k < this.count; k++) {
       const i = (newest - k + n) % n;
       const ti = this.times[i]!;
@@ -54,7 +55,8 @@ export class Interp<T> {
           o.over = t - ti;
           return o;
         }
-        const j = (i + 1) % n, tj = this.times[j]!;
+        const j = (i + 1) % n,
+          tj = this.times[j]!;
         o.a = this.values[i]!;
         o.b = this.values[j]!;
         o.t = (t - ti) / (tj - ti);

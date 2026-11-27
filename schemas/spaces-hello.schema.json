@@ -8,8 +8,18 @@
     "space": { "type": "string", "pattern": "^[0-9a-f]{12}$" },
     "credential": {
       "oneOf": [
-        { "type": "object", "properties": { "resume": { "$ref": "#/$defs/secret" } }, "required": ["resume"], "additionalProperties": false },
-        { "type": "object", "properties": { "ticket": { "$ref": "#/$defs/secret" } }, "required": ["ticket"], "additionalProperties": false },
+        {
+          "type": "object",
+          "properties": { "resume": { "$ref": "#/$defs/secret" } },
+          "required": ["resume"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": { "ticket": { "$ref": "#/$defs/secret" } },
+          "required": ["ticket"],
+          "additionalProperties": false
+        },
         {
           "type": "object",
           "properties": {
