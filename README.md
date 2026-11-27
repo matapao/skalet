@@ -3,11 +3,11 @@
 [![Checks](https://github.com/matapao/skalet/actions/workflows/checks.yml/badge.svg)](https://github.com/matapao/skalet/actions/workflows/checks.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/matapao/skalet/badge)](https://scorecard.dev/viewer/?uri=github.com/matapao/skalet)
 
-Skalet is a host for web apps. It runs on a small box (a Raspberry Pi that can open its own Wi-Fi), on a laptop as a
-desktop app, and later on phones. People open its main page in a browser and use the apps installed on it, and the
-same Skalet behaves the same on every device. Skalet itself is one Go binary with no dependencies beyond Go's standard
-library, so it runs on a Raspberry Pi Zero 2 W (512 MB) without Node. Node is needed only for apps that are Node
-services, and for the sidebar's engine.
+Skalet is a host for web apps. It runs on a small box (a single-board computer that can open its own Wi-Fi), on a
+laptop as a desktop app, and later on phones. People open its main page in a browser and use the apps installed on it,
+and the same Skalet behaves the same on every device. Skalet itself is one Go binary with no dependencies beyond Go's
+standard library, so it runs on a board with 512 MB of memory, without Node. Node is needed only for apps that are
+Node services, and for the sidebar's engine.
 
 ## Setup
 
