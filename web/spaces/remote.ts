@@ -4,6 +4,7 @@
 // link is back, acts Skalet had not acked first, in the order sent. The token is kept in session storage, so a
 // reload resumes as well.
 import { checkChannel, checkTo, isMemberNumber, jsonText, utf8Length } from './checks.ts';
+import { SpaceClock } from './clock.ts';
 import { Emitter } from './emitter.ts';
 import { env, unref, type WebSocketConstructor } from './env.ts';
 import { Lane, type LaneSink } from './lane.ts';
@@ -62,7 +63,7 @@ export class RemoteSpace implements Space {
   #lastCode = 0;
   #retry: ReturnType<typeof setTimeout> | null = null;
   #note: { readonly reason: ClosedReason; readonly message: string } | null = null;
-  #sample = { at: 0, time: 0, rtt: 0 };
+  readonly #clock = new SpaceClock();
   #unwake: (() => void) | null = null;
   #ended = false;
   #first: { resolve(): void; reject(error: unknown): void } | null = null;
@@ -149,16 +150,12 @@ export class RemoteSpace implements Space {
     if (socket && this.status === 'connected' && this.features.includes(FEATURE.time)) {
       const t = env.clock();
       const r = record(await socket.request('space.time', { t }));
-      const time = r?.time;
-      if (typeof time !== 'number' || !Number.isFinite(time)) {
+      if (typeof r?.time !== 'number' || !Number.isFinite(r.time)) {
         throw new SpaceError('protocol', 'Spaces: Skalet sent a time this SDK cannot read.');
       }
-      const now = env.clock(),
-        rtt = Math.max(0, now - (typeof r?.t === 'number' ? r.t : t));
-      this.#sample = { at: now, time: time + rtt / 2, rtt };
+      this.#clock.heard(r.time, typeof r.t === 'number' ? r.t : t);
     }
-    const s = this.#sample;
-    return { time: s.time + (env.clock() - s.at), rtt: s.rtt };
+    return this.#clock.now();
   }
 
   /**
@@ -244,9 +241,7 @@ export class RemoteSpace implements Space {
     this.features = hello.features;
     this.limits = hello.limits;
     this.rules = hello.rules;
-    const now = env.clock(),
-      rtt = Math.max(0, now - sent);
-    this.#sample = { at: now, time: hello.time + rtt / 2, rtt };
+    this.#clock.heard(hello.time, sent);
     this.#token = hello.resume;
     saveToken(this.id, hello.resume);
     this.#settle(hello.ack);

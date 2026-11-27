@@ -1249,6 +1249,20 @@ function lengthBytes(len, unreliable) {
   return n;
 }
 
+// web/spaces/clock.ts
+var SpaceClock = class {
+  #sample = { at: 0, time: 0, rtt: 0 };
+  /** Skalet's time, in the answer to a request that left at sent (by env.clock()). */
+  heard(time, sent) {
+    const now = env.clock(), rtt = Math.max(0, now - sent);
+    this.#sample = { at: now, time: time + rtt / 2, rtt };
+  }
+  now() {
+    const s = this.#sample;
+    return { time: s.time + (env.clock() - s.at), rtt: s.rtt };
+  }
+};
+
 // web/spaces/outbox.ts
 var OFFLINE_BYTES = 1 << 20;
 function toOf(peer) {
@@ -1456,7 +1470,7 @@ var RemoteSpace = class _RemoteSpace {
   #lastCode = 0;
   #retry = null;
   #note = null;
-  #sample = { at: 0, time: 0, rtt: 0 };
+  #clock = new SpaceClock();
   #unwake = null;
   #ended = false;
   #first = null;
@@ -1533,15 +1547,12 @@ var RemoteSpace = class _RemoteSpace {
     if (socket && this.status === "connected" && this.features.includes(FEATURE.time)) {
       const t = env.clock();
       const r = record(await socket.request("space.time", { t }));
-      const time = r?.time;
-      if (typeof time !== "number" || !Number.isFinite(time)) {
+      if (typeof r?.time !== "number" || !Number.isFinite(r.time)) {
         throw new SpaceError("protocol", "Spaces: Skalet sent a time this SDK cannot read.");
       }
-      const now = env.clock(), rtt = Math.max(0, now - (typeof r?.t === "number" ? r.t : t));
-      this.#sample = { at: now, time: time + rtt / 2, rtt };
+      this.#clock.heard(r.time, typeof r.t === "number" ? r.t : t);
     }
-    const s = this.#sample;
-    return { time: s.time + (env.clock() - s.at), rtt: s.rtt };
+    return this.#clock.now();
   }
   /**
    * space.leave, then the socket closes at once with 1000: Skalet reads the request before the close, and a page that
@@ -1622,8 +1633,7 @@ var RemoteSpace = class _RemoteSpace {
     this.features = hello.features;
     this.limits = hello.limits;
     this.rules = hello.rules;
-    const now = env.clock(), rtt = Math.max(0, now - sent);
-    this.#sample = { at: now, time: hello.time + rtt / 2, rtt };
+    this.#clock.heard(hello.time, sent);
     this.#token = hello.resume;
     saveToken(this.id, hello.resume);
     this.#settle(hello.ack);
