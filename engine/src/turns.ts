@@ -153,7 +153,9 @@ export class Turns {
     }
     writeEvent(response, { name: 'done', data: done });
     response.end();
-    const outcome = done.cancelled ? 'cancelled' : done.ok ? 'answered' : 'failed';
+    let outcome = 'failed';
+    if (done.cancelled) outcome = 'cancelled';
+    else if (done.ok) outcome = 'answered';
     this.o.log?.(`Turn ${request.turn} on ${request.harness}: ${outcome}.`);
     await this.clear(made.folder, running.handle);
   }

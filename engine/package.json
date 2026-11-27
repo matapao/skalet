@@ -6,13 +6,15 @@
   "description": "Skalet's engine for its launcher sidebar: the owner's requests, run on Claude Code or Codex through Celler.",
   "type": "module",
   "engines": {
-    "node": ">=24.11.0"
+    "node": ">=26.13.1 <27",
+    "pnpm": ">=12.22.0 <13"
   },
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p . --noEmit",
-    "lint": "pnpm --dir .. exec oxlint --type-aware --deny-warnings engine/src engine/test engine/scripts",
-    "test": "node --test --test-timeout=60000 'test/**/*.test.ts'"
+    "lint": "pnpm --dir .. exec oxlint --type-aware --deny-warnings --report-unused-disable-directives engine/src engine/test engine/scripts",
+    "test": "node --test --test-randomize --test-timeout=60000 --import ./test/setup.ts 'test/**/*.test.ts'",
+    "test:coverage": "node --test --test-randomize --test-timeout=60000 --import ./test/setup.ts --experimental-test-coverage --test-coverage-exclude='test/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/**/*.test.ts'"
   },
   "dependencies": {
     "celler": "0.7.0"
@@ -22,5 +24,5 @@
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   },
-  "packageManager": "pnpm@11.28.9+sha512.35421cea2720eca3f5ad722b67e8ef18f4d3cd4745ed2fcfeb0dc288d4e9437fad3870d91ee6e83f268f0f6f7e0f62723317b19617bb45ee4333172ef51159f8"
+  "packageManager": "pnpm@12.22.0+sha512.894940a3d9a57dfa6fd373990fb4e41e09c2f2d76d982ed1d75275d39267f988fb4e2d40900cbe9921c68d97c67aa1a1096d276633db248f7b34927ac9ddb7a4"
 }

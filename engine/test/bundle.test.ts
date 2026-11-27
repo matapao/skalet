@@ -4,7 +4,7 @@
 // pin the lockfile holds, and no Codex CLI.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -15,6 +15,8 @@ import { Events } from './support.ts';
 
 const BUNDLE = fileURLToPath(new URL('../../internal/engine/dist/engine.mjs', import.meta.url));
 const LOCKFILE = fileURLToPath(new URL('../pnpm-lock.yaml', import.meta.url));
+/** Until the bundle is built (pnpm build here), there is none to test. */
+const unbuilt = !existsSync(BUNDLE) && 'no internal/engine/dist/engine.mjs: pnpm build in engine/ first';
 
 /** A port no one listens on now. */
 async function freePort(): Promise<number> {
@@ -26,7 +28,7 @@ async function freePort(): Promise<number> {
   return address.port;
 }
 
-test('the bundle holds a stand-in for the Claude Agent SDK, the pin the lockfile holds for it, and neither SDK binary', () => {
+test('the bundle holds a stand-in for the Claude Agent SDK, the pin the lockfile holds for it, and neither SDK binary', { skip: unbuilt }, () => {
   const bundle = readFileSync(BUNDLE, 'utf8');
   const lock =
     /\n {2}'@anthropic-ai\/claude-agent-sdk@(\d+\.\d+\.\d+)':\n {4}resolution: \{integrity: (sha512-[^}]+)\}/.exec(
@@ -44,7 +46,7 @@ test('the bundle holds a stand-in for the Claude Agent SDK, the pin the lockfile
   assert.match(bundle, /The packages this bundle holds, and their licences\./);
 });
 
-test('the bundle runs as Skalet runs it, and ends when Skalet closes its stdin', async (t) => {
+test('the bundle runs as Skalet runs it, and ends when Skalet closes its stdin', { skip: unbuilt }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'skalet-engine-bundle-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const port = await freePort();

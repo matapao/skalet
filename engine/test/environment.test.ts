@@ -6,7 +6,7 @@ import { readEnvironment } from '../src/environment.ts';
 
 const GIVEN = {
   SKALET_LISTEN_MAIN: '127.0.0.1:53124',
-  SKALET_PROXY_TOKEN: 'k3J9x0m2Q7vB1nZ8rT5yW4uE6iO0pA3sD9fG2hJ7kL1',
+  SKALET_PROXY_TOKEN: 'stand-in-proxy-token',
   SKALET_APP_PRIVATE: '/Users/kari/Library/Application Support/Skalet/apps/skalet-engine',
   SKALET_APP_DATA: '/Users/kari/.skalet/app-data/skalet-engine',
   SKALET_VERSION: '0.1.0',

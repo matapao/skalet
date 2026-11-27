@@ -9,7 +9,7 @@ Node 26 and pnpm 12. No framework. This file is for the people and coding agents
 ## Check your work
 
 - Setup: Node 26.13.1 (`.nvmrc`), pnpm 12.22.0 (`packageManager`; `npx -y pnpm@12.22.0` the first time, no corepack),
-  Go 1.27.4, then `pnpm install --frozen-lockfile` (in `desktop/` too, for the shell).
+  Go 1.27.4, then `pnpm install --frozen-lockfile` (in `desktop/` and `engine/` too, for those).
 - `pnpm check` must pass before you say a change works. It runs `typecheck` (tsc), `lint` (oxlint, knip),
   `format:check` (Prettier), `check:files` (500 lines a file, only these Markdown files, suppressions with reasons),
   `check:go` (gofmt, go mod, standard library only, vet, golangci-lint, deadcode, nilaway) and `test` (Go with
@@ -22,12 +22,13 @@ Node 26 and pnpm 12. No framework. This file is for the people and coding agents
 - After changing `web/`, `pnpm build` (CI runs `pnpm build --check`); after `engine/`, `pnpm --dir engine build`.
   `pnpm build:binaries linux/arm64` cross-compiles into `bin/`. In `desktop/`: `pnpm typecheck`, `pnpm lint`,
   `pnpm test`, and `pnpm test:e2e` (Electron, after `go build -o bin/skalet ./cmd/skalet` and `pnpm electron:fetch`).
+  In `engine/`: `pnpm typecheck`, `pnpm lint` and `pnpm test` (its bundle's tests wait for `pnpm build`).
 - Tests are deterministic. They run in random order with the seed printed; rerun one with
   `node --test --test-random-seed=<seed> …` or `go test -shuffle=<seed> …`. Every TypeScript test process starts with
-  `test/setup.ts` (the shell's own in `desktop/test/`): TZ=UTC, fast-check's fixed seed (`FC_SEED=<n>` to rerun or
-  explore), and no Web Storage (Node 26's sessionStorage would carry state from one test to the next). No retries, no
-  `.only`, no snapshots written in CI, no network beyond loopback, no model calls, no sleeps for timing. The shell's
-  e2e files are steps of one session and keep their order.
+  `test/setup.ts` (the shell's and the engine's own in their `test/`): TZ=UTC, fast-check's fixed seed
+  (`FC_SEED=<n>` to rerun or explore), and no Web Storage (Node 26's sessionStorage would carry state from one test to
+  the next). No retries, no `.only`, no snapshots written in CI, no network beyond loopback, no model calls, no sleeps
+  for timing. The shell's e2e files are steps of one session and keep their order.
 - Go parsers of outside input have fuzz targets (`FuzzXxx`, whose seeds `go test` runs); explore with
   `go test -run '^$' -fuzz '^FuzzRead$' ./internal/ws`. `fuzz.yml` fuzzes each weekly. TypeScript parsers have
   fast-check properties.

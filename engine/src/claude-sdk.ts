@@ -40,7 +40,8 @@ let loads = 0;
 function untilStopped(work: Promise<void>, signal?: AbortSignal): Promise<void> {
   if (!signal) return work;
   return new Promise<void>((resolve, reject) => {
-    const stop = () => reject(signal.reason);
+    // An aborted signal's reason is an AbortError unless whoever aborted it gave another.
+    const stop = () => reject(signal.reason instanceof Error ? signal.reason : new Error(String(signal.reason)));
     if (signal.aborted) {
       stop();
       return;
@@ -68,7 +69,8 @@ export class ClaudeSdk {
    */
   constructor(folder: string, o: { pin?: Pin | null; registry?: string; limits?: Partial<typeof LIMITS> } = {}) {
     this.folder = folder;
-    const pin = o.pin !== undefined ? o.pin : typeof SKALET_CLAUDE_SDK === 'undefined' ? null : SKALET_CLAUDE_SDK;
+    let pin = o.pin;
+    if (pin === undefined) pin = typeof SKALET_CLAUDE_SDK === 'undefined' ? null : SKALET_CLAUDE_SDK;
     if (pin && (!VERSION.test(pin.version) || !INTEGRITY.test(pin.integrity)))
       throw new Error('The Claude Agent SDK pin is not a version and a sha512 hash.');
     this.pin = pin;

@@ -27,7 +27,7 @@ const SEMGREP_LOCAL = []; // the repository's own rules, at the code's revision:
 const SEMGREP_REGISTRY = ['p/default', 'p/typescript', 'p/nodejs', 'p/golang']; // Semgrep's, as they are today: --live only
 const SEMGREP_OFF = []; // rule ids turned off everywhere: prefer a `nosemgrep` line with its reason
 const DOCKERFILES = ['Dockerfile'];
-const PNPM_PROJECTS = ['.', 'desktop']; // folders with a pnpm-lock.yaml of their own
+const PNPM_PROJECTS = ['.', 'desktop', 'engine']; // folders with a pnpm-lock.yaml of their own
 const SHELL_SCRIPTS = [];
 // Licences a package that ships with this one may carry (SPDX). Development tools are not checked.
 const LICENCES = ['MIT', 'ISC', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD', 'BlueOak-1.0.0', 'CC0-1.0', 'MPL-2.0', 'Unlicense', 'Python-2.0', 'CC-BY-4.0'];

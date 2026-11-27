@@ -36,6 +36,22 @@ updates:
       # The shell's code runs on Electron 45's Node, 24, so its types stay on 24.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+  - package-ecosystem: npm # the sidebar engine's own lockfile
+    directory: /engine
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-engine:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # The engine runs on the device's Node, or on Electron 45's, 24, in the desktop app, so its types stay on 24.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: gomod
     directory: /
     schedule:
