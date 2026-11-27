@@ -32,10 +32,10 @@ container image (`Dockerfile`) runs the Linux binary as nonroot, with one volume
 
 **The launcher** is the owner's page, on this device only: the apps, a sidebar with Skalet's own thread (ask for
 things in words) and each app's session, and the settings (the network for guests, the harnesses' sign-ins, the
-suggestions). The sidebar runs requests on Claude Code or Codex through Skalet's engine (`engine/`, with
-[Celler](https://github.com/matapao/celler) inside), which reaches Skalet only through the owner's tools.
+suggestions). The sidebar runs requests on the harness the owner picks, through Skalet's engine (`engine/`, a Node
+service that configures each run), which reaches Skalet only through the owner's tools.
 
-**Apps.** An app is a folder or an npm-style `.tgz` with a `skalet.json` at its top (`schemas/app.v0.schema.json`):
+**Apps.** An app is a folder or a `.tgz` package with a `skalet.json` at its top (`schemas/app.v0.schema.json`):
 static files, or a service Skalet starts (a Node entry, or native binaries for each platform). Each listener is for
 the `owner` (this device only) or the `lan` (guests on the network), and gets a port, so an origin, of its own. Skalet
 starts an app when it is first opened, restarts it after a crash, and keeps its log. Updating keeps its data; removing
@@ -50,8 +50,9 @@ Pages use `/.skalet/spaces.js` (it plays alone when no space is joined) and `/.s
 on it, which the MCP door serves them too. An app that hosts itself, outside a Skalet, gets the same Spaces from
 Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind its own listeners.
 
-**Harnesses.** Skalet finds Claude Code and Codex, shows whether you are signed in and runs their sign-ins, so you
-sign in once for every app. It hands their folders to the apps that ask, and sets no policies or limits on them.
+**Harnesses** are the programs on the device that run, schedule and control agents. Skalet finds them, shows whether
+you are signed in and runs their sign-ins, so you sign in once for every app. It hands their folders to the apps that
+ask, and sets no policies or limits on them.
 
 What to know:
 
@@ -60,8 +61,8 @@ What to know:
   `skalet` command. Guests reach only the door and the apps' `lan` listeners.
 - Pages never see harness sign-ins: only the services of apps that ask for a harness get its folder.
 - Apps on one Skalet share a host name, and cookies follow the host, not the port: keep sessions in HttpOnly cookies.
-- The LAN is plain HTTP, and space links are secrets: use Skalet on networks you trust. Behind Docker's port
-  publishing every client looks local, so publish the ports only on a trusted network.
+- The LAN is plain HTTP, and space links are secrets: use Skalet on networks you trust. In a container, every client
+  of a published port looks local, so publish the ports only on a trusted network.
 
 ## Develop
 
@@ -73,7 +74,7 @@ pnpm install --frozen-lockfile && pnpm check
 
 ## Security
 
-Report a vulnerability privately with GitHub's "Report a vulnerability" ([.github/SECURITY.md](.github/SECURITY.md)).
+Report a vulnerability privately, as [.github/SECURITY.md](.github/SECURITY.md) says.
 This is a hobby project: reports are handled on a best-effort basis, when time allows.
 
 ## License

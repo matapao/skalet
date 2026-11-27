@@ -88,7 +88,8 @@ Node 26 and pnpm 12. No framework. This file is for the people and coding agents
   query. An agent gets a place only through a grant its app asks for.
 - Every limit lives beside the code that enforces it, named, with Zirbel's value where it came from
   (`internal/spaces/limits.go`, `internal/apps/app.go`, `install.Default`).
-- The README and this file name only what Skalet itself uses.
+- The README speaks of concepts, runtimes and hardware, and names no other product; this file names only what Skalet
+  itself uses.
 
 Extending Spaces: most additions are plug-ins, and the scenarios in `test/scenarios/` are the bar every lane and
 transport passes.
