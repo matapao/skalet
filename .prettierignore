@@ -1,5 +1,6 @@
 # Generated, vendored or data files.
 internal/webui/dist/
+internal/engine/dist/
 node_modules/
 bin/
 desktop/dist/

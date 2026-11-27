@@ -14,7 +14,7 @@
     "typecheck": "tsc -p . --noEmit",
     "lint": "pnpm --dir .. exec oxlint --type-aware --deny-warnings --report-unused-disable-directives engine/src engine/test engine/scripts",
     "test": "node --test --test-randomize --test-timeout=60000 --import ./test/setup.ts 'test/**/*.test.ts'",
-    "test:coverage": "node --test --test-randomize --test-timeout=60000 --import ./test/setup.ts --experimental-test-coverage --test-coverage-exclude='test/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/**/*.test.ts'"
+    "test:coverage": "node --test --test-randomize --test-timeout=60000 --import ./test/setup.ts --experimental-test-coverage --test-coverage-exclude='test/**' --test-coverage-exclude='../internal/engine/dist/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/**/*.test.ts'"
   },
   "dependencies": {
     "celler": "0.7.0"
