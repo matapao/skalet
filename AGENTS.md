@@ -1,10 +1,10 @@
 # Working on Skalet
 
-Skalet is a host for web apps, on a small box (a Raspberry Pi Zero 2 W and up), a laptop as a desktop app, and later
-phones. It is one Go binary (Go 1.27, standard library only) in `cmd/` and `internal/`; browser TypeScript in `web/`,
-built with esbuild and embedded; the Electron shell in `desktop/`; and the sidebar's engine in `engine/`, a Node service
-with Celler inside, bundled and embedded. `desktop/` and `engine/` are pnpm projects of their own. The tooling runs on
-Node 26 and pnpm 12. No framework. This file is for the people and coding agents who change Skalet.
+Skalet is a host for web apps. It is one Go binary (Go 1.27, standard library only) in `cmd/` and `internal/`; browser
+TypeScript in `web/`, built with esbuild and embedded; the Electron shell in `desktop/`; and the sidebar's engine in
+`engine/`, a Node service with Celler inside, bundled and embedded. `desktop/` and `engine/` are pnpm projects of their
+own. The tooling runs on Node 26 and pnpm 12. No framework. This file is for the people and coding agents who change
+Skalet.
 
 ## Check your work
 
@@ -88,8 +88,8 @@ Node 26 and pnpm 12. No framework. This file is for the people and coding agents
   query. An agent gets a place only through a grant its app asks for.
 - Every limit lives beside the code that enforces it, named, with Zirbel's value where it came from
   (`internal/spaces/limits.go`, `internal/apps/app.go`, `install.Default`).
-- The README speaks of concepts, runtimes and kinds of hardware, and names no product; this file names only what
-  Skalet itself uses.
+- The README speaks of concepts and runtimes, and names no product; this file names only what Skalet itself uses.
+  Neither talks of hardware.
 
 Extending Spaces: most additions are plug-ins, and the scenarios in `test/scenarios/` are the bar every lane and
 transport passes.
