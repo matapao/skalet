@@ -2,6 +2,7 @@
 // Skalet this is. Everything that isn't an app lives here, out of the way of the apps.
 import { api } from '../shared/api.ts';
 import { byId, dialogById, el, showError } from '../shared/dom.ts';
+import { connectAnother } from './desktop.ts';
 import { renderRuntimes } from './runtimes.ts';
 
 export type Status = { name: string; lan: boolean; door: string | null; suggestions: boolean };
@@ -36,11 +37,41 @@ function doorLine(status: Status) {
     : el('p', { class: 'muted' }, 'Only this device reaches Skalet.');
 }
 
+/** In the desktop app: another Skalet, on another computer, opened in a window of its own over SSH, with the key the
+ *  person has for that computer. */
+function another(connect: (destination: string) => void) {
+  const input = el('input', {
+    type: 'text',
+    id: 'another-skalet',
+    placeholder: 'user@host',
+    autocomplete: 'off',
+    spellcheck: 'false',
+  });
+  const form = el(
+    'form',
+    { class: 'another' },
+    el('label', { for: 'another-skalet' }, 'Its computer, as SSH reaches it:'),
+    input,
+    el('button', { type: 'submit' }, 'Connect'),
+  );
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    const destination = input.value.trim();
+    if (destination) connect(destination);
+  });
+  return group(
+    'Another Skalet',
+    el('p', { class: 'muted' }, 'A Skalet on another computer opens in a window of its own, through SSH and your key.'),
+    form,
+  );
+}
+
 /** Wires the gear. changed runs once a setting the page shows has changed. */
 export function settings(version: () => string, changed: (status: Status) => void) {
   const dialog = dialogById('settings');
   const body = byId('settings-body');
   const runtimes = el('div', {}, el('p', { class: 'muted' }, 'Looking for them…'));
+  const connect = connectAnother();
 
   async function fill() {
     const status = await api<Status>('/api/settings');
@@ -73,6 +104,7 @@ export function settings(version: () => string, changed: (status: Status) => voi
           save({ suggestions }),
         ),
       ),
+      ...(connect ? [another(connect)] : []),
       group('About', el('p', { class: 'muted' }, status.name + ' · ' + version())),
     );
   }

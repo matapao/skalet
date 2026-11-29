@@ -14,6 +14,7 @@ import {
   type WebPreferences,
 } from 'electron';
 import { frame, readInset, type Inset } from './layout.js';
+import { sshDestination } from './remote.js';
 import { pageOrigin, place } from './routes.js';
 
 /** What the launcher is told: the pages open, by origin, with their titles, and the one shown (null: the launcher). */
@@ -31,11 +32,20 @@ export type Pages = {
   ready(): boolean;
 };
 
-export type PageOptions = { launcher: string; webPreferences: WebPreferences; backgroundColor: string };
+export type PageOptions = {
+  launcher: string;
+  webPreferences: WebPreferences;
+  backgroundColor: string;
+  /** Opens another Skalet, by its SSH destination, in a window of its own. */
+  connect: (destination: string) => void;
+};
 
 type Page = { view: WebContentsView; origin: string };
 
-export function appPages(window: BrowserWindow, { launcher, webPreferences, backgroundColor }: PageOptions): Pages {
+export function appPages(
+  window: BrowserWindow,
+  { launcher, webPreferences, backgroundColor, connect }: PageOptions,
+): Pages {
   const pages = new Map<string, Page>();
   const origins = new WeakMap<WebContents, string>();
   let shown: string | null = null;
@@ -120,6 +130,10 @@ export function appPages(window: BrowserWindow, { launcher, webPreferences, back
   ipc.on('desktop:close', (event, origin: unknown) => {
     const page = fromLauncher(event) ? pages.get(pageOrigin(origin, launcher) ?? '') : undefined;
     page?.view.webContents.close({ waitForBeforeUnload: true });
+  });
+  ipc.on('desktop:connect', (event, destination: unknown) => {
+    const checked = fromLauncher(event) ? sshDestination(destination) : undefined;
+    if (checked) connect(checked);
   });
   ipc.on('desktop:inset', (event, top: unknown, right: unknown) => {
     const inset = fromLauncher(event) ? readInset(top, right) : undefined;

@@ -7,7 +7,10 @@
 // address opens in the system browser, and other schemes are refused (routes.ts). Every window and page is sandboxed, with context isolation, no Node integration, no
 // <webview> and no Web Bluetooth, and pages get no permission but fullscreen, and no device; the launcher's page in the
 // main window alone has a preload, its way to its pages (preload.cts). Quitting stops the Skalet this shell started,
-// after asking while its apps report work in progress; a signal quits without asking.
+// after asking while its apps report work in progress; a signal quits without asking. Run as --connect=<user@host>, an
+// instance shows the Skalet on another computer instead, reached over the person's own SSH, in a profile of its own
+// (remote.ts); quitting it ends the connection and leaves that Skalet running.
+import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
@@ -22,10 +25,22 @@ import {
 } from 'electron';
 import { mayQuit, startCore, type Core } from './core.js';
 import { appPages, type Pages } from './pages.js';
+import { connectCore, sshDestination } from './remote.js';
 import { mayNavigate, opening, pageGoing, place } from './routes.js';
 
-// Chromium's profile goes apart from Skalet's account folder, which has the app's name in the same place.
-app.setPath('userData', process.env.SKALET_DESKTOP_DATA || path.join(app.getPath('appData'), 'Skalet Desktop'));
+/** The Skalet on another computer this instance shows, by its SSH destination (--connect=user@host); else its own. */
+const CONNECT = '--connect=';
+const connectArg = process.argv.find((arg) => arg.startsWith(CONNECT))?.slice(CONNECT.length);
+const connecting = connectArg === undefined ? undefined : sshDestination(connectArg);
+
+// Chromium's profile goes apart from Skalet's account folder, which has the app's name in the same place. A Skalet on
+// another computer has a profile of its own, so its apps' storage never meets this computer's apps' on the same ports,
+// and an instance of its own, for its own single-instance claim.
+const profile = process.env.SKALET_DESKTOP_DATA || path.join(app.getPath('appData'), 'Skalet Desktop');
+app.setPath(
+  'userData',
+  connecting ? path.join(profile, 'Connected', connecting.replaceAll(/[^A-Za-z0-9.@_-]/g, '_')) : profile,
+);
 app.enableSandbox();
 
 /** The skalet binary: inside the packed app, or the checkout's bin/ when the shell runs from desktop/. */
@@ -85,15 +100,28 @@ function showLauncher() {
   const { webPreferences } = windowOptions;
   main = new BrowserWindow({
     ...windowOptions,
-    title: 'Skalet',
+    title: connecting ? 'Skalet · ' + connecting : 'Skalet',
     backgroundColor,
     webPreferences: { ...webPreferences, preload: PRELOAD },
   });
   launcherPages.add(main.webContents);
-  pages = appPages(main, { launcher: origin, webPreferences: webPreferences ?? {}, backgroundColor });
+  // A window on another computer's Skalet says whose it is, whatever its page's title.
+  if (connecting) main.on('page-title-updated', (event) => event.preventDefault());
+  pages = appPages(main, {
+    launcher: origin,
+    webPreferences: webPreferences ?? {},
+    backgroundColor,
+    connect: openConnection,
+  });
   main.loadURL(origin + '/').catch((error: Error & { code?: string }) => {
     if (error.code !== 'ERR_ABORTED') fail(`The launcher at ${origin} did not load: ${error.message}`);
   });
+}
+
+/** Opens another Skalet, by its SSH destination, in an instance of this shell of its own (--connect). */
+function openConnection(destination: string) {
+  const args = [...(app.isPackaged ? [] : [app.getAppPath()]), CONNECT + destination];
+  spawn(process.execPath, args, { detached: true, stdio: 'ignore' }).unref();
 }
 
 /** Shows an app's page in the main window, which opens again first if it was closed. */
@@ -186,21 +214,35 @@ async function start() {
   );
   session.defaultSession.setPermissionCheckHandler((_contents, permission) => PERMITTED.has(permission));
   session.defaultSession.setDevicePermissionHandler(() => false);
-  if (!app.isPackaged && !existsSync(BINARY)) {
+  if (connectArg !== undefined && !connecting) {
+    fail(`${connectArg} isn't an SSH destination this app connects to: user@host, or host.`);
+    return;
+  }
+  if (!connecting && !app.isPackaged && !existsSync(BINARY)) {
     fail(`There is no ${BINARY}. Build it in the repository: go build -o bin/skalet ./cmd/skalet`);
     return;
   }
-  starting = startCore({
-    binary: BINARY,
-    node: process.execPath,
-    onExit: (code, signal) => {
-      if (!quitting) fail(`Skalet stopped (${signal ?? `exit code ${code}`}).`);
-    },
-  });
+  starting = connecting
+    ? connectCore({
+        destination: connecting,
+        onExit: () => {
+          if (!quitting) fail(`The connection to ${connecting} ended.`);
+        },
+      })
+    : startCore({
+        binary: BINARY,
+        node: process.execPath,
+        onExit: (code, signal) => {
+          if (!quitting) fail(`Skalet stopped (${signal ?? `exit code ${code}`}).`);
+        },
+      });
   try {
-    origin = (await starting).launcher;
+    const core = await starting;
+    origin = core.launcher;
+    // Every request, to loopback too, goes through the connection: the other computer's 127.0.0.1 is its Skalet's.
+    if (core.proxy) await session.defaultSession.setProxy({ proxyRules: core.proxy, proxyBypassRules: '<-loopback>' });
   } catch (error) {
-    fail(`Skalet did not start: ${(error as Error).message}`);
+    fail(connecting ? (error as Error).message : `Skalet did not start: ${(error as Error).message}`);
     return;
   }
   showLauncher();

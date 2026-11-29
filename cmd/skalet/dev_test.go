@@ -136,3 +136,17 @@ func TestDevSeesChangesButNotInWhatItSkips(t *testing.T) {
 		t.Fatal("a folder that is gone looks like one that is there")
 	}
 }
+
+// TestAddressSaysWhenNoSkaletRuns: with no Skalet on the data folder, skalet address says so and prints nothing.
+func TestAddressSaysWhenNoSkaletRuns(t *testing.T) {
+	var out, errs bytes.Buffer
+	if code := run([]string{"address", "--data", t.TempDir()}, &out, &errs); code != 1 || out.Len() != 0 {
+		t.Fatalf("exit %d, printed %q", code, out.String())
+	}
+	if !strings.Contains(errs.String(), "no Skalet runs on this data folder") {
+		t.Fatal(errs.String())
+	}
+	if code := run([]string{"address", "extra"}, &out, &errs); code != 1 {
+		t.Fatal("an argument it doesn't take was taken")
+	}
+}

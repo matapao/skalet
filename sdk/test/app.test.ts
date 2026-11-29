@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import fc from 'fast-check';
 import { endWithSkalet, NotInSkalet, skaletApp } from '../src/index.ts';
 
-const TOKEN = '0123456789abcdef0123456789abcdef';
+const TOKEN = 'stand-in-proxy-token';
 const ENV = {
   SKALET_VERSION: '0.1.0',
   SKALET_APP_ID: 'notes',

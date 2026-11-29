@@ -247,6 +247,12 @@ function pageName(page, app) {
 }
 
 // web/launcher/desktop.ts
+function connectAnother() {
+  const value = Reflect.get(window, "skaletDesktop");
+  if (typeof value !== "object" || value === null) return void 0;
+  const connect = Reflect.get(value, "connect");
+  return typeof connect === "function" ? (destination) => void Reflect.apply(connect, value, [destination]) : void 0;
+}
 function shell() {
   const value = Reflect.get(window, "skaletDesktop");
   if (typeof value !== "object" || value === null) return void 0;
@@ -473,10 +479,37 @@ function doorLine(status) {
     "."
   ) : el("p", { class: "muted" }, "Only this device reaches Skalet.");
 }
+function another(connect) {
+  const input = el("input", {
+    type: "text",
+    id: "another-skalet",
+    placeholder: "user@host",
+    autocomplete: "off",
+    spellcheck: "false"
+  });
+  const form = el(
+    "form",
+    { class: "another" },
+    el("label", { for: "another-skalet" }, "Its computer, as SSH reaches it:"),
+    input,
+    el("button", { type: "submit" }, "Connect")
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const destination = input.value.trim();
+    if (destination) connect(destination);
+  });
+  return group(
+    "Another Skalet",
+    el("p", { class: "muted" }, "A Skalet on another computer opens in a window of its own, through SSH and your key."),
+    form
+  );
+}
 function settings(version, changed) {
   const dialog = dialogById("settings");
   const body = byId("settings-body");
   const runtimes2 = el("div", {}, el("p", { class: "muted" }, "Looking for them\u2026"));
+  const connect = connectAnother();
   async function fill2() {
     const status = await api("/api/settings");
     let door = doorLine(status);
@@ -511,6 +544,7 @@ function settings(version, changed) {
           (suggestions) => save({ suggestions })
         )
       ),
+      ...connect ? [another(connect)] : [],
       group("About", el("p", { class: "muted" }, status.name + " \xB7 " + version()))
     );
   }

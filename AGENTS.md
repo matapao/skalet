@@ -87,7 +87,9 @@ framework. This file is for the people and coding agents who change Skalet.
 - Validate every external input against `schemas/`: manifests, API bodies, space messages, local socket messages.
 - Every change comes with a test. Contract tests wherever two implementations must agree: the Go kernel and the SDK's
   solo space, the JSON and binary lanes, every Spaces transport, Skalet's runtime finding and the core's.
-- Owner surfaces bind to loopback only (the launcher on 127.0.0.1:4100 or the next free port). Guests reach the door
+- Owner surfaces bind to loopback only (the launcher on 127.0.0.1:4100 or the next free port); from another computer,
+  the owner reaches them over their own SSH, which the desktop app holds open as a SOCKS proxy for a window of its
+  own (`desktop/src/remote.ts`): Skalet opens nothing more for it. Guests reach the door
   (4101) and apps' `lan` fronts, nothing else, and only while the LAN is on (off by default).
 - Every front checks `Host`, refuses state-changing requests and upgrades from other origins (`null` included), and
   serves `/.well-known/skalet` and `/.skalet/` itself. An app keeps its ports (4110–4999) for good: a port is an

@@ -19,7 +19,7 @@
     "start": "node node_modules/electron/cli.js .",
     "test": "tsc -p . && node --test --test-randomize --import ./dist/test/setup.js 'dist/test/*.test.js'",
     "test:coverage": "tsc -p . && node --test --test-randomize --import ./dist/test/setup.js --experimental-test-coverage --test-coverage-include='dist/src/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'dist/test/*.test.js'",
-    "test:e2e": "tsc -p . && node --test --test-concurrency=1 --test-timeout=120000 --import ./dist/test/setup.js dist/test/app.js dist/test/launcher.js",
+    "test:e2e": "tsc -p . && node --test --test-concurrency=1 --test-timeout=120000 --import ./dist/test/setup.js dist/test/app.js dist/test/launcher.js dist/test/remote.js",
     "pack:app": "node scripts/pack.mjs --dir",
     "test:packed": "node --test --test-timeout=120000 --import ./dist/test/setup.js dist/test/packed.js"
   },

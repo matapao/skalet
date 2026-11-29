@@ -27,6 +27,8 @@ Commands:
   remove <id>            remove an app; its data moves aside (--purge: removed too)
   start|stop|restart <id>
   logs <id>              an app's log
+  address                the launcher's address of the Skalet that runs on this data folder: what the desktop app
+                         asks a Skalet on another computer, over SSH, before it reaches it
   dev <folder>           an app while it is made: installed from the folder, its data kept, started, and installed
                          again whenever a file there changes, until Ctrl-C
   spaces --manifest <skalet.json> [--url listener=http://host:port]
@@ -56,6 +58,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = appCommand(command, args, stdout, stderr)
 	case "dev":
 		err = devCommand(args, stdout, stderr)
+	case "address":
+		err = addressCommand(args, stdout, stderr)
 	case "spaces":
 		err = spacesCommand(args, stdout, stderr)
 	case "version":

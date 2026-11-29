@@ -20,8 +20,11 @@ const ERRORS_KEPT = 4000;
 export type Core = {
   /** The launcher's origin, such as http://127.0.0.1:4100. */
   launcher: string;
-  /** Whether this shell started it. A Skalet that already owned the data folder is left running. */
+  /** Whether this shell started it. A Skalet that already owned the data folder is left running, and so is one on
+   *  another computer (remote.ts). */
   owned: boolean;
+  /** For a Skalet on another computer: the proxy every request goes through (remote.ts). */
+  proxy?: string;
   /** Ends a Skalet this shell started: SIGTERM, then SIGKILL if it is still running after the grace period. */
   stop(): Promise<void>;
 };

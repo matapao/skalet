@@ -154,3 +154,27 @@ func fingerprint(root string) string {
 	}
 	return hex.EncodeToString(sum.Sum(nil))
 }
+
+// addressCommand prints the launcher's address of the Skalet that runs on the data folder: what Skalet's desktop app
+// asks a Skalet on another computer, over SSH, before it reaches that launcher through the same connection.
+func addressCommand(args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("address", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	data := flags.String("data", "", "the data folder (default SKALET_DATA or ~/.skalet)")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() != 0 {
+		return errors.New("skalet address takes no argument; see skalet help")
+	}
+	dir, err := paths.DataDir(*data)
+	if err != nil {
+		return err
+	}
+	address, ok := running(context.Background(), paths.Data(dir))
+	if !ok {
+		return errors.New("no Skalet runs on this data folder: start one with skalet serve")
+	}
+	_, _ = fmt.Fprintln(stdout, address)
+	return nil
+}

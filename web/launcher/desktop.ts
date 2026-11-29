@@ -15,6 +15,15 @@ type Shell = {
   onPages(listener: (pages: unknown) => void): void;
 };
 
+/** The desktop app's way to open another Skalet, by its SSH destination, in a window of its own; undefined in a browser,
+ *  or in a desktop app from before it could. */
+export function connectAnother(): ((destination: string) => void) | undefined {
+  const value: unknown = Reflect.get(window, 'skaletDesktop');
+  if (typeof value !== 'object' || value === null) return undefined;
+  const connect: unknown = Reflect.get(value, 'connect');
+  return typeof connect === 'function' ? (destination) => void Reflect.apply(connect, value, [destination]) : undefined;
+}
+
 /** The shell's way, when the launcher runs in the desktop app's main window. */
 function shell(): Shell | undefined {
   const value: unknown = Reflect.get(window, 'skaletDesktop');

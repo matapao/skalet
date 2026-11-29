@@ -28,7 +28,14 @@ apps open too, each below the launcher's bar on its own origin. The container im
 ./skalet install examples/static-hello
 ./skalet list                  # and update, remove, start, stop, logs, version
 ./skalet dev my-app            # an app while it is made: installed again as its folder changes, its data kept
+./skalet address               # this Skalet's launcher, which the desktop app asks over SSH from another computer
 ```
+
+**Another computer.** A Skalet without a screen of its own runs `skalet serve` there. The desktop app opens it in a
+window of its own (Settings, Another Skalet: `user@host`) over SSH, with your key: the window's traffic goes through
+that connection, so the other Skalet's launcher and apps stay on its own computer's loopback. Only SSH's port crosses
+the network: on one that lets few ports through, give its SSH another one (`user@host:443`); on one that keeps its
+devices apart, put both computers on a private network, a VPN.
 
 **The launcher** is the owner's view of a Skalet, in the desktop app: the apps, a sidebar with Skalet's own thread (ask for
 things in words) and each app's session, and the settings (the network for guests, the runtimes' sign-ins, the

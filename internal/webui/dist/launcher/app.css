@@ -617,6 +617,20 @@ dialog::backdrop {
   border-radius: 6px;
   background: var(--card);
 }
+.another {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.another label {
+  flex-basis: 100%;
+  font-size: 0.9rem;
+}
+.another input {
+  flex: 1;
+  min-width: 12rem;
+}
 
 /* web/launcher/sidebar.css */
 .sidebar {
