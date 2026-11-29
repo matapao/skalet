@@ -2,17 +2,19 @@
 # - RFC 6455's sample WebSocket key ('the sample nonce'), which tests send as a handshake;
 # - the commits that brought the engine's tests and the SDK's, whose stand-in proxy tokens for a test looked like real
 #   ones (each is 'stand-in-proxy-token' since);
-# - the address with a user and password in it that the desktop shell's tests make sure it refuses;
+# - the addresses with a user and password in them that the desktop shell's and the endpoint check's tests make sure
+#   they refuse;
+# - the mark `skalet system` plans hold in place of the random password Windows' net user is given when the step runs;
 # - the made-up database addresses the core's tests throw;
 # - the name of the variable that holds an inference endpoint's key (SKALET_INFERENCE_KEY_<id>), never a key itself.
 [extend]
 useDefault = true
 
 [[allowlists]]
-description = "RFC 6455's sample WebSocket key, the engine's and the SDK's first stand-in proxy tokens, and an address the shell refuses"
+description = "RFC 6455's sample WebSocket key, the engine's and the SDK's first stand-in proxy tokens, addresses the shell and the endpoint check refuse, and the system plans' password mark"
 # Any of them (condition OR, the default): a line that matches, or that commit.
 regexTarget = "line"
-regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''', ''''http://user:secret@127\.0\.0\.1:41000'''']
+regexes = ['''dGhlIHNhbXBsZSBub25jZQ==''', ''''http://user:secret@127\.0\.0\.1:41000'''', '''"http://user:pw@x"''', '''const password = "\\x00password"''']
 commits = ["93adaecebedd8de7547eb55f275879533349b7fe", "5b9372bc39f9459e937b33c08b2c39ff1cb5b6e9"]
 
 [[allowlists]]

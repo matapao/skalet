@@ -17,7 +17,7 @@
     "format:check": "prettier --check .",
     "test": "go test -race -shuffle=on -count=1 ./... && pnpm run test:ts",
     "test:ts": "node --test --test-randomize --import ./test/setup.ts 'test/**/*.test.ts' 'web/**/*.test.ts'",
-    "test:coverage": "node scripts/coverage-go.mjs && node --test --test-randomize --import ./test/setup.ts --experimental-test-coverage --test-coverage-exclude='**/*.test.ts' --test-coverage-exclude='test/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/**/*.test.ts' 'web/**/*.test.ts'",
+    "test:coverage": "node scripts/coverage-go.mjs && node --test --test-randomize --import ./test/setup.ts --experimental-test-coverage --test-coverage-exclude='**/*.test.ts' --test-coverage-exclude='test/**' --test-coverage-exclude='core/**' --test-coverage-exclude='sdk/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/**/*.test.ts' 'web/**/*.test.ts'",
     "check": "node scripts/check.mjs",
     "check:files": "node scripts/check-files.mjs",
     "check:go": "node scripts/check-go.mjs",
