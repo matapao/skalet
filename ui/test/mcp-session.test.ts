@@ -216,3 +216,96 @@ test('a provider whose endpoint cannot bind rejects its start; one that names no
   await assert.rejects(startUi({ catalogIds: [] }), /names the catalogs/);
   await assert.rejects(startUi({ catalogIds: [''] }), /names the catalogs/);
 });
+
+const dataAt = (surfaceId: string, path: string | undefined, value: unknown) => ({
+  version: 'v0.9',
+  updateDataModel: { surfaceId, ...(path === undefined ? {} : { path }), value },
+});
+
+test("the host sends surfaces and data of its own, each change said to be the host's, and a restore told to no one", async () => {
+  const ui = await startUi({ hostPaths: ['/results'] });
+  const changes: SurfaceChange[] = [];
+  const session = ui.open({ onSurface: (c) => changes.push(c) });
+  const { mcp, json } = await mcpClient(session.mcpServer.url);
+  try {
+    // restored after a restart: the window has it already, so onSurface is not told, and the agent sees it as before
+    assert.deepEqual(session.send(hello('task'), { notify: false }), { ok: true, value: ['task'] });
+    assert.equal(changes.length, 0);
+    assert.deepEqual((await json('a2ui_surfaces', {})).messages, session.snapshot());
+    // what the host fills from its own records, in a place only it writes
+    assert.deepEqual(session.send([dataAt('task', '/results/r3', { total: 12 })]), { ok: true, value: ['task'] });
+    assert.equal(changes[0]?.from, 'host');
+    assert.deepEqual(changes[0]?.surfaces[0]?.data, { results: { r3: { total: 12 } } });
+    // the host's sends are checked as the agent's are, all or none
+    const bad = session.send([dataAt('task', '/results/r4', 1), dataAt('nowhere', '/x', 1)]);
+    assert.equal(bad.ok, false);
+    assert.deepEqual(session.surfaces()[0]?.data, { results: { r3: { total: 12 } } }, 'nothing of it applied');
+    assert.equal(session.send('not messages').ok, false);
+    // the agent's own sends are the agent's
+    await json('a2ui_send', { messages: [dataAt('task', '/note', 'checked')] });
+    assert.equal(changes.at(-1)?.from, 'agent');
+  } finally {
+    await mcp.close();
+    await ui.close();
+  }
+});
+
+test('the agent reads the places the host keeps and never writes them: at, inside or holding one, and nothing of such a send applies', async () => {
+  const ui = await startUi({ hostPaths: ['/results', '/records/open'] });
+  const session = ui.open();
+  const { mcp, call, json } = await mcpClient(session.mcpServer.url);
+  try {
+    assert.match(
+      mcp.getInstructions() ?? '',
+      /fills these places of the data model itself: \/results, \/records\/open/,
+    );
+    const send = (await mcp.listTools()).tools.find((t) => t.name === 'a2ui_send');
+    assert.match(send?.description ?? '', /\/results, \/records\/open/);
+    await json('a2ui_send', { messages: hello('task') });
+    session.send([dataAt('task', '/results/r3', 7)]);
+    for (const path of [
+      '/results',
+      '/results/r3',
+      '/results/r3/total',
+      '/records',
+      '/records/open/x',
+      '/',
+      undefined,
+    ]) {
+      const refused = await call('a2ui_send', { messages: [dataAt('task', path, 1)] });
+      assert.equal(refused.ok, false, String(path));
+      assert.match(refused.text, /is the host's \(it keeps \/results, \/records\/open\): read it, and write elsewhere/);
+    }
+    // places beside them are the agent's
+    for (const path of ['/resultsheet', '/records/closed', '/note'])
+      await json('a2ui_send', { messages: [dataAt('task', path, 2)] });
+    // one refused message keeps the rest of its send from applying
+    const mixed = await call('a2ui_send', {
+      messages: [dataAt('task', '/summary', 'x'), dataAt('task', '/results/r9', 9)],
+    });
+    assert.equal(mixed.ok, false);
+    const data = session.surfaces()[0]?.data as Record<string, unknown>;
+    assert.equal('summary' in data, false);
+    assert.deepEqual(data.results, { r3: 7 }, "the host's data as the host wrote it");
+  } finally {
+    await mcp.close();
+    await ui.close();
+  }
+});
+
+test("startUi takes only places of the data model as the host's: a JSON Pointer, never / itself, few and short", async () => {
+  for (const hostPaths of [
+    ['/'],
+    ['results'],
+    ['/results/'],
+    ['//x'],
+    [''],
+    Array.from({ length: 17 }, (_, i) => `/p${i}`),
+    ['/' + 'x'.repeat(200)],
+  ])
+    await assert.rejects(
+      startUi({ hostPaths }),
+      /hostPaths names at most 16 places/,
+      JSON.stringify(hostPaths).slice(0, 40),
+    );
+});

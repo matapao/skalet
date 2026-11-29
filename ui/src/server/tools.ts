@@ -18,8 +18,16 @@ const text = (t: string, isError = false) => ({
 });
 
 /** The MCP server for one session: a new one for each request, as the handler asks, over the session's own state. */
-export function serverFor(session: SurfaceSession, capabilities: () => Record<string, unknown>): McpServer {
-  const server = new McpServer({ name: 'ui', version: '0.3.0' }, { instructions: INSTRUCTIONS });
+export function serverFor(
+  session: SurfaceSession,
+  capabilities: () => Record<string, unknown>,
+  hostPaths: readonly string[] = [],
+): McpServer {
+  // The places the host fills itself, said to the agent: bind to them and read them, never write them.
+  const kept = hostPaths.length
+    ? ` The host fills these places of the data model itself: ${hostPaths.join(', ')}. Bind your components to them to show what is there; an updateDataModel at, inside or holding one is refused.`
+    : '';
+  const server = new McpServer({ name: 'ui', version: '0.3.1' }, { instructions: INSTRUCTIONS + kept });
   server.registerTool(
     'a2ui_capabilities',
     {
@@ -33,7 +41,7 @@ export function serverFor(session: SurfaceSession, capabilities: () => Record<st
   server.registerTool(
     'a2ui_send',
     {
-      description: `Send the window A2UI ${A2UI_VERSION} server-to-client messages, in order, exactly as A2UI defines them: createSurface (a catalog the window draws), updateComponents, updateDataModel, deleteSurface. Checked whole against A2UI's schema and the window: if one is wrong, none applies, and the result says which and why. Returns the surfaces there are after them.`,
+      description: `Send the window A2UI ${A2UI_VERSION} server-to-client messages, in order, exactly as A2UI defines them: createSurface (a catalog the window draws), updateComponents, updateDataModel, deleteSurface. Checked whole against A2UI's schema and the window: if one is wrong, none applies, and the result says which and why. Returns the surfaces there are after them.${kept}`,
       inputSchema: z.strictObject({
         messages: z.array(z.record(z.string(), z.unknown())).min(1).max(MAX_SEND_MESSAGES),
       }),

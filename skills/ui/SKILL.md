@@ -40,6 +40,12 @@ const surfaces = mountSurface(element, { onMessage: (message) => sendToService(m
 surfaces.apply(messagesFromService); // A2UI's basic catalog, after any catalogs of the host's own (options.catalogs)
 ```
 
+The host sends too, with the same checks, all or none: `session.send(messages)` for data it fills from its own records,
+and `session.send(saved, { notify: false })` to restore surfaces the window already has. Each change tells `onSurface`
+who sent it (`from: 'agent' | 'host'`). `startUi({ hostPaths: ['/results'] })` keeps places of the data model for the
+host: the agent's components bind to them and read them, and an `a2ui_send` that writes at, inside or holding one is
+refused. The agent points at `/results/r3`, never retypes it.
+
 The basic catalog covers rows, columns, text, buttons, fields and lists; a host that wants its own components registers
 a catalog the A2UI way, built with the `html` and `css` the renderer exports. Every surface is bounded
 (`withinSurfaceLimits`) before A2UI parses it.

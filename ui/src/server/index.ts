@@ -8,10 +8,11 @@ import http from 'node:http';
 import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
 import { BASIC_CATALOG } from '../catalog-id.js';
-import type { A2uiClientMessage } from '../a2ui-check.js';
+import type { A2uiClientMessage, Checked } from '../a2ui-check.js';
 import type { A2uiMessage, SurfaceState } from '../surface-stream.js';
+import { MAX_HOST_PATHS, MAX_HOST_PATH_CHARS } from './limits.js';
 import { listenLoopback } from './loopback.js';
-import { SurfaceSession, type ReadMessages, type SessionHooks, type SurfaceChange } from './session.js';
+import { SurfaceSession, type ReadMessages, type SentBy, type SessionHooks, type SurfaceChange } from './session.js';
 import { serverFor } from './tools.js';
 
 export {
@@ -23,8 +24,12 @@ export {
   type AppHooks,
   type AppsProvider,
 } from './apps.js';
-export type { ReadMessages, SessionHooks, SurfaceChange };
-export { MAX_QUEUED, MAX_SURFACES, MAX_WAIT_MS } from './limits.js';
+export type { ReadMessages, SentBy, SessionHooks, SurfaceChange };
+export { MAX_HOST_PATHS, MAX_QUEUED, MAX_SURFACES, MAX_WAIT_MS } from './limits.js';
+
+/** A place the host may keep: a JSON Pointer of one or more segments, never the whole data model (/) and never a
+ *  trailing /. */
+const HOST_PATH = /^(\/[^/]+)+$/;
 
 export type UiOptions = {
   /** The A2UI catalogs the window draws, by id: A2UI's basic catalog unless the host registers others. */
@@ -33,7 +38,12 @@ export type UiOptions = {
   inlineCatalogs?: readonly Record<string, unknown>[];
   /** Where a session's token goes: the URL's path (the default), or an Authorization header on the bare /mcp URL. */
   mcpTokenIn?: 'path' | 'header';
+  /** The data model's places the host fills itself (JSON Pointers, such as '/results'): the agent's surfaces may bind to
+   *  them and read them, and the agent may not write them (UiSession.send may). */
+  hostPaths?: readonly string[];
 };
+/** How the host sends: notify false leaves onSurface untold, for surfaces the window already has (a restore). */
+export type HostSendOptions = { notify?: boolean };
 /** How the agent's runtime reaches a session: an MCP server over HTTP, with its headers. */
 export type UiEndpoint = { name: 'ui'; transport: 'http'; url: string; headers: Record<string, string> };
 export type UiSessionOptions = SessionHooks;
@@ -44,6 +54,9 @@ export type UiSession = {
   surfaces(): SurfaceState[];
   /** The messages that make every surface from nothing: for a window that opens late, or lost what it held. */
   snapshot(): A2uiMessage[];
+  /** The host's own A2UI messages (surfaces it restores, data it fills), checked as the agent's are and applied all or
+   *  none, places it keeps included: the surfaces there are after them, or why not. Changes say they are the host's. */
+  send(messages: unknown, options?: HostSendOptions): Checked<string[]>;
   /** A message the window sends back (an action, an error), for the agent: undefined when kept, else why not. */
   deliver(message: unknown): string | undefined;
   /** The window's messages the agent has not read, as a2ui_read gives them, for a host that reads them itself. */
@@ -62,6 +75,14 @@ export type { A2uiClientMessage };
 /** Start the provider: open a session for each agent that drives a window. */
 export async function startUi(options: UiOptions = {}): Promise<Ui> {
   const catalogIds = [...(options.catalogIds ?? [BASIC_CATALOG])];
+  const hostPaths = [...(options.hostPaths ?? [])];
+  if (
+    hostPaths.length > MAX_HOST_PATHS ||
+    hostPaths.some((p) => typeof p !== 'string' || p.length > MAX_HOST_PATH_CHARS || !HOST_PATH.test(p))
+  )
+    throw new Error(
+      `startUi: hostPaths names at most ${MAX_HOST_PATHS} places of the data model, each a JSON Pointer such as /results, never / itself`,
+    );
   if (!catalogIds.length || catalogIds.some((id) => typeof id !== 'string' || !id))
     throw new Error('startUi: catalogIds names the catalogs the window draws, by id');
   const capabilities = () => ({
@@ -118,8 +139,8 @@ export async function startUi(options: UiOptions = {}): Promise<Ui> {
     open(hooks = {}) {
       if (closing) throw new Error('The UI provider has closed.');
       const token = randomBytes(16).toString('hex');
-      const state = new SurfaceSession(catalogIds, hooks);
-      endpoints.set(token, () => serverFor(state, capabilities));
+      const state = new SurfaceSession(catalogIds, hooks, hostPaths);
+      endpoints.set(token, () => serverFor(state, capabilities, hostPaths));
       const url = `http://127.0.0.1:${port}/mcp/${token}`;
       const mcpServer: UiEndpoint =
         options.mcpTokenIn === 'header'
@@ -134,6 +155,7 @@ export async function startUi(options: UiOptions = {}): Promise<Ui> {
         mcpServer,
         surfaces: () => state.states(),
         snapshot: () => state.snapshot(),
+        send: (messages, sent = {}) => state.send(messages, 'host', sent.notify ?? true),
         deliver: (message) => state.deliver(message),
         read: (waitMs) => state.read(waitMs),
         close() {
