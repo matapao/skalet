@@ -59,7 +59,7 @@ Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind i
 
 **Libraries.** Apps build with `skalet` (`sdk/`), Skalet's SDK: what a service learns from the Skalet that runs it
 (`skaletApp()`: its listeners, folders, runtimes and Spaces, and who a request through the front is for), with Skalet's
-two packages as `skalet/core` and `skalet/ui`, each also usable alone. Skalet is an app's default host, never its only one: an app built on them runs on its own too, as a standalone web app, a website or an Electron app, its `skalet.json` unread, and gives `skaletApp()` its own folders and listeners. `@skalet/core` (`core/`) is an agent harness
+two packages as `skalet/core` and `skalet/ui`, each also usable alone (its optional peers: an app adds `@skalet/core` and `@skalet/ui` beside it as it uses them). Skalet is an app's default host, never its only one: an app built on them runs on its own too, as a standalone web app, a website or an Electron app, its `skalet.json` unread, and gives `skaletApp()` its own folders and listeners. `@skalet/core` (`core/`) is an agent harness
 gateway, the gateway for the runtimes: a published graph of cells and tools over MCP, with grants, delegation, an audit log and an approval inbox,
 so nothing leaves the host unless a person approved it; it starts each run of a runtime in a sandbox of its own.
 `@skalet/ui` (`ui/`) is protocol support for agents that drive an app's UI, and draws nothing of its own: an agent

@@ -1,8 +1,8 @@
 name: Publish
-# A package's version tag releases that version once Checks and Security have passed: core/v0.8.0 for @skalet/core
-# (core/), ui/v0.2.0 for @skalet/ui (ui/), sdk/v0.1.0 for skalet (sdk/). Checks and Security run with read access only;
+# A package's version tag releases that version once Checks and Security have passed: core/v0.8.2 for @skalet/core
+# (core/), ui/v0.3.0 for @skalet/ui (ui/), sdk/v0.1.2 for skalet (sdk/). Checks and Security run with read access only;
 # the jobs that can write run no tests and install only what the lockfiles name. `release` builds and packs the package
-# once (the SDK's links to the core and the UI become their versions), attests that tarball (GitHub artifact
+# once (the SDK's links to the core and the UI, its optional peers, are left out), attests that tarball (GitHub artifact
 # attestations), and attaches it to the tag's GitHub release with its attestation (<tgz>.sigstore.json, the Sigstore
 # bundle, and <tgz>.intoto.jsonl, its DSSE envelope on one line) and its SBOM (<tgz>.cdx.json). `npm`, once the owner
 # approves it in the `npm` environment, publishes that release's own tarball by trusted publishing (OIDC: no token),
@@ -75,12 +75,12 @@ jobs:
           FOLDER: ${{ steps.package.outputs.folder }}
         run: |
           if [ "$FOLDER" = sdk ]; then
-            # What npm installs: the core's and the UI's versions in place of the links beside it.
+            # The core and the UI are the SDK's optional peers, which an app adds itself (its own pinned copies, from
+            # their attested tarballs or npm); the links to them beside it are for developing the SDK here only.
             node -e '
               const fs = require("node:fs");
               const p = JSON.parse(fs.readFileSync("sdk/package.json", "utf8"));
-              for (const linked of ["core", "ui"])
-                p.dependencies["@skalet/" + linked] = require("./" + linked + "/package.json").version;
+              for (const linked of ["core", "ui"]) delete p.devDependencies["@skalet/" + linked];
               fs.writeFileSync("sdk/package.json", JSON.stringify(p, null, 2) + "\n");
             '
           fi

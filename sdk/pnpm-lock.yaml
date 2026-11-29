@@ -7,14 +7,13 @@ settings:
 importers:
 
   .:
-    dependencies:
+    devDependencies:
       '@skalet/core':
         specifier: link:../core
         version: link:../core
       '@skalet/ui':
         specifier: link:../ui
         version: link:../ui
-    devDependencies:
       '@types/node':
         specifier: 24.19.2
         version: 24.19.2
