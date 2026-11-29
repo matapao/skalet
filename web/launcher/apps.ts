@@ -16,6 +16,8 @@ export type AppView = {
   static: boolean;
   open: string | null;
   listeners: Listener[];
+  tools: number;
+  toolsOn: boolean;
 };
 type Action = { label: string; run: () => Promise<unknown>; kind?: string };
 
@@ -63,6 +65,11 @@ function actions(app: AppView): Action[] {
     } else list.push({ label: 'Start', run: call('/start') });
     list.push({ label: 'Show its log', run: () => showLog(app) });
   }
+  if (app.tools > 0)
+    list.push({
+      label: app.toolsOn ? 'Stop my agents using its tools' : 'Let my agents use its tools',
+      run: () => api('/api/apps/' + app.id + '/tools', { on: !app.toolsOn }),
+    });
   for (const listener of app.listeners) {
     const url = listener.url;
     if (listener.audience === 'lan' && url)

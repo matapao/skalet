@@ -14,6 +14,7 @@
           "version": { "type": "string", "minLength": 1, "maxLength": 64 },
           "previous": { "type": "string", "maxLength": 64 },
           "always": { "type": "boolean", "description": "runs with Skalet, not only once opened" },
+          "tools": { "type": "boolean", "description": "the owner's agents may use its tools through skalet mcp" },
           "installed": { "type": "string", "minLength": 1, "maxLength": 40 }
         },
         "required": ["version", "installed"],

@@ -16,10 +16,11 @@ import (
 
 // Routes adds the apps' API to the launcher: only the owner installs, updates, removes, starts and stops apps.
 func Routes(l *launcher.Launcher, m *Manager) {
+	toolRoutes(l, m)
 	l.Handle("GET /api/apps", func(w http.ResponseWriter, _ *http.Request) {
 		views := []View{}
 		for _, a := range m.List() {
-			views = append(views, a.View())
+			views = append(views, m.view(a))
 		}
 		web.Reply(w, http.StatusOK, map[string]any{"apps": views})
 	})
@@ -29,7 +30,7 @@ func Routes(l *launcher.Launcher, m *Manager) {
 			web.ReplyError(w, err)
 			return
 		}
-		web.Reply(w, http.StatusCreated, app.View())
+		web.Reply(w, http.StatusCreated, m.view(app))
 	})
 	for _, action := range []string{"start", "stop", "restart"} {
 		l.Handle("POST /api/apps/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
@@ -75,7 +76,9 @@ func Routes(l *launcher.Launcher, m *Manager) {
 			web.ReplyError(w, err)
 			return
 		}
-		web.Reply(w, http.StatusOK, a.Resources())
+		resources := a.Resources()
+		resources.ToolsOn = m.ToolsOn(a.Manifest.ID)
+		web.Reply(w, http.StatusOK, resources)
 	})
 	l.Handle("GET /api/apps/{id}/skills/{skill}/{file}", func(w http.ResponseWriter, r *http.Request) {
 		a, err := m.Get(r.PathValue("id"))

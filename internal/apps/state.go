@@ -18,9 +18,11 @@ import (
 
 // Record is one installed app in state/apps.json.
 type Record struct {
-	Version   string `json:"version"`
-	Previous  string `json:"previous,omitempty"`
-	Always    bool   `json:"always,omitempty"`
+	Version  string `json:"version"`
+	Previous string `json:"previous,omitempty"`
+	Always   bool   `json:"always,omitempty"`
+	// Tools: the owner's agents may use the app's tools through skalet mcp. Off until the owner turns it on.
+	Tools     bool   `json:"tools,omitempty"`
 	Installed string `json:"installed"`
 }
 

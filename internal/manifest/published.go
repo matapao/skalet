@@ -1,12 +1,10 @@
 package manifest
 
-// What an app publishes for agents and clients to read, beside running: its own MCP server (mcp), its skills (skills)
-// and the formats of its Spaces payloads (spaces.formats). Skalet checks them when the app is installed and serves
-// them under the app's own name; it never passes the app's tools on, and Spaces never parses a payload, these formats
-// included.
+// What an app publishes for agents and clients to read, beside running: its tools (tools.go), its skills (skills) and
+// the formats of its Spaces payloads (spaces.formats). Skalet checks them when the app is installed and serves them
+// under the app's own name, and Spaces never parses a payload, these formats included.
 
 import (
-	"errors"
 	"fmt"
 	"io/fs"
 	"path"
@@ -47,19 +45,10 @@ type Skill struct {
 	Files       []string
 }
 
-// refinePublished makes the checks of mcp and skills that need nothing but the manifest.
+// refinePublished makes the checks of tools and skills that need nothing but the manifest.
 func (m *Manifest) refinePublished(static bool) error {
-	if p := m.MCP; p != nil {
-		if _, ok := m.Listeners[p.Listener]; !ok {
-			return fmt.Errorf("skalet.json: mcp.listener names %q, which is not one of its listeners", p.Listener)
-		}
-		if static {
-			return errors.New("skalet.json: a static app has no service to serve an MCP server")
-		}
-		if path.Clean(p.Path) != p.Path || skaletsOwn(p.Path) {
-			return fmt.Errorf("skalet.json: mcp.path %q is not a clean path of the app's own (Skalet answers "+
-				"/.skalet/ and /.well-known/ itself)", p.Path)
-		}
+	if err := m.refineTools(static); err != nil {
+		return err
 	}
 	names := map[string]bool{}
 	for _, folder := range m.Skills {
@@ -82,8 +71,11 @@ func skaletsOwn(p string) bool {
 	return false
 }
 
-// checkPublished holds the skills and the formats against the package.
+// checkPublished holds the tools' inputs, the skills and the formats against the package.
 func (m *Manifest) checkPublished(root fs.FS) error {
+	if err := m.checkTools(root); err != nil {
+		return err
+	}
 	for _, folder := range m.Skills {
 		if err := checkSkill(root, folder); err != nil {
 			return err

@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/app-tools.schema.json",
+  "title": "An app's tools for the owner's agents",
+  "description": "POST /api/apps/{id}/tools: whether the owner's agents may use the app's tools through skalet mcp.",
+  "type": "object",
+  "properties": { "on": { "type": "boolean" } },
+  "required": ["on"],
+  "additionalProperties": false
+}

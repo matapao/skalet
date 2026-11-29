@@ -38,8 +38,9 @@ type Target interface {
 	Info(audience, host string) any
 	// Format is one of the app's payload formats, a JSON Schema, by its name; an error when it has none by that name.
 	Format(name string) ([]byte, error)
-	// MCP is the address of the app's own MCP server on a listener, by the host a request reached it at, or "".
-	MCP(listener, host string) string
+	// ToolsPath is where the app's service answers its tools, which only Skalet calls ("" for none): no front passes
+	// a request there on.
+	ToolsPath() string
 }
 
 // Options are what a front reads from the running Skalet.
@@ -106,7 +107,7 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	pathname := r.URL.Path
 	if pathname == discovery.Path && r.Method == http.MethodGet {
-		discovery.Reply(w, f.o.Name(), f.target.MCP(f.Listener, r.Host))
+		discovery.Reply(w, f.o.Name())
 		return
 	}
 	if f.Audience != "lan" && !f.o.Owner.Allows(r) {
@@ -123,6 +124,12 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	if root := f.target.Static(); root != "" {
 		f.serveStatic(w, r, root)
+		return
+	}
+	// The path as an app's router may clean it (//x, /a/../x): a tools path reached some other way is still refused.
+	if tools, clean := f.target.ToolsPath(), path.Clean("/"+pathname); tools != "" && (clean == tools ||
+		strings.HasPrefix(clean, tools+"/")) {
+		web.ReplyError(w, web.Fail(http.StatusNotFound, "Not found.")) // an app's tools are Skalet's to call, not a page's
 		return
 	}
 	f.proxy(w, r)
@@ -221,6 +228,8 @@ func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 				out.Out.Header.Set("referer", service+strings.TrimPrefix(referer, own))
 			}
 			owner.Strip(out.Out.Header) // the owner's token is never the app's
+			// Who calls a tool is Skalet's to say (apps.App.CallTool), never a client's.
+			out.Out.Header.Del("x-skalet-origin")
 			out.SetXForwarded()
 			out.Out.Header.Set("forwarded", forwarded(out.In))
 			out.Out.Header.Set("x-skalet-proxy", token)

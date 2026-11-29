@@ -17,3 +17,5 @@ export {
 } from './app.ts';
 // The models of the owner's inference endpoints each runtime may use (SKALET_INFERENCE), as app.inference() gives them.
 export { readInference, type InferenceChoice, type RuntimeInference } from './inference.ts';
+// The app's tools (skalet.json's tools), answered for Skalet, which offers them to agents over MCP: the app writes none.
+export { appTools, ToolRefusal, type AppTools, type ToolCall, type ToolFunction } from './tools.ts';

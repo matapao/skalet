@@ -282,7 +282,8 @@ func (m *Manager) install(ctx context.Context, source string, force, system bool
 	if err := m.place(staging, target, read.ID); err != nil {
 		return nil, err
 	}
-	next := Record{Version: read.Version, Installed: time.Now().UTC().Format(time.RFC3339), Always: record.Always}
+	next := Record{Version: read.Version, Installed: time.Now().UTC().Format(time.RFC3339), Always: record.Always,
+		Tools: record.Tools}
 	if installed && record.Version != read.Version {
 		next.Previous = record.Version
 	}

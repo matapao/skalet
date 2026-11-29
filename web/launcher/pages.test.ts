@@ -22,6 +22,8 @@ function app(id: string, name: string, urls: (string | null)[]): AppView {
     static: false,
     open: urls[0] ?? null,
     listeners: urls.map((url, at) => ({ name: 'l' + at, audience: at === 0 ? 'owner' : 'lan', url })),
+    tools: 0,
+    toolsOn: false,
   };
 }
 

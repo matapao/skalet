@@ -33,15 +33,9 @@ type Manifest struct {
 	Open        string              `json:"open,omitempty"`
 	Runtimes    []string            `json:"runtimes,omitempty"`
 	Spaces      *Spaces             `json:"spaces,omitempty"`
-	MCP         *MCP                `json:"mcp,omitempty"`
+	Tools       *Tools              `json:"tools,omitempty"`
 	Skills      []string            `json:"skills,omitempty"`
 	BasedOn     *BasedOn            `json:"basedOn,omitempty"`
-}
-
-// MCP is the app's own MCP server, on one of its listeners: agents connect to it there, never through Skalet.
-type MCP struct {
-	Listener string `json:"listener"`
-	Path     string `json:"path"`
 }
 
 // Requires is the lowest Skalet the app runs on.

@@ -16,10 +16,16 @@ func notes(extra string) []byte {
 
 const skillText = "---\nname: notes\ndescription: \"How to write a note, and what a note's payload holds.\"\n---\n\n# Notes\n"
 
-// published is a manifest with an MCP server, a skill and a format, and a package that holds them.
+// toolsField declares two tools, one that only reads.
+const toolsField = `,"tools":{"listener":"main","path":"/.tools","list":[` +
+	`{"name":"add_note","description":"Add a note.","input":"tools/add_note.json"},` +
+	`{"name":"list_notes","description":"The notes.","input":"tools/list_notes.json",` +
+	`"annotations":{"readOnlyHint":true,"idempotentHint":true}}]}`
+
+// published is a manifest with two tools, a skill and a format, and a package that holds them.
 func published(t *testing.T) (*Manifest, fstest.MapFS) {
 	t.Helper()
-	m, err := Parse(notes(`,"mcp":{"listener":"main","path":"/mcp"},"skills":["skills/notes"],` +
+	m, err := Parse(notes(toolsField + `,"skills":["skills/notes"],` +
 		`"spaces":{"formats":{"note":"formats/note.json"}}`))
 	if err != nil {
 		t.Fatal(err)
@@ -29,16 +35,20 @@ func published(t *testing.T) (*Manifest, fstest.MapFS) {
 		"skills/notes/SKILL.md":   {Data: []byte(skillText)},
 		"skills/notes/payload.md": {Data: []byte("# A note's payload\n")},
 		"formats/note.json":       {Data: []byte(`{"type":"object","properties":{"text":{"type":"string","maxLength":2000}}}`)},
+		"tools/add_note.json": {Data: []byte(`{"type":"object","properties":{"text":{"type":"string","minLength":1,` +
+			`"maxLength":2000}},"required":["text"],"additionalProperties":false}`)},
+		"tools/list_notes.json": {Data: []byte(`{"type":"object","additionalProperties":false}`)},
 	}
 }
 
-func TestAnAppPublishesItsMCPItsSkillsAndItsFormats(t *testing.T) {
+func TestAnAppPublishesItsToolsItsSkillsAndItsFormats(t *testing.T) {
 	m, pkg := published(t)
 	if err := m.Check(pkg); err != nil {
 		t.Fatal(err)
 	}
-	if m.MCP.Listener != "main" || m.MCP.Path != "/mcp" || !slices.Equal(m.FormatNames(), []string{"note"}) {
-		t.Fatalf("%+v %+v", m.MCP, m.Spaces)
+	if m.Tools.Listener != "main" || m.Tools.Path != "/.tools" || len(m.Tools.List) != 2 ||
+		!slices.Equal(m.FormatNames(), []string{"note"}) {
+		t.Fatalf("%+v %+v", m.Tools, m.Spaces)
 	}
 	skills := m.PublishedSkills(pkg)
 	if len(skills) != 1 || skills[0].Name != "notes" || !slices.Equal(skills[0].Files, []string{"SKILL.md", "payload.md"}) ||
@@ -69,27 +79,33 @@ func TestAnAppPublishesItsMCPItsSkillsAndItsFormats(t *testing.T) {
 func TestWhatAnAppPublishesIsRefusedWhenItIsntSound(t *testing.T) {
 	static := `{"manifest":"app.v0","id":"notes","name":"Notes","version":"1.0.0","description":"Notes.",` +
 		`"requires":{"skalet":">=0.1.0"},"run":{"static":{"root":"web"}},"listeners":{"main":{"audience":"owner"}},` +
-		`"mcp":{"listener":"main","path":"/mcp"}}`
+		`"tools":{"listener":"main","path":"/.tools","list":[{"name":"a","description":"A.","input":"a.json"}]}}`
+	tools := func(listener, path, list string) []byte {
+		return notes(`,"tools":{"listener":"` + listener + `","path":"` + path + `","list":[` + list + `]}`)
+	}
+	one := `{"name":"add_note","description":"Add a note.","input":"tools/add_note.json"}`
 	for name, data := range map[string][]byte{
-		"an MCP server on no listener":     notes(`,"mcp":{"listener":"other","path":"/mcp"}`),
-		"an MCP path not clean":            notes(`,"mcp":{"listener":"main","path":"/a/../mcp"}`),
-		"an MCP path with a slash at end":  notes(`,"mcp":{"listener":"main","path":"/mcp/"}`),
-		"an MCP path with two slashes":     notes(`,"mcp":{"listener":"main","path":"//mcp"}`),
-		"an MCP path of Skalet's":          notes(`,"mcp":{"listener":"main","path":"/.skalet/mcp"}`),
-		"an MCP path of the well-known":    notes(`,"mcp":{"listener":"main","path":"/.well-known/mcp"}`),
-		"an MCP path that isn't one":       notes(`,"mcp":{"listener":"main","path":"mcp"}`),
-		"an MCP server with no path":       notes(`,"mcp":{"listener":"main"}`),
-		"a static app's MCP server":        []byte(static),
-		"two skills of one name":           notes(`,"skills":["a/notes","b/notes"]`),
-		"no skill in a list of skills":     notes(`,"skills":[]`),
-		"a skill out of the package":       notes(`,"skills":["../notes"]`),
-		"nine skills":                      notes(`,"skills":["a","b","c","d","e","f","g","h","i"]`),
-		"a format name in capitals":        notes(`,"spaces":{"formats":{"Note":"formats/note.json"}}`),
-		"a format that isn't .json":        notes(`,"spaces":{"formats":{"note":"formats/note.yaml"}}`),
-		"a format out of the package":      notes(`,"spaces":{"formats":{"note":"../note.json"}}`),
-		"an empty list of formats":         notes(`,"spaces":{"formats":{}}`),
-		"an MCP field the schema hasn't":   notes(`,"mcp":{"listener":"main","path":"/mcp","port":80}`),
-		"a skill that isn't a path string": notes(`,"skills":[7]`),
+		"tools on no listener":               tools("other", "/.tools", one),
+		"a tools path not clean":             tools("main", "/a/../tools", one),
+		"a tools path with a slash at end":   tools("main", "/tools/", one),
+		"a tools path with two slashes":      tools("main", "//tools", one),
+		"the whole service as tools path":    tools("main", "/", one),
+		"a tools path of Skalet's":           tools("main", "/.skalet/tools", one),
+		"a tools path of the well-known":     tools("main", "/.well-known/tools", one),
+		"a tools path that isn't one":        tools("main", "tools", one),
+		"no tool in the list":                tools("main", "/.tools", ""),
+		"a static app's tools":               []byte(static),
+		"an mcp field, which tools replaced": notes(`,"mcp":{"listener":"main","path":"/mcp"}`),
+		"two skills of one name":             notes(`,"skills":["a/notes","b/notes"]`),
+		"no skill in a list of skills":       notes(`,"skills":[]`),
+		"a skill out of the package":         notes(`,"skills":["../notes"]`),
+		"nine skills":                        notes(`,"skills":["a","b","c","d","e","f","g","h","i"]`),
+		"a format name in capitals":          notes(`,"spaces":{"formats":{"Note":"formats/note.json"}}`),
+		"a format that isn't .json":          notes(`,"spaces":{"formats":{"note":"formats/note.yaml"}}`),
+		"a format out of the package":        notes(`,"spaces":{"formats":{"note":"../note.json"}}`),
+		"an empty list of formats":           notes(`,"spaces":{"formats":{}}`),
+		"a tools field the schema hasn't":    notes(`,"tools":{"listener":"main","path":"/t","list":[` + one + `],"port":80}`),
+		"a skill that isn't a path string":   notes(`,"skills":[7]`),
 	} {
 		if _, err := Parse(data); err == nil {
 			t.Errorf("%s: taken", name)

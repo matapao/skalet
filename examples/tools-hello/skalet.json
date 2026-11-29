@@ -1,0 +1,26 @@
+{
+  "$schema": "https://skalet.app/schemas/app.v0.json",
+  "manifest": "app.v0",
+  "id": "tools-hello",
+  "name": "Tools hello",
+  "version": "0.1.0",
+  "description": "A small Node service that declares two tools, a skill and a payload format: Skalet speaks MCP for it.",
+  "requires": { "skalet": ">=0.1.0" },
+  "run": { "service": [{ "node": { "entry": "server.mjs", "engine": ">=24.11.0" } }] },
+  "listeners": { "main": { "audience": "owner", "health": "/health" } },
+  "tools": {
+    "listener": "main",
+    "path": "/.tools",
+    "list": [
+      { "name": "add_note", "description": "Add a note.", "input": "tools/add_note.json" },
+      {
+        "name": "list_notes",
+        "description": "The notes, newest last.",
+        "input": "tools/list_notes.json",
+        "annotations": { "readOnlyHint": true, "idempotentHint": true }
+      }
+    ]
+  },
+  "skills": ["skills/notes"],
+  "spaces": { "formats": { "note": "formats/note.json" } }
+}

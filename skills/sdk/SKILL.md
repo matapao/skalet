@@ -35,21 +35,43 @@ Every app has a `skalet.json` at its root. The smallest:
 Every field, and what Skalet refuses, is in [manifest.md](manifest.md). A static app needs no service:
 `"run": { "static": { "root": "web" } }`.
 
-An app may also publish, for agents and clients to read, its own MCP server, its skills and the formats of its Spaces
-payloads:
+An app may also publish, for agents and clients, its tools, its skills and the formats of its Spaces payloads:
 
 ```json
 {
-  "mcp": { "listener": "main", "path": "/mcp" },
+  "tools": { "listener": "main", "path": "/.tools", "list": [
+    { "name": "add_note", "description": "Add a note.", "input": "tools/add_note.json" },
+    { "name": "list_notes", "description": "The notes.", "input": "tools/list_notes.json",
+      "annotations": { "readOnlyHint": true, "idempotentHint": true } } ] },
   "skills": ["skills/notes"],
   "spaces": { "formats": { "note": "formats/note.json" } }
 }
 ```
 
-Skalet checks them at install and serves each app's under its own name: the MCP server's address in the front's
-`/.well-known/skalet` (agents connect to it there; Skalet passes none of its tools on), each skill file as
-`skalet://apps/<app>/skills/<skill>/<file>`, and each format at `/.skalet/spaces/formats/<name>.json`. Spaces still
-never reads a payload: the formats are for the app's pages and agents. `examples/mcp-hello` publishes all three.
+A tool is a function: its name, what it does, its input's JSON Schema (a file in the package) and MCP's hints. The app
+writes no MCP. Skalet calls the function on its service, `POST /.tools/<name>`, with input already held to its schema,
+its proxy token and who calls (`x-skalet-origin`, `owner-agent` for the owner's agents); no front passes a request to
+that path on. Skalet offers the tools to the owner's agents as `<app>__<tool>` in `skalet mcp`, once the owner turns
+them on in skalet.app (off by default). Names Skalet keeps for the core and the person are refused (`approve`, `send`,
+`commit`, `hand_over`): what changes something is the person's act in the app, never a tool. The SDK answers the calls:
+
+```js
+import { appTools, skaletApp, ToolRefusal } from 'skalet';
+
+const app = skaletApp();
+const tools = appTools(app, {
+  add_note: ({ text }, { origin }) => ({ added: notes.push({ text, by: origin }) }),
+  list_notes: () => ({ notes }),
+}); // each declared tool needs its function; a ToolRefusal's message reaches the agent, any other error doesn't
+createServer(async (request, response) => {
+  if (await tools.handle(request, response)) return; // the tools, for Skalet alone
+  // … the app's own requests
+}).listen(app.listen('main').port, app.listen('main').host);
+```
+
+Skalet serves each skill file as `skalet://apps/<app>/skills/<skill>/<file>` and each format at
+`/.skalet/spaces/formats/<name>.json`, each app's under its own name. Spaces still never reads a payload: the formats are
+for the app's pages and agents. `examples/tools-hello` publishes all three.
 
 ## The service: `skaletApp()`
 

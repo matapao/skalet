@@ -23,6 +23,8 @@ type View struct {
 	Open        *string        `json:"open"`
 	Listeners   []ListenerView `json:"listeners"`
 	Runtimes    []string       `json:"runtimes"`
+	Tools       int            `json:"tools"`   // how many tools the app declares
+	ToolsOn     bool           `json:"toolsOn"` // the owner's switch: whether the owner's agents may use them
 }
 
 // ListenerView is one listener of an app: its address, or none while its front isn't open (a lan one, LAN off).

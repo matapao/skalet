@@ -34,7 +34,7 @@ var tools = []tool{
 		description: "The apps installed on this Skalet: each one's id, name, version, state, listeners and the runtimes it asks for.",
 		run:         (*Server).apps},
 	{name: "app_resources", title: "What apps publish", readOnly: true, idempotent: true,
-		description: "What each app publishes for agents and clients: its own MCP server's address (connect to it there: Skalet passes no app's tools on), its skills (each file a resource to read, skalet://apps/<app>/skills/<skill>/<file>) and its Spaces payload formats (JSON Schemas at its fronts). One app with id, else every app.",
+		description: "What each app publishes for agents and clients: its tools, and whether the owner turned them on for agents (each then a tool here, <app>__<tool>), its skills (each file a resource to read, skalet://apps/<app>/skills/<skill>/<file>) and its Spaces payload formats (JSON Schemas at its fronts). One app with id, else every app.",
 		run:         (*Server).appResources},
 	{name: "app_logs", title: "An app's log", readOnly: true, idempotent: true,
 		description: "The last lines of an app's log (200 unless lines says otherwise, at most 2000).",
@@ -127,6 +127,9 @@ func (s *Server) tool(ctx context.Context, name string, args json.RawMessage) ma
 		if tools[i].name == name {
 			found = &tools[i]
 		}
+	}
+	if found == nil && strings.Contains(name, "__") {
+		return s.callAppTool(ctx, name, args) // an app's own tool, held to its schema by the launcher
 	}
 	if found == nil {
 		return failed("No tool " + name + ": tools/list says which there are.")

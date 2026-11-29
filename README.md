@@ -55,7 +55,7 @@ asks, the runtimes and Spaces' local socket.
 for pages, a local socket for an app's service, and MCP for agents. Skalet carries what apps send and never reads it.
 Pages use `/.skalet/spaces.js` (it plays alone when no space is joined) and `/.skalet/net.js` for real-time apps; `examples/shared-notes` is the smallest app on it. An app that hosts itself, outside a Skalet, gets the same Spaces from Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind its own listeners.
 
-**Skills** are what agents read to build on Skalet, in `skills/`: `sdk` (an app, its manifest, runtimes and inference), `core` (its agents' tools and approvals), `ui` (the protocols that drive its UI) and `spaces` (sharing it). The MCP door and `skalet mcp` serve them, and each app's own beside them: an app may publish its skills, its own MCP server and its Spaces payloads' formats in its manifest.
+**Skills** are what agents read to build on Skalet, in `skills/`: `sdk` (an app, its manifest, runtimes and inference), `core` (its agents' tools and approvals), `ui` (the protocols that drive its UI) and `spaces` (sharing it). The MCP door and `skalet mcp` serve them, and each app's own beside them: an app may publish its skills, its tools (functions Skalet speaks MCP for, once the owner turns them on) and its Spaces payloads' formats in its manifest.
 
 **Libraries.** Apps build with `skalet` (`sdk/`), Skalet's SDK: what a service learns from the Skalet that runs it
 (`skaletApp()`: its listeners, folders, runtimes and Spaces, and who a request through the front is for), with Skalet's
