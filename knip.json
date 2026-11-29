@@ -43,6 +43,10 @@
         "publint",
         "@arethetypeswrong/cli"
       ]
+    },
+    "sdk": {
+      "entry": ["test/*.test.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts"]
     }
   }
 }

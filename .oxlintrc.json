@@ -43,7 +43,7 @@
       "rules": { "typescript/no-floating-promises": "off" }
     },
     {
-      "files": ["desktop/test/**", "core/test/**", "ui/test/**", "ui/scripts/test-runtime.mjs"],
+      "files": ["desktop/test/**", "core/test/**", "ui/test/**", "ui/scripts/test-runtime.mjs", "sdk/test/**"],
       "rules": { "typescript/no-floating-promises": "off" }
     },
     {
@@ -64,6 +64,7 @@
     "core/coverage/**",
     "ui/dist/**",
     "ui/out/**",
-    "ui/coverage/**"
+    "ui/coverage/**",
+    "sdk/dist/**"
   ]
 }

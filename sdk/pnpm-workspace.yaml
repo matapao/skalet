@@ -1,0 +1,15 @@
+# Supply chain: a release installs once it is a week old (Dependabot waits as long), never with weaker provenance than
+# the one before it, and only from the registry. No dependency here runs an install script: one that does fails the
+# install (strictDepBuilds) until it is named under allowBuilds, true or false; none here has one.
+minimumReleaseAge: 10080
+# The owner's own packages, which here are the core's and the UI's, linked from beside it.
+minimumReleaseAgeExclude:
+  - '@skalet/*'
+trustPolicy: no-downgrade
+trustPolicyIgnoreAfter: 43200
+blockExoticSubdeps: true
+strictDepBuilds: true
+# pnpm 12 otherwise writes the lockfile as two YAML documents, pnpm's own first, and GitHub's dependency graph,
+# Dependabot alerts and OSV-Scanner then read only pnpm (tested: 16 packages of 304). pnpm still switches to
+# packageManager's version, and engines.pnpm stops pnpm 11. The lockfile stays one document: check:security holds it.
+pmOnFail: ignore

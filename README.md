@@ -49,9 +49,11 @@ Pages use `/.skalet/spaces.js` (it plays alone when no space is joined) and `/.s
 on it, which the MCP door serves them too. An app that hosts itself, outside a Skalet, gets the same Spaces from
 Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind its own listeners.
 
-**Libraries.** Apps build with Skalet's two packages, each usable alone. `@skalet/core` (`core/`) is the agents'
+**Libraries.** Apps build with `skalet` (`sdk/`), Skalet's SDK: what a service learns from the Skalet that runs it
+(`skaletApp()`: its listeners, folders, runtimes and Spaces, and who a request through the front is for), with Skalet's
+two packages as `skalet/core` and `skalet/ui`, each also usable alone. `@skalet/core` (`core/`) is the runtimes'
 gateway: a published graph of cells and tools over MCP, with grants, delegation, an audit log and an approval inbox,
-so nothing leaves the host unless a person approved it; it runs a runtime's agents in a sandbox of their own.
+so nothing leaves the host unless a person approved it; it starts each run of a runtime in a sandbox of its own.
 `@skalet/ui` (`ui/`) turns tool results into interactive panes in a browser or a desktop window and takes input from
 them; the host keeps the runtime, the credentials and the conversation.
 

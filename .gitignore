@@ -20,12 +20,13 @@ runtimes/
 desktop/dist/
 desktop/out/
 
-# The core's and the UI's builds, test builds and coverage.
+# The core's, the UI's and the SDK's builds, test builds and coverage.
 core/dist/
 core/coverage/
 ui/dist/
 ui/out/
 ui/coverage/
+sdk/dist/
 
 # Coding agents' own files: never part of the repository.
 .claude/

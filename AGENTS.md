@@ -2,18 +2,18 @@
 
 Skalet is a host for web apps. It is one Go binary (Go 1.27, standard library only) in `cmd/` and `internal/`; browser
 TypeScript in `web/`, built with esbuild and embedded; the Electron shell in `desktop/`; the sidebar's engine in
-`engine/`, a Node service with Skalet's core inside, bundled and embedded; and two libraries apps build with, each
-usable alone: `core/` (`@skalet/core`: an agent runtime's MCP gateway, with grants, delegation, an audit log in SQLite
+`engine/`, a Node service with Skalet's core inside, bundled and embedded; `sdk/` (`skalet`), the SDK apps build with,
+which brings in two libraries, each also usable alone: `core/` (`@skalet/core`: an agent runtime's MCP gateway, with grants, delegation, an audit log in SQLite
 and an approval inbox for what leaves the host) and `ui/` (`@skalet/ui`: UI sessions, an MCP provider and a page host
 for a Node backend or an Electron main process, and a renderer on A2UI's Lit renderer for a browser or a window).
-`desktop/`, `engine/`, `core/` and `ui/` are pnpm projects of their own. The tooling runs on Node 26 and pnpm 12. No
+`desktop/`, `engine/`, `core/`, `ui/` and `sdk/` are pnpm projects of their own. The tooling runs on Node 26 and pnpm 12. No
 framework. This file is for the people and coding agents who change Skalet.
 
 ## Check your work
 
 - Setup: Node 26.13.1 (`.nvmrc`), pnpm 12.22.0 (`packageManager`; `npx -y pnpm@12.22.0` the first time, no corepack),
-  Go 1.27.4, then `pnpm install --frozen-lockfile` (in `desktop/`, `engine/`, `core/` and `ui/` too, for those; the
-  engine links the core, so build `core/` first; `ui/` also needs `pnpm browsers` once, its Chromium).
+  Go 1.27.4, then `pnpm install --frozen-lockfile` (in `desktop/`, `engine/`, `core/`, `ui/` and `sdk/` too, for
+  those; the engine and the SDK link the core and the UI, so build those first; `ui/` also needs `pnpm browsers` once, its Chromium).
 - `pnpm check` must pass before you say a change works. It runs `typecheck` (tsc), `lint` (oxlint, knip),
   `format:check` (Prettier), `check:files` (500 lines a file, only these Markdown files, suppressions with reasons),
   `check:go` (gofmt, go mod, standard library only, vet, golangci-lint, deadcode, nilaway) and `test` (Go with
@@ -32,7 +32,9 @@ framework. This file is for the people and coding agents who change Skalet.
   `--sequence.seed=<seed>` to rerun; the tests in a file share a session and keep their order), `pnpm test:package`
   (the packed SDK in a browser consumer), `pnpm check:package`, and `node --test scripts/test-runtime.mjs` after a
   build, on Node 22.0.0 and 24 (`engines.node`). Their floors: the core's 80/70/75; the UI's lines 68, branches 64,
-  functions 69 as measured (`vitest.config.ts`): raise them, never lower them.
+  functions 69 as measured (`vitest.config.ts`): raise them, never lower them. In `sdk/`: `pnpm typecheck`,
+  `pnpm lint`, `pnpm test` (Node runs its TypeScript as it is) and `pnpm build`; `test/sdk.test.ts` runs an app on it in
+  a real Skalet.
 - Tests are deterministic. They run in random order with the seed printed; rerun one with
   `node --test --test-random-seed=<seed> …` or `go test -shuffle=<seed> …`. Every TypeScript test process starts with
   `test/setup.ts` (the shell's and the engine's own in their `test/`): TZ=UTC, fast-check's fixed seed
@@ -67,6 +69,7 @@ framework. This file is for the people and coding agents who change Skalet.
 | `desktop/`                               | the Electron shell                                                                                             |
 | `core/`                                  | `@skalet/core`: `createApp`, runs, calls, the inbox and store (`src/`); `runtime/`: Claude Code and Codex runs |
 | `ui/`                                    | `@skalet/ui`: the provider, sessions and page host (`src/`), card kinds, views, the renderer; `examples/`      |
+| `sdk/`                                   | `skalet`: `skaletApp()` (`src/app.ts`), and `skalet/core/…` and `skalet/ui/…`, each a subpath of theirs        |
 | `skills/`                                | what agents read to build on Skalet (`spaces/`), embedded and served by the MCP door                           |
 | `examples/`                              | small apps the tests install                                                                                   |
 | `test/`                                  | `setup.ts`; contract tests; `scenarios/`, Spaces scenarios as data, run by Go and TS                           |

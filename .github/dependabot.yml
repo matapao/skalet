@@ -68,6 +68,22 @@ updates:
       # Node 22 is the oldest the UI runs on (engines.node), so its types stay on 24, which hosts run.
       - dependency-name: '@types/node'
         update-types: ['version-update:semver-major']
+  - package-ecosystem: npm # the SDK's own lockfile
+    directory: /sdk
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-sdk:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Electron 45's Node, 24, is the oldest the SDK runs on (engines.node), so its types stay on 24.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
   - package-ecosystem: npm # the sidebar engine's own lockfile
     directory: /engine
     schedule:

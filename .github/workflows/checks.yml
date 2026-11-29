@@ -34,13 +34,15 @@ jobs:
           go-version-file: go.mod
           cache: false # the module is stdlib-only; tools are pinned in scripts/
       - run: pnpm install --frozen-lockfile
-      # The lint's knip reads every project (knip.json's workspaces): the core and the UI are installed for it, and the
-      # core built, whose own tests import it by its name.
-      - name: The core and the UI, installed; the core built
+      # The lint's knip reads every project (knip.json's workspaces): the core, the UI and the SDK are installed for it,
+      # and the core built, whose own tests import it by its name. The SDK's contract test (test/sdk.test.ts) runs on its
+      # sources, as Node takes them.
+      - name: The core, the UI and the SDK, installed; the core built
         run: |
           pnpm --dir core install --frozen-lockfile
           pnpm --dir core build
           pnpm --dir ui install --frozen-lockfile
+          pnpm --dir sdk install --frozen-lockfile
       - run: pnpm check --coverage
       - name: The committed web build is web/'s
         run: pnpm build --check
@@ -270,6 +272,36 @@ jobs:
         working-directory: ui
         run: node node_modules/vitest/vitest.mjs run
 
+  sdk:
+    name: SDK
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # The repository's tools lint the SDK: its lint runs the root's oxlint. It links the core and the UI
+      # (link:../core, link:../ui), which are installed and built first.
+      - run: pnpm install --frozen-lockfile
+      - name: The core and the UI, built
+        run: |
+          pnpm --dir core install --frozen-lockfile
+          pnpm --dir core build
+          pnpm --dir ui install --frozen-lockfile
+          pnpm --dir ui build
+      - name: Typecheck, lint and test, with the coverage floors, and the package's build
+        working-directory: sdk
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
+          pnpm test:coverage
+          pnpm build
+
   # Linux: terminals (node-pty), shells and file watching differ there. Not yet required: it tells, and turns required
   # (into the Checks job's needs) once it has passed.
   ui-linux:
@@ -301,7 +333,7 @@ jobs:
   checks:
     name: Checks
     if: always()
-    needs: [check, build, systems, desktop, engine, core, core-node24, ui, ui-runtime]
+    needs: [check, build, systems, desktop, engine, core, core-node24, ui, ui-runtime, sdk]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

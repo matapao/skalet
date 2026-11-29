@@ -12,5 +12,6 @@ ui/dist/
 ui/out/
 ui/coverage/
 ui/patches/
+sdk/dist/
 pnpm-lock.yaml
 *.go

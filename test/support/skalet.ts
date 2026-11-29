@@ -19,7 +19,7 @@ export interface Listener {
 export interface Skalet {
   /** The launcher's address, http://127.0.0.1:<port>. */
   readonly launcher: string;
-  /** Installs the app in a folder of this repository; returns its listeners. */
+  /** Installs the app in a folder, of this repository or absolute; returns its listeners. */
   install(folder: string): Promise<readonly Listener[]>;
   /** null while it runs; once it has exited, how, with the end of what it wrote on stderr. */
   exited(): string | null;
@@ -59,7 +59,7 @@ export async function startSkalet(): Promise<Skalet> {
       const response = await fetch(started.launcher + '/api/apps', {
         method: 'POST',
         headers: { 'content-type': 'application/json', origin: started.launcher },
-        body: JSON.stringify({ source: path.join(repo, folder) }),
+        body: JSON.stringify({ source: path.resolve(repo, folder) }),
       });
       const body = (await response.json()) as { listeners?: Listener[]; error?: string };
       if (response.status !== 201 || !body.listeners) {
