@@ -29,13 +29,13 @@ apps open too, each below the launcher's bar on its own origin. The container im
 ./skalet list                  # and update, remove, start, stop, logs, version
 ./skalet dev my-app            # an app while it is made: installed again as its folder changes, its data kept
 ./skalet address               # this Skalet's launcher, which the desktop app asks over SSH from another computer
+./skalet mcp                   # Skalet's own MCP server, over stdio, for an agent that manages it
 ```
 
-**Another computer.** A Skalet without a screen of its own runs `skalet serve` there. The desktop app opens it in a
-window of its own (Settings, Another Skalet: `user@host`) over SSH, with your key: the window's traffic goes through
-that connection, so the other Skalet's launcher and apps stay on its own computer's loopback. Only SSH's port crosses
-the network: on one that lets few ports through, give its SSH another one (`user@host:443`); on one that keeps its
-devices apart, put both computers on a private network, a VPN.
+**Another computer.** A Skalet without a screen of its own runs `skalet serve` there. The desktop app opens it in a window of its own (Settings, Another Skalet: `user@host`) over SSH, with your key: the window's traffic goes through that connection, so the other Skalet's launcher and apps stay on its own computer's loopback.
+Only SSH's port crosses the network: on one that lets few ports through, give its SSH another one (`user@host:443`); on one that keeps its devices apart, put both computers on a private network, a VPN.
+
+**Agents managing a Skalet.** `skalet mcp` is Skalet's own MCP server, on stdio and never a port: its apps (install, update, remove, start, stop, logs), its settings, its runtimes' state, its inference endpoints without keys, and the skills. Add it to Claude Code with `claude mcp add skalet -- skalet mcp`, or for another computer's Skalet `claude mcp add box -- ssh you@box skalet mcp`, SSH being the way in; to Codex with `[mcp_servers.skalet]`, `command = "skalet"`, `args = ["mcp"]` in its `config.toml`. Signing a runtime in, and an endpoint's key, stay in skalet.app.
 
 **The launcher** is the owner's view of a Skalet, in the desktop app: the apps, a sidebar with Skalet's own thread (ask for
 things in words) and each app's session, and the settings (the network for guests, the runtimes' sign-ins, the
@@ -52,10 +52,9 @@ asks, the runtimes and Spaces' local socket.
 
 **Spaces** is Skalet's network layer, shared by every app: members, a leader, shared state and rules, over WebSocket
 for pages, a local socket for an app's service, and MCP for agents. Skalet carries what apps send and never reads it.
-Pages use `/.skalet/spaces.js` (it plays alone when no space is joined) and `/.skalet/net.js` for real-time apps;
-`examples/shared-notes` is the smallest app on it, and `skills/spaces/` is what agents read to build
-on it, which the MCP door serves them too. An app that hosts itself, outside a Skalet, gets the same Spaces from
-Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind its own listeners.
+Pages use `/.skalet/spaces.js` (it plays alone when no space is joined) and `/.skalet/net.js` for real-time apps; `examples/shared-notes` is the smallest app on it. An app that hosts itself, outside a Skalet, gets the same Spaces from Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind its own listeners.
+
+**Skills** are what agents read to build on Skalet, in `skills/`: `sdk` (an app, its manifest, runtimes and inference), `core` (its agents' tools and approvals), `ui` (the protocols that drive its UI) and `spaces` (sharing it). The MCP door and `skalet mcp` serve them.
 
 **Libraries.** Apps build with `skalet` (`sdk/`), Skalet's SDK: what a service learns from the Skalet that runs it
 (`skaletApp()`: its listeners, folders, runtimes and Spaces, and who a request through the front is for), with Skalet's

@@ -60,6 +60,9 @@ func Names() ([]string, error) {
 	return list, nil
 }
 
+// Source is a schema's own JSON, as written: for a server that shows a part of it, such as each tool's input.
+func Source(name string) ([]byte, error) { return files.ReadFile(name + ".schema.json") }
+
 // Check validates a value decoded by jsonschema.Decode against the named schema, such as "app.v0".
 func Check(name string, value any) error {
 	once.Do(load)

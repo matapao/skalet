@@ -67,6 +67,7 @@ framework. This file is for the people and coding agents who change Skalet.
 | `internal/engine`, `engine/`             | the sidebar's engine: its bundle, installed as Skalet's own app; its sources                                   |
 | `internal/ws`, `jsonrpc`                 | RFC 6455 with subprotocols; JSON-RPC 2.0                                                                       |
 | `internal/spaces`                        | the Spaces kernel and its transports (WebSocket, local socket, MCP); `rules/`                                  |
+| `internal/admin`                         | `skalet mcp`: Skalet's own MCP server, over stdio, through the launcher's API                                  |
 | `internal/standalone`                    | `skalet spaces`: Spaces for an app that hosts itself, behind its own listeners                                 |
 | `internal/webui`                         | the embedded web build                                                                                         |
 | `web/launcher`, `door`, `shared`         | the launcher's and the door's pages                                                                            |
@@ -75,7 +76,7 @@ framework. This file is for the people and coding agents who change Skalet.
 | `core/`                                  | `@skalet/core`: `createApp`, runs, calls, the inbox and store (`src/`); `runtime/`: Claude Code and Codex runs |
 | `ui/`                                    | `@skalet/ui`: A2UI, MCP Apps, the per-connector choice (`src/`); `renderer/`, `server/`; `examples/`           |
 | `sdk/`                                   | `skalet`: `skaletApp()` (`src/app.ts`), and `skalet/core/…` and `skalet/ui/…`, each a subpath of theirs        |
-| `skills/`                                | what agents read to build on Skalet (`spaces/`), embedded and served by the MCP door                           |
+| `skills/`                                | the skills agents read: `sdk/`, `core/`, `ui/`, `spaces/`; the MCP door and `skalet mcp` serve them            |
 | `examples/`                              | small apps the tests install                                                                                   |
 | `test/`                                  | `setup.ts`; contract tests; `scenarios/`, Spaces scenarios as data, run by Go and TS                           |
 | `scripts/`                               | `check.mjs` (the gate), the checks and builds; `github-settings.mjs` (the owner's)                             |
@@ -94,8 +95,9 @@ framework. This file is for the people and coding agents who change Skalet.
   solo space, the JSON and binary lanes, every Spaces transport, Skalet's runtime finding and the core's.
 - Owner surfaces bind to loopback only (the launcher on 127.0.0.1:4100 or the next free port); from another computer,
   the owner reaches them over their own SSH, which the desktop app holds open as a SOCKS proxy for a window of its
-  own (`desktop/src/remote.ts`): Skalet opens nothing more for it. Guests reach the door
-  (4101) and apps' `lan` fronts, nothing else, and only while the LAN is on (off by default).
+  own (`desktop/src/remote.ts`): Skalet opens nothing more for it. `skalet mcp` is an owner surface on stdio, never a
+  port, run here or over SSH, acting only through the launcher's API; no tool signs a runtime in or takes a key.
+  Guests reach the door (4101) and apps' `lan` fronts, nothing else, and only while the LAN is on (off by default).
 - Every front checks `Host`, refuses state-changing requests and upgrades from other origins (`null` included), and
   serves `/.well-known/skalet` and `/.skalet/` itself. An app keeps its ports (4110–4999) for good: a port is an
   origin, with its storage.

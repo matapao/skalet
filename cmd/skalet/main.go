@@ -38,6 +38,7 @@ Commands:
   system install|uninstall|status [--dry-run] [--purge]
                          Skalet as a service of its own OS user, started at boot: install and uninstall ask for an
                          administrator and say every step first; --dry-run prints them and changes nothing
+  mcp                    Skalet's own MCP server, over stdio: for an agent, here or over SSH, that manages it
   version                print Skalet's version
 
 Every command takes --data DIR (default SKALET_DATA or ~/.skalet).
@@ -64,6 +65,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = devCommand(args, stdout, stderr)
 	case "address":
 		err = addressCommand(args, stdout, stderr)
+	case "mcp":
+		err = mcpCommand(args, os.Stdin, stdout, stderr)
 	case "spaces":
 		err = spacesCommand(args, stdout, stderr)
 	case "system":
