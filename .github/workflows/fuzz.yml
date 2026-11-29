@@ -1,0 +1,45 @@
+name: Fuzz
+# Every Go fuzz target (`func FuzzXxx` in a _test.go file) fuzzed for 60 seconds, weekly and when asked. `go test` in
+# `pnpm test` runs only their seeds, so it gives the same answer every time; this is where they look for new inputs. An
+# input that fails is kept as an artifact: put it in that package's testdata/fuzz/<target>/ and `go test` reruns it.
+on:
+  schedule:
+    - cron: '37 2 * * 0'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: fuzz-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fuzz:
+    name: Fuzz
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # the module is stdlib-only
+      - name: Each target for 60 seconds
+        run: |
+          set -euo pipefail
+          failed=0
+          for package in $(go list ./...); do
+            for target in $(go test -list '^Fuzz' "$package" | grep '^Fuzz' || true); do
+              echo "::group::$target ($package)"
+              go test -run '^$' -fuzz "^${target}\$" -fuzztime 60s "$package" || failed=1
+              echo "::endgroup::"
+            done
+          done
+          exit "$failed"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: failing-inputs
+          path: '**/testdata/fuzz/**'
+          if-no-files-found: ignore

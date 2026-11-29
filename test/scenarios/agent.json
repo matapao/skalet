@@ -1,0 +1,25 @@
+{
+  "about": "An agent takes its place through the MCP door with the grant its app asked for: a member of kind agent, whose actions the rules take as anyone's.",
+  "runners": ["go"],
+  "space": { "rules": "shared-state-v1" },
+  "steps": [
+    { "join": "a", "name": "Kari" },
+    { "join": "h", "name": "Helper", "lane": "mcp" },
+    { "expect": "h", "member": { "n": 2, "name": "Helper", "role": "participant", "kind": "agent" } },
+    {
+      "expect": "a",
+      "members": [
+        { "name": "Kari", "kind": "person" },
+        { "name": "Helper", "kind": "agent" }
+      ]
+    },
+    { "act": "h", "action": { "note": "hi" } },
+    { "expect": "a", "state": { "@h": { "note": "hi" } } },
+    { "act": "a", "action": "from a person" },
+    { "expect": "h", "state": { "@a": "from a person", "@h": { "note": "hi" } } },
+    { "act": "h", "action": [[[[[[[[[1]]]]]]]]] },
+    { "expect": "h", "rejected": { "code": "invalid-action", "message": "Send a compact JSON state." } },
+    { "leave": "h" },
+    { "expect": "a", "members": [{ "name": "Kari" }] }
+  ]
+}

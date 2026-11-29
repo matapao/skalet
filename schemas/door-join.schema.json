@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/door-join.json",
+  "title": "POST /api/door/join: a guest's code and name",
+  "type": "object",
+  "properties": {
+    "code": { "type": "string", "minLength": 4, "maxLength": 16 },
+    "name": { "type": "string", "minLength": 1, "maxLength": 24, "x-skalet-prepare": "trim" }
+  },
+  "required": ["code", "name"],
+  "additionalProperties": false
+}

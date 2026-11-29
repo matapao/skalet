@@ -1,0 +1,116 @@
+version: 2
+# The same plan in every repository: weekly, grouped per ecosystem, and a week behind each release, the wait pnpm's
+# minimumReleaseAge keeps too (pnpm-workspace.yaml). Security updates come at once. One entry per ecosystem this
+# repository has (npm per folder with a lockfile, gomod per go.mod, docker per Dockerfile folder, gitsubmodule), and
+# github-actions always.
+updates:
+  - package-ecosystem: npm # pnpm's lockfile
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Node 26 is the runtime (.nvmrc, engines), so its types stay on 26.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: npm # the desktop shell's own lockfile
+    directory: /desktop
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-desktop:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # The shell's code runs on Electron 45's Node, 24, so its types stay on 24.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: npm # the core's own lockfile
+    directory: /core
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-core:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Electron 45's Node, 24, is the oldest the core runs on (engines.node), so its types stay on 24.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: npm # the UI's own lockfile
+    directory: /ui
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-ui:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # Node 22 is the oldest the UI runs on (engines.node), so its types stay on 24, which hosts run.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: npm # the sidebar engine's own lockfile
+    directory: /engine
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    open-pull-requests-limit: 5
+    groups:
+      npm-engine:
+        patterns: ['*']
+        update-types: [minor, patch]
+    ignore:
+      # The engine runs on the device's Node, or on Electron 45's, 24, in the desktop app, so its types stay on 24.
+      - dependency-name: '@types/node'
+        update-types: ['version-update:semver-major']
+  - package-ecosystem: gomod
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      gomod:
+        patterns: ['*']
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      docker:
+        patterns: ['*']
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    cooldown:
+      default-days: 7
+    groups:
+      actions:
+        patterns: ['*']

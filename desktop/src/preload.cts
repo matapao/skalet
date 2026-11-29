@@ -1,0 +1,27 @@
+// The launcher's way to the desktop shell, in the main window only (pages.ts): which app's page shows below its bar,
+// or the launcher itself; closing a page; the room its bar and sidebar take, which a page leaves free; and the pages
+// open, which the shell tells it on every change and again whenever it loads. Nothing else crosses: the shell checks
+// every message, and opening a page stays window.open's, as in a browser. A sandboxed preload is a CommonJS script,
+// whose require gives Electron's renderer modules only.
+{
+  const { contextBridge, ipcRenderer } = require('electron') as typeof import('electron');
+  const listeners: ((pages: unknown) => void)[] = [];
+  let latest: unknown = null;
+  ipcRenderer.on('desktop:pages', (_event, pages: unknown) => {
+    latest = pages;
+    for (const listener of listeners) listener(pages);
+  });
+  contextBridge.exposeInMainWorld('skaletDesktop', {
+    show: (origin: unknown) => ipcRenderer.send('desktop:show', typeof origin === 'string' ? origin : null),
+    close: (origin: unknown) => {
+      if (typeof origin === 'string') ipcRenderer.send('desktop:close', origin);
+    },
+    inset: (top: unknown, right: unknown) => ipcRenderer.send('desktop:inset', top, right),
+    onPages: (listener: unknown) => {
+      if (typeof listener !== 'function') return;
+      const told = (pages: unknown) => void Reflect.apply(listener, undefined, [pages]);
+      listeners.push(told);
+      if (latest !== null) told(latest);
+    },
+  });
+}

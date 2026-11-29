@@ -1,0 +1,38 @@
+/* Shared notes: a plain page, light and dark. */
+:root {
+  color-scheme: light dark;
+  font:
+    16px/1.5 system-ui,
+    sans-serif;
+}
+main {
+  max-width: 40rem;
+  margin: 2rem auto;
+  padding: 0 1rem;
+}
+#link {
+  width: 100%;
+  font: inherit;
+}
+#problem {
+  color: #b3261e;
+}
+#members {
+  padding: 0;
+  list-style: none;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+#members li {
+  padding: 0.1rem 0.6rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+#members li.away {
+  opacity: 0.5;
+}
+#notes h2 {
+  font-size: 1rem;
+  margin: 1.2rem 0 0.3rem;
+}

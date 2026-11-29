@@ -1,0 +1,19 @@
+{
+  "about": "A member hands its own place to another page (handover.v1): the page that opens the link is the same member, its id, number, value and acks, and the page it left closes as replaced (4001). The others see one member, connected.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": "shared-state-v1" },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B" },
+    { "act": "a", "action": "on the laptop" },
+    { "expect": "b", "state": { "@a": "on the laptop" } },
+    { "handover": "a", "to": "tv" },
+    { "expect": "tv", "member": { "id": "@a", "n": 1, "name": "A" } },
+    { "expect": "tv", "state": { "@a": "on the laptop" } },
+    { "expect": "a", "closed": 4001 },
+    { "expect": "b", "members": [{ "name": "A", "connected": true, "away": false }, { "name": "B" }] },
+    { "act": "tv", "action": "on the TV" },
+    { "expect": "b", "state": { "@a": "on the TV" } },
+    { "expect": "tv", "ack": 2 }
+  ]
+}

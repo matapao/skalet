@@ -1,0 +1,23 @@
+# Text is stored with LF everywhere, whatever the checkout's system.
+* text=auto eol=lf
+
+# Generated: GitHub folds these in pull requests and leaves them out of the language bar, and scripts/check-files.mjs
+# leaves them out of the line limit.
+pnpm-lock.yaml linguist-generated=true -diff
+go.sum linguist-generated=true -diff
+# The web build the binary embeds: `pnpm build` writes it from web/, and CI's `pnpm build --check` holds it current.
+internal/webui/dist/** linguist-generated=true
+# The sidebar engine's bundle: `pnpm --dir engine build` writes it from engine/.
+internal/engine/dist/** linguist-generated=true
+# Written by `pnpm patch-commit`, in the core's and the UI's projects.
+core/patches/*.patch linguist-generated=true
+ui/patches/*.patch linguist-generated=true
+
+# Markdown that is the product's content or a test's data, not the repository's documentation: scripts/check-files.mjs
+# allows only README.md and AGENTS.md besides these. One line per path, with what reads it.
+# path/to/guide.md content
+# The skills agents read to build on Skalet: skills/skills.go embeds them, and the MCP door serves them.
+skills/**/*.md content
+
+# Data kept by hand that is not code (a catalog, a fixture): no line limit. One line per path, with what it is.
+# path/to/catalog.json data

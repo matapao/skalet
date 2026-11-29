@@ -1,0 +1,20 @@
+{
+  "about": "A page proves to its app's service which member it is (proof.v1): the service asks the local socket, which names the member once. A used proof names nobody, and neither does one whose member left.",
+  "runners": ["go"],
+  "space": { "rules": null },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B", "role": "observer" },
+    { "proof": "b" },
+    {
+      "app": "member",
+      "proof": "b",
+      "member": { "id": "@b", "n": 2, "name": "B", "role": "observer", "connected": true }
+    },
+    { "app": "member", "proof": "b", "refused": "expired" },
+    { "proof": "a" },
+    { "leave": "a" },
+    { "expect": "b", "members": [{ "name": "B" }] },
+    { "app": "member", "proof": "a", "refused": "expired" }
+  ]
+}

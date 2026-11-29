@@ -1,0 +1,84 @@
+// The launcher in Skalet's desktop app. There, an app the launcher opens shows in the same window, below the
+// launcher's bar, in a page of its own on its own origin (the shell's pages: desktop/src/pages.ts). The bar lists the
+// pages open by their apps' names: a click shows one, Apps shows the launcher's apps, and × closes one. The page shown
+// leaves the room the bar and the sidebar take, and steps aside while one of the launcher's dialogs is open. In a
+// browser there is no shell and no such bar: an app opens in a tab of its own.
+import { byId, el } from '../shared/dom.ts';
+import { icon, installedApps } from './apps.ts';
+import { appOf, NONE, pageName, readPages } from './pages.ts';
+
+/** The shell's way, from its preload (desktop/src/preload.cts). */
+type Shell = {
+  show(origin: string | null): void;
+  close(origin: string): void;
+  inset(top: number, right: number): void;
+  onPages(listener: (pages: unknown) => void): void;
+};
+
+/** The shell's way, when the launcher runs in the desktop app's main window. */
+function shell(): Shell | undefined {
+  const value: unknown = Reflect.get(window, 'skaletDesktop');
+  if (typeof value !== 'object' || value === null) return undefined;
+  const calls = ['show', 'close', 'inset', 'onPages'];
+  return calls.every((name) => typeof Reflect.get(value, name) === 'function') ? (value as Shell) : undefined;
+}
+
+/** Wires the bar of pages, when the launcher runs in the desktop app's main window. */
+export function desktopPages() {
+  const desktop = shell();
+  if (!desktop) return;
+  document.body.classList.add('desktop');
+  const nav = byId('pages');
+  const bar = byId('top');
+  const side = byId('sidebar');
+  let current = NONE;
+  /** The page a dialog of the launcher hid while it is open, to show again once none is. */
+  let held: string | null = null;
+
+  const room = () => desktop.inset(bar.getBoundingClientRect().bottom, side.hidden ? 0 : side.offsetWidth);
+  const draw = () => {
+    const { open, shown } = current;
+    nav.hidden = open.length === 0;
+    document.body.classList.toggle('showing', shown !== null);
+    const at = (here: boolean) => (here ? { 'aria-current': 'page' } : {});
+    const home = el('button', { class: 'page', type: 'button', ...at(shown === null) }, el('span', {}, 'Apps'));
+    home.addEventListener('click', () => desktop.show(null));
+    const items = open.map((page) => {
+      const app = appOf(page.origin, installedApps());
+      const name = pageName(page, app);
+      const button = el(
+        'button',
+        { class: 'page', type: 'button', title: name, ...at(page.origin === shown) },
+        app ? icon(app) : null,
+        el('span', {}, name),
+      );
+      button.addEventListener('click', () => desktop.show(page.origin));
+      const close = el('button', { class: 'page-close', type: 'button', 'aria-label': 'Close ' + name }, '×');
+      close.addEventListener('click', () => desktop.close(page.origin));
+      return el('span', { class: 'page-item' }, button, close);
+    });
+    nav.replaceChildren(home, ...items);
+    room();
+  };
+
+  desktop.onPages((value) => {
+    current = readPages(value);
+    draw();
+  });
+  document.addEventListener('skalet:apps', draw);
+  new ResizeObserver(room).observe(bar);
+  new ResizeObserver(room).observe(side);
+  new MutationObserver(room).observe(side, { attributes: true, attributeFilter: ['hidden'] });
+  const dialogs = [...document.querySelectorAll('dialog')];
+  new MutationObserver(() => {
+    const open = dialogs.some((dialog) => dialog.open);
+    if (open && current.shown !== null) {
+      held = current.shown;
+      desktop.show(null);
+    } else if (!open && held !== null) {
+      desktop.show(held);
+      held = null;
+    }
+  }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+  room();
+}

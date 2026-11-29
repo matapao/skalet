@@ -1,0 +1,237 @@
+package runtimes
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"sync"
+	"time"
+
+	"skalet.app/skalet/internal/files"
+	"skalet.app/skalet/internal/paths"
+	"skalet.app/skalet/internal/web"
+)
+
+// statusTime is how long a status checked stays good: opening the launcher twice runs the runtimes' programs once.
+const statusTime = 3 * time.Second
+
+// Options are what the runtimes' drivers need of Skalet.
+type Options struct {
+	Account paths.Account
+	// Node runs npm's wrapper of a runtime's program, a .js file: the Node apps run on, its program and its variables.
+	Node func(ctx context.Context) (program string, env []string, ok bool)
+	// Note records what happened, for the launcher's sessions: kind is signed-in or sign-in-failed.
+	Note func(kind, text string)
+}
+
+// Runtimes are the drivers at work: the statuses checked, and the sign-ins under way.
+type Runtimes struct {
+	o    Options
+	bins []string // systemBins, but in tests
+	home func() string
+
+	mu       sync.Mutex
+	checking map[string]*sync.Mutex // one check at a time for each runtime
+	checked  map[string]checked
+	signIns  map[string]*signIn // the last sign-in of each runtime, under way or ended
+}
+
+type checked struct {
+	at     time.Time
+	status Status
+}
+
+// New makes the drivers ready to work.
+func New(o Options) *Runtimes {
+	h := &Runtimes{o: o, bins: systemBins, checking: map[string]*sync.Mutex{}, checked: map[string]checked{},
+		signIns: map[string]*signIn{}}
+	h.home = func() string {
+		home, _ := os.UserHomeDir()
+		return home
+	}
+	for _, d := range Drivers {
+		h.checking[d.ID] = &sync.Mutex{}
+	}
+	return h
+}
+
+// Status is what the launcher shows of one runtime. It never carries a credential: only where the program is, whether
+// the owner is signed in, and the page and code of a sign-in under way.
+type Status struct {
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	Program   *string     `json:"program"`
+	Chosen    bool        `json:"chosen"` // the owner showed Skalet where it is
+	Version   *string     `json:"version"`
+	SignedIn  *bool       `json:"signedIn"` // null: not known
+	Problem   *string     `json:"problem"`
+	Install   string      `json:"install"`
+	Elsewhere bool        `json:"elsewhere"` // it can sign in from another device
+	SignIn    *SignInView `json:"signIn"`
+}
+
+// List is every runtime's status, each checked at most every statusTime.
+func (h *Runtimes) List(ctx context.Context) []Status {
+	list := make([]Status, len(Drivers))
+	var wait sync.WaitGroup
+	for i, d := range Drivers {
+		wait.Go(func() { list[i] = h.Status(ctx, d) })
+	}
+	wait.Wait()
+	return list
+}
+
+// Status is one runtime's status, checked at most every statusTime, with its sign-in as it is now.
+func (h *Runtimes) Status(ctx context.Context, d *Driver) Status {
+	lock := h.checking[d.ID]
+	lock.Lock()
+	h.mu.Lock()
+	last, ok := h.checked[d.ID]
+	h.mu.Unlock()
+	if !ok || time.Since(last.at) > statusTime {
+		// Others may wait for this check: a request that goes away doesn't end it, its errands' own time does.
+		last = checked{at: time.Now(), status: h.check(context.WithoutCancel(ctx), d)}
+		h.mu.Lock()
+		h.checked[d.ID] = last
+		h.mu.Unlock()
+	}
+	lock.Unlock()
+	status := last.status
+	status.SignIn = h.signInView(d)
+	return status
+}
+
+// Known is whether the owner is signed in to a runtime, as last checked, without checking: nil when not known.
+func (h *Runtimes) Known(id string) *bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.checked[id].status.SignedIn
+}
+
+func (h *Runtimes) forget(d *Driver) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	delete(h.checked, d.ID)
+}
+
+// check finds a runtime's program, asks its version, and asks it whether the owner is signed in.
+func (h *Runtimes) check(ctx context.Context, d *Driver) Status {
+	status := Status{ID: d.ID, Name: d.Name, Install: d.Install, Elsewhere: d.elsewhere != nil}
+	problem := func(text string) Status {
+		status.Problem = &text
+		return status
+	}
+	folder, err := h.prepare(d)
+	if err != nil {
+		return problem(err.Error())
+	}
+	program, chosen := h.find(d)
+	if program == "" {
+		return problem(d.Name + " isn't on this device.")
+	}
+	status.Program, status.Chosen = &program, chosen
+	version, err := h.version(ctx, d, program, folder)
+	if err != nil {
+		return problem(err.Error() + ".")
+	}
+	status.Version = &version
+	out, err := h.errand(ctx, d, program, folder, d.status...)
+	status.SignedIn = d.signedIn(out, err)
+	return status
+}
+
+// version is the first line of what a program says when asked its version, if it says it is the driver's runtime.
+func (h *Runtimes) version(ctx context.Context, d *Driver, program, folder string) (string, error) {
+	out, err := h.errand(ctx, d, program, folder, "--version")
+	if err != nil || !d.version.Match(out) {
+		return "", fmt.Errorf("%s isn't %s: it didn't say so when asked its version", program, d.Name)
+	}
+	first, _, _ := bytes.Cut(bytes.TrimSpace(out), []byte("\n"))
+	return string(bytes.TrimSpace(first)), nil
+}
+
+// prepare makes a runtime's folder in the account folder, private to this user, as the runtime needs it.
+func (h *Runtimes) prepare(d *Driver) (string, error) {
+	folder := d.folder(h.o.Account)
+	if err := paths.Private(folder); err != nil {
+		return "", err
+	}
+	return folder, d.ready(folder)
+}
+
+// HandOver is what an app's service gets of the runtimes its manifest asks for: each one's folder and, once found,
+// its program. An app that asks for none gets nothing of them.
+func (h *Runtimes) HandOver(ids []string) map[string]string {
+	env := map[string]string{}
+	for _, id := range ids {
+		d := Find(id)
+		if d == nil {
+			continue
+		}
+		folder, err := h.prepare(d)
+		if err != nil {
+			continue // never a folder that isn't private
+		}
+		env[d.folderVar] = folder
+		if program, _ := h.find(d); program != "" {
+			env[d.pathVar] = program
+		}
+	}
+	return env
+}
+
+// chosen is where the owner showed Skalet a driver's program, kept by its full path, as the core's chosenPrograms.
+func (h *Runtimes) chosen(d *Driver) string {
+	data, err := os.ReadFile(h.o.Account.Programs())
+	if err != nil {
+		return ""
+	}
+	var programs map[string]any
+	if json.Unmarshal(data, &programs) != nil {
+		return ""
+	}
+	if at, ok := programs[d.Program].(string); ok && filepath.IsAbs(at) {
+		return at
+	}
+	return ""
+}
+
+// Choose keeps where the owner showed Skalet a runtime's program, once it says it is that runtime; "" forgets it.
+func (h *Runtimes) Choose(ctx context.Context, d *Driver, program string) (Status, error) {
+	if program != "" {
+		if !filepath.IsAbs(program) || !isFile(program) {
+			return Status{}, web.Fail(http.StatusBadRequest, "That isn't a program: show Skalet "+d.Name+" itself, by its full path.")
+		}
+		folder, err := h.prepare(d)
+		if err != nil {
+			return Status{}, err
+		}
+		if _, err := h.version(ctx, d, program, folder); err != nil {
+			return Status{}, web.Fail(http.StatusBadRequest, err.Error()+".")
+		}
+	}
+	programs := map[string]string{}
+	if data, err := os.ReadFile(h.o.Account.Programs()); err == nil {
+		_ = json.Unmarshal(data, &programs)
+	}
+	if program == "" {
+		delete(programs, d.Program)
+	} else {
+		programs[d.Program] = program
+	}
+	if err := files.WriteJSON(h.o.Account.Programs(), programs); err != nil {
+		return Status{}, err
+	}
+	h.forget(d)
+	return h.Status(ctx, d), nil
+}
+
+func (h *Runtimes) note(kind, text string) {
+	if h.o.Note != nil {
+		h.o.Note(kind, text)
+	}
+}

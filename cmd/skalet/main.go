@@ -1,0 +1,100 @@
+// Command skalet is Skalet: a host for web apps. `skalet` (or `skalet serve`) runs it; the other commands manage the
+// apps of the Skalet that owns the data folder.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strings"
+	"syscall"
+
+	"skalet.app/skalet/internal/server"
+	"skalet.app/skalet/internal/version"
+)
+
+const usage = `Usage: skalet [command] [flags]
+
+Commands:
+  serve                  run Skalet (the default)
+  list                   the installed apps
+  install <folder|.tgz>  install an app, or update it to a newer version (--force: any version)
+  update <folder|.tgz>   the same as install
+  remove <id>            remove an app; its data moves aside (--purge: removed too)
+  start|stop|restart <id>
+  logs <id>              an app's log
+  spaces --manifest <skalet.json> [--url listener=http://host:port]
+                         Spaces for an app that hosts itself: prints its start line, serves until stopped
+                         (SKALET_EXIT_WITH_STDIN=1: until stdin closes)
+  version                print Skalet's version
+
+Every command takes --data DIR (default SKALET_DATA or ~/.skalet).
+
+Flags of serve:
+`
+
+func main() {
+	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func run(args []string, stdout, stderr io.Writer) int {
+	command := "serve"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		command, args = args[0], args[1:]
+	}
+	var err error
+	switch command {
+	case "serve":
+		err = serve(args, stdout, stderr)
+	case "list", "install", "update", "remove", "start", "stop", "restart", "logs":
+		err = appCommand(command, args, stdout, stderr)
+	case "spaces":
+		err = spacesCommand(args, stdout, stderr)
+	case "version":
+		_, _ = fmt.Fprintln(stdout, version.Version)
+	case "help":
+		_, _ = fmt.Fprint(stdout, usage)
+	default:
+		err = fmt.Errorf("unknown command %q; see skalet help", command)
+	}
+	if errors.Is(err, flag.ErrHelp) {
+		return 0
+	}
+	if err != nil {
+		_, _ = fmt.Fprintln(stderr, "skalet:", err)
+		return 1
+	}
+	return 0
+}
+
+func serve(args []string, stdout, stderr io.Writer) error {
+	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
+	flags.SetOutput(stderr)
+	o := server.Options{Out: stdout}
+	flags.StringVar(&o.Data, "data", "", "the data folder (default SKALET_DATA or ~/.skalet)")
+	flags.IntVar(&o.Port, "port", server.DefaultPort, "the launcher's port on 127.0.0.1")
+	flags.IntVar(&o.DoorPort, "door-port", server.DefaultDoorPort, "the door's port on the network, while the LAN is on")
+	flags.BoolVar(&o.LAN, "lan", false, "let guests on the network reach the door and the apps' lan listeners")
+	flags.BoolVar(&o.Open, "open", false, "open the launcher in a browser")
+	if err := flags.Parse(args); err != nil {
+		return err
+	}
+	if flags.NArg() > 0 {
+		return fmt.Errorf("unknown argument %q; see skalet help", flags.Arg(0))
+	}
+	flags.Visit(func(f *flag.Flag) { o.PortSet = o.PortSet || f.Name == "port" })
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stop()
+	if os.Getenv("SKALET_EXIT_WITH_STDIN") == "1" {
+		// The program that started Skalet ends it by closing its stdin, even when it was killed and could say nothing.
+		go func() {
+			_, _ = io.Copy(io.Discard, os.Stdin)
+			stop()
+		}()
+	}
+	return server.Run(ctx, o, nil)
+}

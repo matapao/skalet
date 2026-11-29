@@ -1,0 +1,310 @@
+name: Checks
+# Every push to main, pull request and merge: `pnpm check --coverage` (the one gate, as people and agents run it), the
+# committed web build, the binaries for every target and the container, the Go tests on macOS and Windows, and the
+# desktop shell, the core and the UI. The last job, Checks, is the one required check: it fails unless every other
+# job passed, but the UI's Linux run, which isn't required yet.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  merge_group:
+  workflow_call:
+  workflow_dispatch:
+permissions:
+  contents: read # checkout only
+concurrency:
+  group: checks-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: pnpm check
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false # the module is stdlib-only; tools are pinned in scripts/
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm check --coverage
+      - name: The committed web build is web/'s
+        run: pnpm build --check
+
+  build:
+    name: Binaries and the container
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - name: Every target
+        run: pnpm build:binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
+      - name: The container
+        run: |
+          docker build --check .
+          docker build --tag skalet-check .
+          docker run --rm skalet-check version
+          # It serves from its volume as nonroot, and its own command reaches it inside the container.
+          docker run --detach --name skalet-serve skalet-check
+          timeout 30 sh -c 'until docker logs skalet-serve 2>&1 | grep -q "\"launcher\""; do sleep 1; done'
+          docker exec skalet-serve skalet list
+          docker stop --time 10 skalet-serve
+
+  systems:
+    name: Go tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The tests run Node services, and the sidebar's engine, on the Node Skalet supports, not the runner's own.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -shuffle=on -count=1 ./...
+
+  desktop:
+    name: Desktop shell (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # The repository's tools lint the shell (its lint runs the root's oxlint), and the shell runs bin/skalet.
+      - name: The binary the shell runs
+        run: |
+          pnpm install --frozen-lockfile
+          go build -o bin/skalet ./cmd/skalet
+      # Its windows show on the runner's screen while Playwright drives them.
+      - name: Build, lint, test, pack and test the packed app
+        working-directory: desktop
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm electron:fetch
+          pnpm typecheck
+          pnpm lint
+          pnpm test:coverage
+          pnpm test:e2e
+          pnpm pack:app
+          pnpm test:packed
+
+  engine:
+    name: Sidebar engine
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # The repository's tools lint the engine: its lint runs the root's oxlint. The engine links the core (link:../core),
+      # so the core is installed and built first.
+      - run: pnpm install --frozen-lockfile
+      - name: The core, built
+        working-directory: core
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
+      - name: Typecheck, lint and test, with the coverage floors
+        working-directory: engine
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
+          pnpm test:coverage
+
+  core:
+    name: Core (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        # Each agent's sandbox settings are a system's own: Linux's and macOS's both run.
+        os: [ubuntu-24.04, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # The repository's tools lint the core: its lint runs the root's oxlint.
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck, lint and test, with the coverage floors, and the package as npm gets it
+        working-directory: core
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm typecheck
+          pnpm lint
+          pnpm test:coverage
+          pnpm check:package
+
+  core-node24:
+    name: Core on Electron 45's Node
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24.22.3' # Electron 45's, the oldest a host runs the core on (engines.node)
+      - name: Test
+        working-directory: core
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm test
+
+  ui:
+    name: UI on macOS
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      # The repository's tools lint the UI: its lint runs the root's oxlint.
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck, lint and test in Node and Chromium, with the coverage floors; the packed SDK in a consumer
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm browsers
+          pnpm typecheck
+          pnpm lint
+          pnpm test:coverage
+          pnpm test:package
+          pnpm check:package
+
+  # The UI is built with the toolchain, then run on the Node its hosts run: the oldest it supports (engines.node), and
+  # Electron 45's, with the whole suite.
+  ui-runtime:
+    name: UI's provider on Node ${{ matrix.runtime }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runtime: '22.0.0'
+            suite: false
+          - runtime: '24.22.3'
+            suite: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+        working-directory: ui
+      - run: pnpm browsers
+        working-directory: ui
+        if: matrix.suite
+      - run: pnpm build:test
+        working-directory: ui
+      - name: Switch to Node ${{ matrix.runtime }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.runtime }}
+      - run: node --test scripts/test-runtime.mjs
+        working-directory: ui
+      - name: The UI's tests on Node ${{ matrix.runtime }}
+        if: matrix.suite
+        working-directory: ui
+        run: node node_modules/vitest/vitest.mjs run
+
+  # Linux: terminals (node-pty), shells and file watching differ there. Not yet required: it tells, and turns required
+  # (into the Checks job's needs) once it has passed.
+  ui-linux:
+    name: UI on Linux (not yet required)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update && sudo apt-get install -y zsh
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - run: pnpm install --frozen-lockfile
+      - name: Typecheck, lint and test; the packed SDK; the provider
+        working-directory: ui
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm browsers:linux
+          pnpm typecheck
+          pnpm lint
+          pnpm test
+          pnpm test:package
+          node --test scripts/test-runtime.mjs
+
+  checks:
+    name: Checks
+    if: always()
+    needs: [check, build, systems, desktop, engine, core, core-node24, ui, ui-runtime]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          for result in $RESULTS; do
+            if [ "$result" != success ]; then
+              echo "::error::A job ended as $result: every job must pass."
+              exit 1
+            fi
+          done

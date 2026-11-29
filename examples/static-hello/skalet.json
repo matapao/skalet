@@ -1,0 +1,12 @@
+{
+  "$schema": "https://skalet.app/schemas/app.v0.json",
+  "manifest": "app.v0",
+  "id": "static-hello",
+  "name": "Static hello",
+  "version": "0.1.0",
+  "description": "A static page: the smallest app Skalet serves.",
+  "icon": "icon.svg",
+  "requires": { "skalet": ">=0.1.0" },
+  "run": { "static": { "root": "web" } },
+  "listeners": { "main": { "audience": "owner" }, "guests": { "audience": "lan" } }
+}

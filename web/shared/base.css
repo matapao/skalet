@@ -1,0 +1,122 @@
+/* What Skalet's own pages share, the launcher's and the door's: the palette, light and dark, and plain controls. */
+:root {
+  color-scheme: light dark;
+  --ink: #17201d;
+  --muted: #66706c;
+  --line: #e2e6e4;
+  --paper: #f4f5f3;
+  --card: #ffffff;
+  --accent: #2f6f5e;
+  --accent-ink: #ffffff;
+  --danger: #b23b2a;
+  --ok: #2f9e6b;
+  --shadow: 0 1px 2px rgb(16 24 20 / 0.05), 0 6px 20px rgb(16 24 20 / 0.06);
+  font-family:
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    'Segoe UI',
+    sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ink: #e8ecea;
+    --muted: #9aa5a0;
+    --line: #2b3431;
+    --paper: #101413;
+    --card: #181e1c;
+    --accent: #7cc4ad;
+    --accent-ink: #0d1412;
+    --danger: #f08a78;
+    --ok: #5fd39c;
+    --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.3);
+  }
+}
+* {
+  box-sizing: border-box;
+}
+/* An element hidden stays hidden whatever display its class gives it. */
+[hidden] {
+  display: none !important;
+}
+body {
+  margin: 0;
+  background: var(--paper);
+  color: var(--ink);
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+}
+p {
+  margin: 0.25rem 0;
+}
+.muted {
+  color: var(--muted);
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+button {
+  border: 1px solid var(--line);
+  background: var(--card);
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 0.4rem 0.85rem;
+  cursor: pointer;
+}
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+button.primary,
+.button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+button.danger {
+  color: var(--danger);
+}
+input[type='text'],
+textarea {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.45rem 0.65rem;
+  background: var(--card);
+}
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+a {
+  color: var(--accent);
+}
+code {
+  font-size: 0.9em;
+}
+.button {
+  display: inline-block;
+  text-decoration: none;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 0.4rem 0.85rem;
+  color: var(--ink);
+}
+.row {
+  display: flex;
+  gap: 0.75rem;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.problem {
+  color: var(--danger);
+}
+#status:empty {
+  display: none;
+}
+#status {
+  color: var(--danger);
+}

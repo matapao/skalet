@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/ask.json",
+  "title": "POST /api/ask: the owner's request in the launcher's sidebar",
+  "type": "object",
+  "properties": {
+    "text": { "type": "string", "minLength": 1, "maxLength": 500, "x-skalet-prepare": "trim" }
+  },
+  "required": ["text"],
+  "additionalProperties": false
+}

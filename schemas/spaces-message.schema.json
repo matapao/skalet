@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/spaces-message.json",
+  "title": "The params of what a member sends after its hello: space.act, space.send, space.time",
+  "oneOf": [
+    {
+      "title": "space.act",
+      "type": "object",
+      "properties": { "seq": { "type": "integer", "minimum": 1, "maximum": 2147483647 }, "action": true },
+      "required": ["seq", "action"],
+      "additionalProperties": false
+    },
+    {
+      "title": "space.send",
+      "type": "object",
+      "properties": {
+        "to": { "anyOf": [{ "enum": ["all", "leader"] }, { "type": "integer", "minimum": 1, "maximum": 253 }] },
+        "channel": { "type": "integer", "minimum": 0, "maximum": 255 },
+        "data": true
+      },
+      "required": ["to", "channel", "data"],
+      "additionalProperties": false
+    },
+    {
+      "title": "space.time",
+      "type": "object",
+      "properties": { "t": { "type": "number" } },
+      "required": ["t"],
+      "additionalProperties": false
+    }
+  ]
+}

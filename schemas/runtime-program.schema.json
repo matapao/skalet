@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/runtime-program.json",
+  "title": "PUT /api/runtimes/{id}/program: where a runtime's program is, by its full path, or null to look for it again",
+  "type": "object",
+  "properties": {
+    "program": { "type": ["string", "null"], "minLength": 1, "maxLength": 4096 }
+  },
+  "required": ["program"],
+  "additionalProperties": false
+}

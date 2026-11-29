@@ -1,0 +1,11 @@
+{
+  "manifest": "app.v0",
+  "id": "notebook",
+  "name": "Notebook",
+  "version": "0.1.0",
+  "description": "A sample app with two owner listeners and the runtimes.",
+  "requires": { "skalet": ">=0.1.0" },
+  "run": { "service": [{ "node": { "entry": "server/main.mjs", "engine": ">=24.11.0" } }] },
+  "listeners": { "main": { "audience": "owner" }, "pages": { "audience": "owner" } },
+  "runtimes": ["claude-code", "codex"]
+}

@@ -1,0 +1,14 @@
+{
+  "about": "A member's hello: its place, the leader, the features it asked for, its first full state and the space's clock.",
+  "runners": ["go", "sdk", "solo"],
+  "space": { "rules": "shared-state-v1" },
+  "steps": [
+    { "join": "a", "name": "Kari" },
+    { "expect": "a", "member": { "n": 1, "name": "Kari", "role": "participant", "kind": "person" } },
+    { "expect": "a", "features": ["members.v1", "state.v1", "leader.v1", "time.v1"] },
+    { "expect": "a", "leader": 1 },
+    { "expect": "a", "state": {} },
+    { "expect": "a", "members": [{ "n": 1, "name": "Kari", "role": "participant", "connected": true, "away": false }] },
+    { "expect": "a", "time": true }
+  ]
+}

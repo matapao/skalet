@@ -1,0 +1,38 @@
+{
+  "name": "skalet-repository",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=26.13.1 <27",
+    "pnpm": ">=12.22.0 <13"
+  },
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "build:binaries": "node scripts/build-binaries.mjs",
+    "typecheck": "tsc --noEmit",
+    "lint": "oxlint --type-aware --deny-warnings --report-unused-disable-directives web scripts test examples && knip",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "go test -race -shuffle=on -count=1 ./... && pnpm run test:ts",
+    "test:ts": "node --test --test-randomize --import ./test/setup.ts 'test/**/*.test.ts' 'web/**/*.test.ts'",
+    "test:coverage": "node scripts/coverage-go.mjs && node --test --test-randomize --import ./test/setup.ts --experimental-test-coverage --test-coverage-exclude='**/*.test.ts' --test-coverage-exclude='test/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/**/*.test.ts' 'web/**/*.test.ts'",
+    "check": "node scripts/check.mjs",
+    "check:files": "node scripts/check-files.mjs",
+    "check:go": "node scripts/check-go.mjs",
+    "check:security": "node scripts/check-security.mjs",
+    "github:settings": "node scripts/github-settings.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.6",
+    "esbuild": "0.28.2",
+    "fast-check": "4.10.3",
+    "knip": "6.46.1",
+    "oxlint": "1.94.0",
+    "oxlint-tsgolint": "7.0.2007",
+    "prettier": "3.10.1",
+    "typescript": "7.0.2"
+  },
+  "packageManager": "pnpm@12.22.0+sha512.894940a3d9a57dfa6fd373990fb4e41e09c2f2d76d982ed1d75275d39267f988fb4e2d40900cbe9921c68d97c67aa1a1096d276633db248f7b34927ac9ddb7a4"
+}

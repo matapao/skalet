@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/discovery.json",
+  "title": "GET /.well-known/skalet",
+  "description": "What a Skalet says it is: its version and its name. The npm package skalet's findSkalet() reads it.",
+  "type": "object",
+  "properties": {
+    "skalet": { "$ref": "#/$defs/version" },
+    "name": { "$ref": "#/$defs/name" }
+  },
+  "required": ["skalet", "name"],
+  "additionalProperties": false,
+  "$defs": {
+    "version": { "type": "string", "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$" },
+    "name": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$" }
+  }
+}

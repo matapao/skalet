@@ -1,0 +1,14 @@
+{
+  "about": "A binary message of exactly the space's binaryBytes goes through; one byte more closes the sender's connection with 1009, and reaches nobody.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": null, "binary": true },
+  "steps": [
+    { "join": "a", "name": "A", "lane": "bin" },
+    { "join": "b", "name": "B", "lane": "bin" },
+    { "binary": "a", "to": 2, "channel": 16, "data": { "size": "limit" } },
+    { "expect": "b", "binary": { "from": 1, "channel": 16, "data": { "size": "limit" }, "reliable": true } },
+    { "binary": "a", "to": 2, "channel": 17, "data": { "size": "limit+1" } },
+    { "expect": "a", "closed": 1009 },
+    { "expect": "b", "nothing": ["binary"] }
+  ]
+}

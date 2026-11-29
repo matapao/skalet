@@ -1,0 +1,12 @@
+{
+  "about": "The app's service closes a space over the local socket: every member hears space.closed with the reason, and its connection closes with 4002.",
+  "runners": ["go"],
+  "space": { "rules": null },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B", "role": "observer" },
+    { "app": "close" },
+    { "expect": "a", "closed": { "code": 4002, "reason": "closed" } },
+    { "expect": "b", "closed": { "code": 4002, "reason": "closed" } }
+  ]
+}

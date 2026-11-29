@@ -1,0 +1,86 @@
+# Skalet
+
+[![Checks](https://github.com/matapao/skalet/actions/workflows/checks.yml/badge.svg)](https://github.com/matapao/skalet/actions/workflows/checks.yml)
+[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/matapao/skalet/badge)](https://scorecard.dev/viewer/?uri=github.com/matapao/skalet)
+
+Skalet is a host for web apps: people open its main page in a browser and use the apps installed on it. It is one Go
+binary with no dependencies beyond Go's standard library. Node is needed only for apps that are Node services, and for
+the sidebar's engine.
+
+## Setup
+
+```sh
+go build ./cmd/skalet          # or pnpm build:binaries linux/arm64 for another system
+```
+
+Skalet keeps its data in `~/.skalet` (`SKALET_DATA` or `--data` choose another folder), and sign-ins in a private
+account folder of the user's own: `~/Library/Application Support/Skalet`, `%LOCALAPPDATA%\Skalet` or
+`~/.config/Skalet` (`SKALET_ACCOUNT_DIR`). One Skalet runs on a data folder at a time; a second start opens the one
+that is running. The desktop app (`desktop/`) starts Skalet and shows its launcher in a window of its own, where the
+apps open too, each below the launcher's bar on its own origin; in a browser, an app opens in a tab of its own. The
+container image (`Dockerfile`) runs the Linux binary as nonroot, with one volume at `/skalet`.
+
+## Use
+
+```sh
+./skalet                       # the launcher at http://127.0.0.1:4100/
+./skalet --lan                 # also the door for guests on this network, at port 4101
+./skalet install examples/static-hello
+./skalet list                  # and update, remove, start, stop, logs, version
+```
+
+**The launcher** is the owner's page, on this device only: the apps, a sidebar with Skalet's own thread (ask for
+things in words) and each app's session, and the settings (the network for guests, the runtimes' sign-ins, the
+suggestions). The sidebar runs requests on the runtime the owner picks, through Skalet's engine (`engine/`, a Node
+service that configures each run), which reaches Skalet only through the owner's tools.
+
+**Apps.** An app is a folder or a `.tgz` package with a `skalet.json` at its top (`schemas/app.v0.schema.json`):
+static files, or a service Skalet starts (a Node entry, or native binaries for each platform). Each listener is for
+the `owner` (this device only) or the `lan` (guests on the network), and gets a port, so an origin, of its own. Skalet
+starts an app when it is first opened, restarts it after a crash, and keeps its log. Updating keeps its data; removing
+moves the data aside unless you pass `--purge`. A service learns everything from its environment:
+`SKALET_LISTEN_<LISTENER>`, `SKALET_APP_DATA`, `SKALET_APP_PRIVATE`, `SKALET_PROXY_TOKEN`, and, when its manifest
+asks, the runtimes and Spaces' local socket.
+
+**Spaces** is Skalet's network layer, shared by every app: members, a leader, shared state and rules, over WebSocket
+for pages, a local socket for an app's service, and MCP for agents. Skalet carries what apps send and never reads it.
+Pages use `/.skalet/spaces.js` (it plays alone when no space is joined) and `/.skalet/net.js` for real-time apps;
+`examples/shared-notes` is the smallest app on it, and `skills/spaces/` is what agents read to build
+on it, which the MCP door serves them too. An app that hosts itself, outside a Skalet, gets the same Spaces from
+Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind its own listeners.
+
+**Libraries.** Apps build with Skalet's two packages, each usable alone. `@skalet/core` (`core/`) is the agents'
+gateway: a published graph of cells and tools over MCP, with grants, delegation, an audit log and an approval inbox,
+so nothing leaves the host unless a person approved it; it runs a runtime's agents in a sandbox of their own.
+`@skalet/ui` (`ui/`) turns tool results into interactive panes in a browser or a desktop window and takes input from
+them; the host keeps the runtime, the credentials and the conversation.
+
+**Runtimes** are the programs on the device that run, schedule and control agents. Skalet finds them, shows whether
+you are signed in and runs their sign-ins, so you sign in once for every app. It hands their folders to the apps that
+ask, and sets no policies or limits on them.
+
+What to know:
+
+- Installing an app is installing software: its service runs as you, with your files. Install apps you trust.
+- Only the owner installs, starts, stops and removes apps and signs in to runtimes, on this device or with the
+  `skalet` command. Guests reach only the door and the apps' `lan` listeners.
+- Pages never see runtime sign-ins: only the services of apps that ask for a runtime get its folder.
+- Apps on one Skalet share a host name, and cookies follow the host, not the port: keep sessions in HttpOnly cookies.
+- The LAN is plain HTTP, and space links are secrets: use Skalet on networks you trust. In a container, every client
+  of a published port looks local, so publish the ports only on a trusted network.
+
+## Develop
+
+```sh
+pnpm install --frozen-lockfile && pnpm check
+```
+
+[AGENTS.md](AGENTS.md) has the rest: the checks, the layout and the rules.
+
+## Security
+
+Report a vulnerability privately, as [.github/SECURITY.md](.github/SECURITY.md) says.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

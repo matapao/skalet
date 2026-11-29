@@ -1,0 +1,25 @@
+{
+  "about": "shared-state-v1: each participant's value, keyed by member id in join order and in its own key order; an observer's act is forbidden; a value goes when its member leaves.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": "shared-state-v1" },
+  "steps": [
+    { "join": "a", "name": "A" },
+    { "join": "b", "name": "B" },
+    { "join": "o", "name": "O", "role": "observer" },
+    { "act": "b", "action": { "z": 1, "a": [true, null] } },
+    { "expect": "o", "state": { "@b": { "z": 1, "a": [true, null] } } },
+    { "act": "a", "action": "first to join" },
+    { "expect": "o", "state": { "@a": "first to join", "@b": { "z": 1, "a": [true, null] } } },
+    { "act": "o", "action": "watching" },
+    { "expect": "o", "rejected": { "code": "forbidden" } },
+    { "leave": "a" },
+    { "expect": "b", "state": { "@b": { "z": 1, "a": [true, null] } } },
+    {
+      "expect": "o",
+      "members": [
+        { "name": "B", "role": "participant" },
+        { "name": "O", "role": "observer" }
+      ]
+    }
+  ]
+}

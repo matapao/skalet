@@ -1,0 +1,23 @@
+{
+  "about": "The binary lane: to everyone else, the leader, one member or the rules, tagged with the sender's number; a member without the lane gets none of it, and every member gets JSON messages.",
+  "runners": ["go", "sdk"],
+  "space": { "rules": null, "binary": true },
+  "steps": [
+    { "join": "a", "name": "A", "lane": "bin" },
+    { "join": "b", "name": "B", "lane": "bin" },
+    { "join": "j", "name": "J" },
+    { "binary": "a", "to": "all", "channel": 16, "data": "to all" },
+    { "expect": "b", "binary": { "from": 1, "channel": 16, "data": "to all", "reliable": true } },
+    { "binary": "a", "to": 2, "channel": 17, "data": "to b", "unreliable": true },
+    { "expect": "b", "binary": { "from": 1, "channel": 17, "data": "to b", "reliable": false } },
+    { "binary": "b", "to": "leader", "channel": 18, "data": "to the leader" },
+    { "expect": "a", "binary": { "from": 2, "channel": 18, "data": "to the leader", "reliable": true } },
+    { "binary": "b", "to": "rules", "channel": 19, "data": "to the rules" },
+    { "send": "a", "to": "all", "channel": 5, "data": "JSON reaches everyone" },
+    { "expect": "j", "message": { "from": 1, "channel": 5, "data": "JSON reaches everyone" } },
+    { "expect": "b", "message": { "from": 1, "channel": 5, "data": "JSON reaches everyone" } },
+    { "expect": "a", "nothing": ["binary"] },
+    { "expect": "b", "nothing": ["binary"] },
+    { "expect": "j", "nothing": ["binary", "message"] }
+  ]
+}

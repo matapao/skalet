@@ -1,0 +1,11 @@
+{
+  "manifest": "app.v0",
+  "id": "shared-notes",
+  "name": "Shared notes",
+  "version": "0.1.0",
+  "description": "Notes everyone in the space edits together.",
+  "requires": { "skalet": ">=0.1.0" },
+  "run": { "static": { "root": "web" } },
+  "listeners": { "main": { "audience": "owner" }, "guests": { "audience": "lan" } },
+  "spaces": { "builtin": ["shared-state-v1"], "limits": { "participants": 8 } }
+}

@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/assistant-turn.json",
+  "title": "POST /api/assistant/turns: the owner's request in the sidebar, for a runtime through Skalet's engine",
+  "type": "object",
+  "properties": {
+    "runtime": { "enum": ["claude-code", "codex"] },
+    "prompt": { "type": "string", "minLength": 1, "maxLength": 8000, "x-skalet-prepare": "trim" },
+    "model": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$" },
+    "effort": { "type": "string", "pattern": "^[a-z]{0,16}$" },
+    "session": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,128}$" }
+  },
+  "required": ["runtime", "prompt"],
+  "additionalProperties": false
+}
