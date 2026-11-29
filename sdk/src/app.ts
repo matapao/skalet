@@ -1,8 +1,11 @@
 // What an app's service learns from the Skalet that runs it, read from the environment Skalet gives it
 // (internal/apps/env.go): the app's id and version, its folders, where each listener of its manifest listens and where
 // people open it, the runtimes it asks for, Spaces' local socket, and the token by which a request is known to have
-// come through Skalet's front. An app runs only inside a Skalet: outside one, skaletApp says so.
+// come through Skalet's front. Skalet is an app's default host, never its only one: where no Skalet started it (a
+// standalone web app, a website's server, an Electron app), the app gives skaletApp what Skalet would have, its
+// skalet.json unread, and decides itself who a request is from.
 import { timingSafeEqual } from 'node:crypto';
+import { totalmem } from 'node:os';
 
 /** The runtimes a manifest may ask for: the programs that run agents, whose folders Skalet hands over. */
 export type RuntimeId = 'claude-code' | 'codex';
@@ -17,11 +20,33 @@ export type SpacesSocket = { address: string; token: string };
 /** A request's headers, as Node's http has them or as a Fetch `Headers` does. */
 export type RequestHeaders = Record<string, string | string[] | undefined> | { get(name: string): string | null };
 
+/** A listener an app gives itself, standalone: where its service listens, and the address people open it at. */
+export type StandaloneListener = Listen & { url: string };
+
+/** What an app gives itself where no Skalet started it, in place of what Skalet would have given it. */
+export type Standalone = {
+  id: string;
+  version: string;
+  /** Its own files; the working folder when not said. */
+  dir?: string;
+  /** Its data folder. */
+  data: string;
+  /** Its folder for its credentials, which the app keeps private itself. */
+  private: string;
+  listeners: Record<string, StandaloneListener>;
+  /** The runtimes' folders and programs it found itself (the core finds them: @skalet/core/runtime). */
+  runtimes?: Partial<Record<RuntimeId, RuntimeFolder>>;
+  /** Spaces' local socket, where the app hosts Spaces itself (skalet spaces). */
+  spaces?: SpacesSocket;
+};
+
 export type SkaletApp = {
+  /** Whether a Skalet started the app; false where it runs on its own, from what it gave skaletApp. */
+  readonly inSkalet: boolean;
   readonly id: string;
   readonly version: string;
-  /** The version of the Skalet that runs the app. */
-  readonly skalet: string;
+  /** The version of the Skalet that runs the app; undefined where it runs on its own. */
+  readonly skalet: string | undefined;
   /** The app's installed files. */
   readonly dir: string;
   /** Its data folder: kept across updates, put aside when the app is removed. */
@@ -40,11 +65,13 @@ export type SkaletApp = {
   url(listener: string): string;
   /** A runtime's folder and program, when the manifest asks for that runtime. */
   runtime(id: RuntimeId): RuntimeFolder | undefined;
-  /** Who a request through Skalet's front is for, by its headers; undefined for one that didn't come through it. */
+  /** Who a request through Skalet's front is for, by its headers; undefined for one that didn't come through it, and
+   *  for every request where the app runs on its own: there is no front, and the app decides who a request is from. */
   audience(headers: RequestHeaders): Audience | undefined;
 };
 
-/** Thrown where Skalet didn't start the process: an app runs inside a Skalet. */
+/** Thrown where Skalet didn't start the process and the app gave skaletApp nothing to run with on its own, or where
+ *  Skalet's environment lacks what Skalet always gives. */
 export class NotInSkalet extends Error {
   override name = 'NotInSkalet';
 }
@@ -71,15 +98,74 @@ function same(a: string, b: string) {
   return x.length === y.length && timingSafeEqual(x, y);
 }
 
-/** The app as the Skalet that runs it says, from its environment. */
-export function skaletApp(env: NodeJS.ProcessEnv = process.env): SkaletApp {
+/** A port a listener can listen on. */
+const isPort = (port: unknown): port is number =>
+  typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65_535;
+
+/** The listeners an app gave itself, each checked: a host, a port, and an http(s) address. */
+function listenersOf(id: string, listeners: Record<string, StandaloneListener>) {
+  const checked = new Map<string, StandaloneListener>();
+  for (const [name, listener] of Object.entries(listeners)) {
+    const { host, port, url } = listener;
+    let protocol = '';
+    try {
+      protocol = new URL(url).protocol;
+    } catch {
+      // checked below: an address that isn't one has no protocol
+    }
+    if (typeof host !== 'string' || host === '' || !isPort(port) || (protocol !== 'http:' && protocol !== 'https:'))
+      throw new TypeError(`${id}'s listener ${name} needs a host, a port from 1 to 65535 and an http(s) address.`);
+    checked.set(name, { host, port, url });
+  }
+  return checked;
+}
+
+/** The app as it gave itself, where no Skalet started it. */
+function standaloneApp(given: Standalone): SkaletApp {
+  const { id, version, data } = given;
+  for (const [name, value] of Object.entries({ id, version, data, private: given.private }))
+    if (typeof value !== 'string' || value === '')
+      throw new TypeError(`An app on its own gives skaletApp its ${name}.`);
+  const listeners = listenersOf(id, given.listeners);
+  const listener = (name: string) => {
+    const found = listeners.get(name);
+    if (!found) throw new RangeError(`${id} gave itself no listener named ${name}.`);
+    return found;
+  };
+  return {
+    inSkalet: false,
+    id,
+    version,
+    skalet: undefined,
+    dir: given.dir ?? process.cwd(),
+    data,
+    private: given.private,
+    platform: `${process.platform}/${process.arch}`,
+    memoryMB: Math.floor(totalmem() / 1_048_576),
+    spaces: given.spaces,
+    listen: (name) => {
+      const { host, port } = listener(name);
+      return { host, port };
+    },
+    url: (name) => listener(name).url,
+    runtime: (runtime) => given.runtimes?.[runtime],
+    audience: () => undefined,
+  };
+}
+
+/** The app as the Skalet that runs it says, from its environment; where no Skalet started it, as the app gives itself
+ *  (standalone). Inside a Skalet, Skalet's word is the app's, whatever it gave itself. */
+export function skaletApp(env: NodeJS.ProcessEnv = process.env, standalone?: Standalone): SkaletApp {
+  if (!env.SKALET_APP_ID) {
+    if (standalone) return standaloneApp(standalone);
+    throw new NotInSkalet(
+      'No Skalet started this app, and it gave skaletApp nothing to run with on its own. Install it (skalet install ' +
+        '<folder>), develop it with skalet dev <folder>, or give skaletApp its own folders and listeners (standalone).',
+    );
+  }
   const need = (name: string) => {
     const value = env[name];
-    if (!value)
-      throw new NotInSkalet(
-        `${name} isn't set: an app runs inside a Skalet. Install it (skalet install <folder>), or develop it with ` +
-          'skalet dev <folder>.',
-      );
+    if (!value) throw new NotInSkalet(`${name} isn't set, though a Skalet started this app: Skalet always sets it.`);
     return value;
   };
   const id = need('SKALET_APP_ID');
@@ -89,6 +175,7 @@ export function skaletApp(env: NodeJS.ProcessEnv = process.env): SkaletApp {
       ? { address: env.SKALET_SPACES, token: env.SKALET_SPACES_TOKEN }
       : undefined;
   return {
+    inSkalet: true,
     id,
     version: need('SKALET_APP_VERSION'),
     skalet: need('SKALET_VERSION'),
