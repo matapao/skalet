@@ -158,4 +158,5 @@ jobs:
       - name: Publish it to npm
         env:
           TARBALL: ${{ needs.release.outputs.tarball }}
-        run: npm publish "release/$TARBALL" --access public
+        # ./ first: npm reads a bare release/<file> as GitHub shorthand, a repository named release.
+        run: npm publish "./release/$TARBALL" --access public
