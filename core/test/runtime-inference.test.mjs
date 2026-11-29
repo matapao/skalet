@@ -98,6 +98,9 @@ test("Claude Code is given its own variables for an endpoint's model, its key or
     remove: ['ANTHROPIC_API_KEY'],
   });
   assert.equal(claudeInferenceEnv({ ...gateway, key: 'sk-team' }).add.ANTHROPIC_AUTH_TOKEN, 'sk-team');
+  // A key never reaches the agent's commands: Claude Code's scrub is on whenever there is one, and only then.
+  assert.equal(claudeInferenceEnv({ ...gateway, key: 'sk-team' }).add.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB, '1');
+  assert.equal('CLAUDE_CODE_SUBPROCESS_ENV_SCRUB' in claudeInferenceEnv(qwen).add, false, 'no key, nothing to hide');
   const { contextTokens: _unknown, ...noContext } = qwen;
   assert.equal('CLAUDE_CODE_MAX_CONTEXT_TOKENS' in claudeInferenceEnv(noContext).add, false);
 });

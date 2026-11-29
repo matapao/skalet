@@ -139,6 +139,10 @@ export function claudeInferenceEnv(i: Inference): { add: Record<string, string>;
     CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: '1',
   };
   if (i.contextTokens) add.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(i.contextTokens);
+  // An endpoint's key never reaches the agent's commands: Claude Code strips credentials from what it starts (Bash,
+  // hooks, stdio servers; its documented scrub). It also puts Claude Code in its default mode, so each edit is the
+  // person's to allow (claude-report.ts), as measured with Claude Code 2.1.330; without a key there's nothing to hide.
+  if (i.key) add.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = '1';
   return { add, remove: ['ANTHROPIC_API_KEY'] };
 }
 
