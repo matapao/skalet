@@ -41,7 +41,10 @@ framework. This file is for the people and coding agents who change Skalet.
   (`FC_SEED=<n>` to rerun or explore), and no Web Storage (Node 26's sessionStorage would carry state from one test to
   the next). No retries, no `.only`, no snapshots written in CI, no network beyond loopback, no model calls, no sleeps
   for timing in a new test (the core's clock tests and about 90 of the UI's older waits still sleep, to be replaced).
-  The shell's e2e files are steps of one session and keep their order; a test of the core still going after 30 s fails.
+  The shell's e2e files are steps of one session and keep their order; a test of the core still going after 30 s fails,
+  and so does a core test file whose process still runs a second after its tests, naming what it left open
+  (`core/test/setup.mjs`). A test closes what it opens; a race's own limit on a wait is
+  `delay(ms, value, { ref: false })` from `node:timers/promises`, which doesn't hold the process.
 - Go parsers of outside input have fuzz targets (`FuzzXxx`, whose seeds `go test` runs); explore with
   `go test -run '^$' -fuzz '^FuzzRead$' ./internal/ws`. `fuzz.yml` fuzzes each weekly. TypeScript parsers have
   fast-check properties.

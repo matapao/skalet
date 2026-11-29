@@ -314,18 +314,18 @@ test("an agent's own sign-in gives its page's address as it is, from either of i
   ]) {
     const login = new AgentRuntime(fakeClaude(env), host).login();
     try {
-      assert.equal(await Promise.race([login.url, delay(5_000).then(() => 'no address in 5 s')]), url);
+      assert.equal(await Promise.race([login.url, delay(5_000, 'no address in 5 s', { ref: false })]), url);
     } finally {
       login.cancel();
     }
     // Called off, it ends.
-    const ended = await Promise.race([login.done, delay(5_000).then(() => 'still going')]);
+    const ended = await Promise.race([login.done, delay(5_000, 'still going', { ref: false })]);
     assert.equal(ended.ok, false);
   }
 });
 
 test("from another device, Codex's sign-in shows its page and a one-time code of its own, and Claude Code's is as it is", async () => {
-  const within = (p) => Promise.race([p, delay(5_000).then(() => 'nothing in 5 s')]);
+  const within = (p) => Promise.race([p, delay(5_000, 'nothing in 5 s', { ref: false })]);
   const codex = new AgentRuntime(fakeCodex(codexHome), host);
   const device = codex.login({ elsewhere: true });
   try {

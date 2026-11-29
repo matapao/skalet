@@ -95,7 +95,7 @@ test('a platform closed while its MCP server opens starts no agent, and once clo
       const launching = platform.launch(run, async () => undefined, new AbortController().signal);
       await platform.close();
       await assert.rejects(
-        Promise.race([launching, delay(2_000).then(() => 'still waiting')]),
+        Promise.race([launching, delay(2_000, 'still waiting', { ref: false })]),
         /The runtime platform has closed/,
       );
       // And after: at once, with no server opened again.

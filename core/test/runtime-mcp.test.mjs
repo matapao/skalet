@@ -158,7 +158,7 @@ test("a call still going when its run ends hears that it was cut off: the run's 
           (result) => result.isError && result.content[0].text,
           (error) => error.message,
         ),
-        delay(2_000).then(() => 'nothing'),
+        delay(2_000, 'nothing', { ref: false }),
       ]);
       assert.equal(heard, 'Run has ended');
     } finally {
