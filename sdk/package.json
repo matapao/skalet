@@ -1,6 +1,6 @@
 {
   "name": "skalet",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Skalet's SDK: what an app's service learns from the Skalet that runs it, with Skalet's core as skalet/core and its UI protocols (MCP, MCP Apps, A2UI) as skalet/ui",
   "license": "MIT",
   "repository": {

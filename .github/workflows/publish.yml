@@ -1,6 +1,6 @@
 name: Publish
 # A package's version tag releases that version once Checks and Security have passed: core/v0.8.2 for @skalet/core
-# (core/), ui/v0.3.0 for @skalet/ui (ui/), sdk/v0.1.2 for skalet (sdk/). Checks and Security run with read access only;
+# (core/), ui/v0.3.0 for @skalet/ui (ui/), sdk/v0.1.3 for skalet (sdk/). Checks and Security run with read access only;
 # the jobs that can write run no tests and install only what the lockfiles name. `release` builds and packs the package
 # once (the SDK's links to the core and the UI, its optional peers, are left out), attests that tarball (GitHub artifact
 # attestations), and attaches it to the tag's GitHub release with its attestation (<tgz>.sigstore.json, the Sigstore
