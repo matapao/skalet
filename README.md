@@ -3,9 +3,10 @@
 [![Checks](https://github.com/matapao/skalet/actions/workflows/checks.yml/badge.svg)](https://github.com/matapao/skalet/actions/workflows/checks.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/matapao/skalet/badge)](https://scorecard.dev/viewer/?uri=github.com/matapao/skalet)
 
-Skalet is a host for web apps: people open its main page in a browser and use the apps installed on it. It is one Go
-binary with no dependencies beyond Go's standard library. Node is needed only for apps that are Node services, and for
-the sidebar's engine.
+Skalet is a host for apps: you install apps into a Skalet and use them in its desktop app. A Skalet runs on your own
+computer, where the desktop app starts it, or on another one, without a screen of its own. Guests reach the apps you
+share in a browser. It is one Go binary with no dependencies beyond Go's standard library. Node is needed only for apps
+that are Node services, and for the sidebar's engine.
 
 ## Setup
 
@@ -17,19 +18,18 @@ Skalet keeps its data in `~/.skalet` (`SKALET_DATA` or `--data` choose another f
 account folder of the user's own: `~/Library/Application Support/Skalet`, `%LOCALAPPDATA%\Skalet` or
 `~/.config/Skalet` (`SKALET_ACCOUNT_DIR`). One Skalet runs on a data folder at a time; a second start opens the one
 that is running. The desktop app (`desktop/`) starts Skalet and shows its launcher in a window of its own, where the
-apps open too, each below the launcher's bar on its own origin; in a browser, an app opens in a tab of its own. The
-container image (`Dockerfile`) runs the Linux binary as nonroot, with one volume at `/skalet`.
+apps open too, each below the launcher's bar on its own origin. The container image (`Dockerfile`) runs the Linux binary as nonroot, with one volume at `/skalet`.
 
 ## Use
 
 ```sh
-./skalet                       # the launcher at http://127.0.0.1:4100/
+./skalet                       # Skalet without its desktop app: the launcher on 127.0.0.1:4100
 ./skalet --lan                 # also the door for guests on this network, at port 4101
 ./skalet install examples/static-hello
 ./skalet list                  # and update, remove, start, stop, logs, version
 ```
 
-**The launcher** is the owner's page, on this device only: the apps, a sidebar with Skalet's own thread (ask for
+**The launcher** is the owner's view of a Skalet, in the desktop app: the apps, a sidebar with Skalet's own thread (ask for
 things in words) and each app's session, and the settings (the network for guests, the runtimes' sign-ins, the
 suggestions). The sidebar runs requests on the runtime the owner picks, through Skalet's engine (`engine/`, a Node
 service that configures each run), which reaches Skalet only through the owner's tools.

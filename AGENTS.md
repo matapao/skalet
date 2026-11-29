@@ -102,6 +102,9 @@ framework. This file is for the people and coding agents who change Skalet.
   query. An agent gets a place only through a grant its app asks for.
 - Every limit lives beside the code that enforces it, named, with the reason for its value
   (`internal/spaces/limits.go`, `internal/apps/app.go`, `install.Default`); the core's all in `core/src/limits.ts`.
+- Apps run only inside a Skalet: on the person's own computer, where the desktop app starts it, or on another one,
+  headless. The desktop app is the owner's interface, and guests' and collaborators' where they want it; guests also
+  reach what is shared with them in a browser. Nothing opens a browser for the owner but `--open`.
 - Skalet stands alone: nothing in this repository names, or is shaped for, any one app built on it.
 - The README speaks of concepts and runtimes, and names no product; this file names only what Skalet itself uses.
   Neither talks of hardware.
