@@ -168,11 +168,13 @@ transport passes.
 - **A feature** is new behaviour a client asks for in the hello (`name.v1`); a client uses only what the result lists.
   Add it to `schemas/` and a scenario.
 
-Releasing: a tag names a package and its version, `core/v0.8.0`, `ui/v0.2.0` or `sdk/v0.1.0`, and the version in its
+Releasing: a tag names a package and its version, `core/v0.8.2`, `ui/v0.3.0` or `sdk/v0.1.1`, and the version in its
 `package.json` (the core's `VERSION` in `core/src/server.ts` too, which a test holds to it). The Publish workflow
 (`publish.yml`) runs Checks and Security, packs the package once, attests the tarball and attaches it to the tag's
 release with its attestation and SBOM, then, once the owner approves the `npm` environment, publishes that same
-tarball by npm's trusted publishing. The person pushes the tag.
+tarball by npm's trusted publishing. The person pushes the tag. A release's tarball is at
+`https://github.com/matapao/skalet/releases/download/core/v0.8.2/skalet-core-0.8.2.tgz`, the tag's slash as it is:
+encoded (`core%2Fv0.8.2`), it reaches a pnpm store folder's name, where Node's ESM loader refuses every module.
 
 ## Don't
 

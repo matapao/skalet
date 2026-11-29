@@ -117,7 +117,7 @@ jobs:
         run: |
           gh release create "$GITHUB_REF_NAME" "release/$TARBALL" "release/$TARBALL.sigstore.json" \
             "release/$TARBALL.intoto.jsonl" "release/$TARBALL.cdx.json" --verify-tag --title "$GITHUB_REF_NAME" \
-            --notes "$GITHUB_REF_NAME. Verify the tarball with: gh attestation verify $TARBALL --repo $GITHUB_REPOSITORY"
+            --notes "$GITHUB_REF_NAME, at https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME/$TARBALL (the tag's slash as it is: encoded, Node's ESM loader refuses what pnpm stores under it). Verify the tarball with: gh attestation verify $TARBALL --repo $GITHUB_REPOSITORY"
 
   npm:
     name: Publish to npm
