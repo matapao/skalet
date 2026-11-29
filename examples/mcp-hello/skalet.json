@@ -1,0 +1,14 @@
+{
+  "$schema": "https://skalet.app/schemas/app.v0.json",
+  "manifest": "app.v0",
+  "id": "mcp-hello",
+  "name": "MCP hello",
+  "version": "0.1.0",
+  "description": "A small Node service that publishes its own MCP server, a skill and a payload format for agents to read.",
+  "requires": { "skalet": ">=0.1.0" },
+  "run": { "service": [{ "node": { "entry": "server.mjs", "engine": ">=24.11.0" } }] },
+  "listeners": { "main": { "audience": "owner", "health": "/health" } },
+  "mcp": { "listener": "main", "path": "/mcp" },
+  "skills": ["skills/notes"],
+  "spaces": { "formats": { "note": "formats/note.json" } }
+}

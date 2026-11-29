@@ -18,6 +18,8 @@ ui/patches/*.patch linguist-generated=true
 # path/to/guide.md content
 # The skills agents read to build on Skalet: skills/skills.go embeds them, and the MCP door serves them.
 skills/**/*.md content
+# An example app's own skills: Skalet serves them under the app's name, and test/published.test.ts reads them.
+examples/*/skills/**/*.md content
 
 # Data kept by hand that is not code (a catalog, a fixture): no line limit. One line per path, with what it is.
 # path/to/catalog.json data

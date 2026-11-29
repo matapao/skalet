@@ -1,0 +1,10 @@
+{
+  "title": "A note, as it goes over a space",
+  "type": "object",
+  "properties": {
+    "text": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "done": { "type": "boolean" }
+  },
+  "required": ["text"],
+  "additionalProperties": false
+}

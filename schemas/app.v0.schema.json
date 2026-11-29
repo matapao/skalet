@@ -57,6 +57,16 @@
     "open": { "$ref": "#/$defs/listenerName" },
     "runtimes": { "type": "array", "items": { "enum": ["claude-code", "codex"] }, "maxItems": 2 },
     "spaces": { "$ref": "#/$defs/spaces" },
+    "mcp": {
+      "type": "object",
+      "properties": {
+        "listener": { "$ref": "#/$defs/listenerName" },
+        "path": { "type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._~/-]*$" }
+      },
+      "required": ["listener", "path"],
+      "additionalProperties": false
+    },
+    "skills": { "type": "array", "items": { "$ref": "#/$defs/path" }, "minItems": 1, "maxItems": 8 },
     "basedOn": {
       "type": "object",
       "properties": { "id": { "$ref": "#/$defs/id" }, "version": { "$ref": "#/$defs/version" } },
@@ -127,6 +137,13 @@
           "propertyNames": { "$ref": "#/$defs/listenerName" },
           "additionalProperties": { "type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._~/-]*$" }
         },
+        "formats": {
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/formatName" },
+          "additionalProperties": { "$ref": "#/$defs/jsonPath" },
+          "minProperties": 1,
+          "maxProperties": 16
+        },
         "limits": {
           "type": "object",
           "properties": {
@@ -144,6 +161,12 @@
       },
       "additionalProperties": false
     },
-    "rulesId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,60}-v[0-9]{1,4}$" }
+    "rulesId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,60}-v[0-9]{1,4}$" },
+    "formatName": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
+    "jsonPath": {
+      "type": "string",
+      "maxLength": 240,
+      "pattern": "^[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*(?:/[A-Za-z0-9_@+-][A-Za-z0-9._@+-]*)*\\.json$"
+    }
   }
 }

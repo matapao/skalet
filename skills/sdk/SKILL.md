@@ -35,6 +35,22 @@ Every app has a `skalet.json` at its root. The smallest:
 Every field, and what Skalet refuses, is in [manifest.md](manifest.md). A static app needs no service:
 `"run": { "static": { "root": "web" } }`.
 
+An app may also publish, for agents and clients to read, its own MCP server, its skills and the formats of its Spaces
+payloads:
+
+```json
+{
+  "mcp": { "listener": "main", "path": "/mcp" },
+  "skills": ["skills/notes"],
+  "spaces": { "formats": { "note": "formats/note.json" } }
+}
+```
+
+Skalet checks them at install and serves each app's under its own name: the MCP server's address in the front's
+`/.well-known/skalet` (agents connect to it there; Skalet passes none of its tools on), each skill file as
+`skalet://apps/<app>/skills/<skill>/<file>`, and each format at `/.skalet/spaces/formats/<name>.json`. Spaces still
+never reads a payload: the formats are for the app's pages and agents. `examples/mcp-hello` publishes all three.
+
 ## The service: `skaletApp()`
 
 ```js

@@ -5,7 +5,10 @@
 package front
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"net"
@@ -14,6 +17,7 @@ import (
 	"net/url"
 	"os"
 	"path"
+	"regexp"
 	"strings"
 	"time"
 
@@ -31,6 +35,10 @@ type Target interface {
 	Backend(ctx context.Context, listener string) (address, token string, err error)
 	// Info is /.skalet/app.json: the app as pages of this audience see it.
 	Info(audience, host string) any
+	// Format is one of the app's payload formats, a JSON Schema, by its name; an error when it has none by that name.
+	Format(name string) ([]byte, error)
+	// MCP is the address of the app's own MCP server on a listener, by the host a request reached it at, or "".
+	MCP(listener, host string) string
 }
 
 // Options are what a front reads from the running Skalet.
@@ -95,7 +103,7 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	pathname := r.URL.Path
 	if pathname == discovery.Path && r.Method == http.MethodGet {
-		discovery.Handler(f.o.Name)(w, r)
+		discovery.Reply(w, f.o.Name(), f.target.MCP(f.Listener, r.Host))
 		return
 	}
 	if pathname == "/.skalet" || strings.HasPrefix(pathname, "/.skalet/") {
@@ -122,11 +130,39 @@ func (f *Front) serveSkalet(w http.ResponseWriter, r *http.Request, rest string)
 		// Pages in an opaque-origin sandbox import these modules too: a CORS request.
 		w.Header().Set("access-control-allow-origin", "*")
 		webui.Serve(w, r, strings.TrimPrefix(rest, "/"))
+	case strings.HasPrefix(rest, formats) && (r.Method == http.MethodGet || r.Method == http.MethodHead):
+		f.serveFormat(w, r, strings.TrimPrefix(rest, formats))
 	case (rest == "/spaces" || strings.HasPrefix(rest, "/spaces/")) && f.o.Spaces != nil:
 		f.o.Spaces.ServeHTTP(w, r)
 	default:
 		web.ReplyError(w, web.Fail(http.StatusNotFound, "Skalet has no such path."))
 	}
+}
+
+// formats is where, below /.skalet, every front serves its app's payload formats: <name>.json.
+const formats = "/spaces/formats/"
+
+// formatName is a payload format's name, as the manifest's schema allows it.
+var formatName = regexp.MustCompile(`^[a-z][a-z0-9-]{0,39}$`)
+
+// serveFormat serves one of the app's payload formats, a JSON Schema for agents and clients to read: same-origin (no
+// CORS headers), and cacheable as long as its bytes, which change only with the app, are the same.
+func (f *Front) serveFormat(w http.ResponseWriter, r *http.Request, file string) {
+	name, ok := strings.CutSuffix(file, ".json")
+	var data []byte
+	err := errors.New("no such format")
+	if ok && formatName.MatchString(name) {
+		data, err = f.target.Format(name)
+	}
+	if err != nil {
+		web.ReplyError(w, web.Fail(http.StatusNotFound, "This app has no such format."))
+		return
+	}
+	sum := sha256.Sum256(data)
+	w.Header().Set("content-type", "application/json")
+	w.Header().Set("cache-control", "no-cache")
+	w.Header().Set("etag", `"`+hex.EncodeToString(sum[:16])+`"`)
+	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
 // serveStatic serves the app's folder. A folder without index.html is not listed.

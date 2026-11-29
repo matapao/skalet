@@ -2,11 +2,12 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/discovery.json",
   "title": "GET /.well-known/skalet",
-  "description": "What a Skalet says it is: its version and its name. The npm package skalet's findSkalet() reads it.",
+  "description": "What a Skalet says it is: its version and its name, and on an app's front the address of the app's own MCP server there, when it has one. The npm package skalet's findSkalet() reads it.",
   "type": "object",
   "properties": {
     "skalet": { "$ref": "#/$defs/version" },
-    "name": { "$ref": "#/$defs/name" }
+    "name": { "$ref": "#/$defs/name" },
+    "mcp": { "type": "string", "maxLength": 2048, "pattern": "^http://[^\\s/?#@]+/[A-Za-z0-9._~/-]*$" }
   },
   "required": ["skalet", "name"],
   "additionalProperties": false,

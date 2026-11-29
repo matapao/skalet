@@ -33,7 +33,15 @@ type Manifest struct {
 	Open        string              `json:"open,omitempty"`
 	Runtimes    []string            `json:"runtimes,omitempty"`
 	Spaces      *Spaces             `json:"spaces,omitempty"`
+	MCP         *MCP                `json:"mcp,omitempty"`
+	Skills      []string            `json:"skills,omitempty"`
 	BasedOn     *BasedOn            `json:"basedOn,omitempty"`
+}
+
+// MCP is the app's own MCP server, on one of its listeners: agents connect to it there, never through Skalet.
+type MCP struct {
+	Listener string `json:"listener"`
+	Path     string `json:"path"`
 }
 
 // Requires is the lowest Skalet the app runs on.
@@ -85,6 +93,9 @@ type Spaces struct {
 	Binary  bool              `json:"binary,omitempty"`
 	Open    []string          `json:"open,omitempty"`
 	Join    map[string]string `json:"join,omitempty"`
+	// Formats are JSON Schemas of the app's own payloads, by name, for agents and clients to read: Spaces never parses
+	// a payload, these included.
+	Formats map[string]string `json:"formats,omitempty"`
 	Limits  Limits            `json:"limits"`
 }
 
@@ -144,6 +155,9 @@ func (m *Manifest) refine() error {
 		if listener, ok := m.Listeners[m.Open]; !ok || listener.Audience != Owner {
 			return fmt.Errorf("skalet.json: open names %q, which is not an owner listener", m.Open)
 		}
+	}
+	if err := m.refinePublished(static); err != nil {
+		return err
 	}
 	if s := m.Spaces; s != nil {
 		if static && len(s.Rules) > 0 {
@@ -207,7 +221,10 @@ func (m *Manifest) Check(root fs.FS) error {
 		if err != nil || !info.IsDir() {
 			return fmt.Errorf("skalet.json: run.static.root %q is not a folder in the package", m.Run.Static.Root)
 		}
-		return file(path.Join(m.Run.Static.Root, "index.html"), "run.static.root's index.html")
+		if err := file(path.Join(m.Run.Static.Root, "index.html"), "run.static.root's index.html"); err != nil {
+			return err
+		}
+		return m.checkPublished(root)
 	}
 	for _, way := range m.Run.Service {
 		if way.Node != nil {
@@ -221,5 +238,5 @@ func (m *Manifest) Check(root fs.FS) error {
 			}
 		}
 	}
-	return nil
+	return m.checkPublished(root)
 }

@@ -6,6 +6,7 @@
   "properties": {
     "skalet_info": { "$ref": "#/$defs/skalet_info" },
     "apps": { "$ref": "#/$defs/apps" },
+    "app_resources": { "$ref": "#/$defs/app_resources" },
     "app_logs": { "$ref": "#/$defs/app_logs" },
     "install_app": { "$ref": "#/$defs/install_app" },
     "update_app": { "$ref": "#/$defs/update_app" },
@@ -29,6 +30,17 @@
   "$defs": {
     "skalet_info": { "type": "object", "additionalProperties": false },
     "apps": { "type": "object", "additionalProperties": false },
+    "app_resources": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "one app's id; every app when not given"
+        }
+      },
+      "additionalProperties": false
+    },
     "app_logs": {
       "type": "object",
       "properties": {

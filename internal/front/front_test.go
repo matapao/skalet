@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -22,6 +23,20 @@ func (s *service) Backend(context.Context, string) (string, string, error) {
 	return strings.TrimPrefix(s.backend.URL, "http://"), "the-token", nil
 }
 func (s *service) Info(string, string) any { return map[string]string{"id": "test"} }
+
+// Format and MCP: the test app has one payload format, note, and its MCP server on main (front_published_test.go).
+func (s *service) Format(name string) ([]byte, error) {
+	if name == "note" {
+		return []byte(noteFormat), nil
+	}
+	return nil, fs.ErrNotExist
+}
+func (s *service) MCP(listener, host string) string {
+	if listener == "main" {
+		return "http://" + host + "/mcp"
+	}
+	return ""
+}
 
 func open(t *testing.T, handler http.Handler) *Front {
 	t.Helper()

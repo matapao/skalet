@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"net/http"
 	"os"
@@ -34,6 +35,24 @@ type Options struct {
 	// request by yet; it learns the rest from the hosts the app's proxy forwards.
 	URLs map[string]string
 	Out  io.Writer // where the start line goes
+	// Root is the app's own folder, where its skalet.json is: its skills, which the MCP door serves beside Skalet's.
+	// nil: none.
+	Root fs.FS
+}
+
+// appGuides are the app's own skills, read from its folder, as the MCP door serves them.
+func appGuides(o Options) func(string) []spaces.Guide {
+	if o.Root == nil {
+		return nil
+	}
+	return func(string) []spaces.Guide {
+		list := []spaces.Guide{}
+		for _, text := range o.Manifest.SkillTexts(o.Root) {
+			list = append(list, spaces.Guide{URI: text.URI, Name: o.Manifest.ID + "/" + text.Skill + "/" + text.File,
+				Description: text.Description, Text: text.Text})
+		}
+		return list
+	}
 }
 
 // Started is the kernel's start line, its first on stdout.
@@ -112,7 +131,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	defer sockets.Close()
 	h := &handler{k: k, a: a, token: sockets.Token(m.ID), fronts: map[string]*spaces.Front{},
-		door: &spaces.MCPDoor{K: k, Guides: skills.Guides()}}
+		door: &spaces.MCPDoor{K: k, Guides: skills.Guides(), AppGuides: appGuides(o)}}
 	for name, l := range m.Listeners {
 		h.fronts[name] = &spaces.Front{K: k, App: func() spaces.App { return a.App }, Audience: l.Audience, Listener: name,
 			Link: func(listener, _ string) string { return a.link(listener) }}

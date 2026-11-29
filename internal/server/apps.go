@@ -16,6 +16,22 @@ import (
 	"skalet.app/skalet/skills"
 )
 
+// appGuides are one app's own skills as the MCP door serves them, to an agent in that app's space.
+func appGuides(m *apps.Manager) func(app string) []spaces.Guide {
+	return func(id string) []spaces.Guide {
+		a, err := m.Get(id)
+		if err != nil {
+			return nil
+		}
+		list := []spaces.Guide{}
+		for _, text := range a.SkillTexts() {
+			list = append(list, spaces.Guide{URI: text.URI, Name: id + "/" + text.Skill + "/" + text.File,
+				Description: text.Description, Text: text.Text})
+		}
+		return list
+	}
+}
+
 // openApps opens Spaces, the installed apps, their API on the launcher, and their lan fronts with the LAN switch.
 func (s *Server) openApps(ctx context.Context) error {
 	s.Spaces = spaces.New()
@@ -40,7 +56,7 @@ func (s *Server) openApps(ctx context.Context) error {
 		return err
 	}
 	s.local = local
-	door := &spaces.MCPDoor{K: s.Spaces, Guides: skills.Guides()}
+	door := &spaces.MCPDoor{K: s.Spaces, Guides: skills.Guides(), AppGuides: appGuides(m)}
 	s.Launcher.HandleTokened("POST /.skalet/mcp", door.ServeHTTP)
 	s.Launcher.HandleTokened("GET /.skalet/mcp", door.ServeHTTP)
 	apps.Routes(s.Launcher, m)

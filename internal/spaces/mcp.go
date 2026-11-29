@@ -24,8 +24,10 @@ type Guide struct {
 type MCPDoor struct {
 	K      *Kernel
 	Guides []Guide
-	mu     sync.Mutex
-	agents map[string]*agentSession // by grant
+	// AppGuides are one app's own skills, for an agent in that app's space: never another app's. nil: none.
+	AppGuides func(app string) []Guide
+	mu        sync.Mutex
+	agents    map[string]*agentSession // by grant
 }
 
 type agentSession struct {
@@ -121,7 +123,7 @@ func (d *MCPDoor) call(token string, g *Grant, s *Space, m *jsonrpc.Message) (an
 	case "resources/list":
 		list := []map[string]string{{"uri": "space://" + s.ID + "/state", "name": "state", "mimeType": "application/json",
 			"description": "The space's members and state, as the agent last heard them."}}
-		for _, guide := range d.Guides {
+		for _, guide := range d.guides(s.App) {
 			list = append(list, map[string]string{"uri": guide.URI, "name": guide.Name, "mimeType": "text/markdown",
 				"description": guide.Description})
 		}
@@ -135,7 +137,7 @@ func (d *MCPDoor) call(token string, g *Grant, s *Space, m *jsonrpc.Message) (an
 			view, _ := json.Marshal(d.session(token).conn.view())
 			return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "application/json", "text": string(view)}}}, nil
 		}
-		for _, guide := range d.Guides {
+		for _, guide := range d.guides(s.App) {
 			if guide.URI == p.URI {
 				return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "text/markdown", "text": guide.Text}}}, nil
 			}
@@ -143,6 +145,14 @@ func (d *MCPDoor) call(token string, g *Grant, s *Space, m *jsonrpc.Message) (an
 		return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, "No resource "+p.URI+".")
 	}
 	return nil, jsonrpc.Invalid(jsonrpc.MethodNotFound, "No method "+m.Method+".")
+}
+
+// guides are Skalet's skills, then the space's app's own.
+func (d *MCPDoor) guides(app string) []Guide {
+	if d.AppGuides == nil {
+		return d.Guides
+	}
+	return append(slices.Clip(d.Guides), d.AppGuides(app)...)
 }
 
 func instructions(g *Grant, s *Space) string {

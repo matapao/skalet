@@ -8,6 +8,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"syscall"
 
@@ -67,5 +68,6 @@ func spacesCommand(args []string, stdout, stderr io.Writer) error {
 			stop()
 		}()
 	}
-	return standalone.Run(ctx, standalone.Options{Manifest: m, URLs: addresses, Out: stdout})
+	return standalone.Run(ctx, standalone.Options{Manifest: m, URLs: addresses, Out: stdout,
+		Root: os.DirFS(filepath.Dir(*path))})
 }

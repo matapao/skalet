@@ -123,7 +123,7 @@ framework. This file is for the people and coding agents who change Skalet.
   never blocked. The launcher's guides give common servers' addresses (`web/launcher/inference-choices.ts`).
 - A package holds regular files and folders only, with clean relative names, within `install.Default`; an install that
   fails leaves nothing. Once released, a change that would refuse a manifest Skalet took is a new `app.v1`.
-- Spaces never parses app payloads: JSON-RPC envelopes and the binary lane's header only. Credentials (invites in a
+- Spaces never parses app payloads: JSON-RPC envelopes and the binary lane's header only. An app publishes their formats itself (`spaces.formats`, JSON Schemas), with its skills (`skills`) and its own MCP server (`mcp`); Skalet checks them at install and serves each app's under its name alone (`/.skalet/spaces/formats/`, `skalet://apps/<app>/skills/`, `/.well-known/skalet`), passing no app's tool on (`internal/manifest/published.go`). Credentials (invites in a
   link's fragment, tickets, resume tokens, agent grants) are compared in constant time and never go in a URL's path or
   query. An agent gets a place only through a grant its app asks for.
 - Every limit lives beside the code that enforces it, named, with the reason for its value

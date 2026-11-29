@@ -16,6 +16,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -155,7 +156,7 @@ func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, *jsonrpc.Er
 			list = append(list, map[string]string{"uri": guide.URI, "name": guide.Name, "mimeType": "text/markdown",
 				"description": guide.Description})
 		}
-		return map[string]any{"resources": list}, nil
+		return map[string]any{"resources": append(list, s.appSkills(ctx)...)}, nil
 	case "resources/read":
 		var p struct {
 			URI string `json:"uri"`
@@ -164,6 +165,15 @@ func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, *jsonrpc.Er
 		for _, guide := range skills.Guides() {
 			if guide.URI == p.URI {
 				return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "text/markdown", "text": guide.Text}}}, nil
+			}
+		}
+		if strings.HasPrefix(p.URI, "skalet://apps/") {
+			text, err := s.readAppSkill(ctx, p.URI)
+			if words, ok := errors.AsType[said](err); ok {
+				return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, words.text)
+			}
+			if err == nil {
+				return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "text/markdown", "text": text}}}, nil
 			}
 		}
 		return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, "No resource "+p.URI+".")
