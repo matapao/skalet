@@ -11,10 +11,10 @@ import { Terminals, type Command, type PtyLike } from '../src/index.js';
 import { terminalEnvironment } from '../src/views/terminal-environment.js';
 
 const tmp = (p: string) => fs.mkdtempSync(path.join(os.tmpdir(), p));
-const until = async (f: () => boolean, ms = 5000) => {
+const until = async (f: () => boolean, ms = 5000, seen?: () => string) => {
   const end = Date.now() + ms;
   while (!f()) {
-    if (Date.now() > end) throw new Error('timed out');
+    if (Date.now() > end) throw new Error(seen ? `timed out, with ${JSON.stringify(seen())}` : 'timed out');
     await new Promise((r) => setTimeout(r, 25));
   }
 };
@@ -237,6 +237,9 @@ test.skipIf(!zsh)(
   "a key the person bound to something does not change the model's command as it is typed (zsh)",
   async () => {
     const home = tmp('home-');
+    // Ubuntu's own startup file sets up completion first, and asks before its prompt whether to use a folder of
+    // completions that others may write; the person's .zshenv says not to set it up, as Ubuntu's says to
+    fs.writeFileSync(path.join(home, '.zshenv'), 'skip_global_compinit=1\n');
     fs.writeFileSync(path.join(home, '.zshrc'), "bindkey -s q Q\nPS1='their-prompt> '\n"); // typed, q would become Q
     const terms = new Terminals({
       dir: tmp('task-'),
@@ -246,7 +249,11 @@ test.skipIf(!zsh)(
     });
     const t = terms.create({ cwd: tmp('work-') });
     try {
-      await until(() => terms.screen(t.id).includes('their-prompt>'));
+      await until(
+        () => terms.screen(t.id).includes('their-prompt>'),
+        5000,
+        () => terms.screen(t.id),
+      );
       const r = await terms.run(t.id, 'echo quiet');
       assert.ok('done' in r);
       assert.equal(r.done.command, 'echo quiet');

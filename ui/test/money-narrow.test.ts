@@ -55,11 +55,14 @@ await json('show_view', {
 });
 const view = shown.filter((v) => v.name === 'faktura').at(-1)!;
 
-/** The view in a pane of a width, in a type size, with its lines drawn. */
+/** The host's font: Arial, which Linux has as Liberation Sans, of the same widths, so that what fits is the same on
+ *  every machine (each system's own font is wider or narrower). */
+const FONT = 'Arial, "Liberation Sans", sans-serif';
+/** The view in a pane of a width, in the host's font and a type size, with its lines drawn. */
 async function drawn(width: number, size: number): Promise<BrowserPage> {
   const page: BrowserPage = await browser.newPage({ viewport: { width: 1000, height: 1400 } });
   await page.goto(server.url);
-  await page.addStyleTag({ content: `#view{--v-font-size:${size}px}` });
+  await page.addStyleTag({ content: `#view{--v-font-size:${size}px} :root .ui-theme{--v-font:${FONT}}` });
   await page.evaluate(
     ([v, w]: readonly [Shown, number]) => {
       window.app.width(w);
@@ -70,7 +73,7 @@ async function drawn(width: number, size: number): Promise<BrowserPage> {
   await page.locator('ui-sheet td').first().waitFor();
   return page;
 }
-/** Each scroll container's width, what it holds, the cells' side padding, and how far each edge fades. */
+/** Each scroll container's width, what it holds, the cells' font and side padding, and how far each edge fades. */
 const measure = (page: BrowserPage) =>
   page.evaluate(() =>
     [...document.querySelectorAll<HTMLElement>('ui-money .vb-scroll, ui-sheet .vb-sheet')].map((box) => {
@@ -79,6 +82,7 @@ const measure = (page: BrowserPage) =>
       return {
         width: box.clientWidth,
         holds: box.scrollWidth,
+        font: cell.fontFamily,
         pad: cell.paddingLeft,
         start: style.getPropertyValue('--vb-fade-start'),
         end: style.getPropertyValue('--vb-fade-end'),
@@ -92,6 +96,7 @@ test("an invoice in a card 411 px wide, in the host's larger type, closes up its
   try {
     const [money] = await measure(page);
     assert.equal(money.width, 411);
+    assert.match(money.font, /^Arial\b/, "in the host's font");
     assert.equal(money.pad, '3px', 'closed up in a narrow card');
     assert.ok(money.holds <= money.width, `the lines fit: ${money.holds} in ${money.width}`);
     assert.deepEqual([money.start, money.end], ['0px', '0px'], 'nothing to fade');
