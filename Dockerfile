@@ -16,7 +16,7 @@ ENV SKALET_DATA=/skalet/data SKALET_ACCOUNT_DIR=/skalet/account
 VOLUME ["/skalet"]
 # The door; each app's guests' listener has a port of its own from 4110 on, kept for good.
 EXPOSE 4101
-# nonroot, said here as well as in the base image: Skalet refuses to run as root.
-USER nonroot:nonroot
+# nonroot (65532 in distroless), said here as well as in the base image: Skalet refuses to run as root.
+USER 65532:65532
 ENTRYPOINT ["/usr/local/bin/skalet"]
 CMD ["serve", "--lan"]
