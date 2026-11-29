@@ -41,6 +41,12 @@ func (a Account) Codex() string { return filepath.Join(string(a), "runtimes", "c
 // Programs records where the owner showed Skalet a runtime's program.
 func (a Account) Programs() string { return filepath.Join(string(a), "runtimes", "programs.json") }
 
+// InferenceKey is the key of an inference endpoint the owner added, one private file each: a credential, so in the
+// account folder, never the data folder.
+func (a Account) InferenceKey(id string) string {
+	return filepath.Join(string(a), "inference", id+".key")
+}
+
 // AppPrivate is an app's private folder (SKALET_APP_PRIVATE).
 func (a Account) AppPrivate(id string) string { return filepath.Join(string(a), "apps", id) }
 

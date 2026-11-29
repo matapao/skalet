@@ -2,6 +2,7 @@
 // private folder, Skalet's owner tools, and the runtimes' folders, which Skalet hands over to an app that asks for them.
 // The core reads the runtimes' own variables itself (CLAUDE_CONFIG_DIR, SKALET_CLAUDE_PATH, CODEX_HOME, SKALET_CODEX_PATH).
 import { isAbsolute } from 'node:path';
+import { readInference, type InferenceSet } from '@skalet/core/runtime';
 
 export interface Environment {
   host: string;
@@ -18,6 +19,9 @@ export interface Environment {
   /** CLAUDE_CONFIG_DIR and CODEX_HOME, when Skalet handed the runtime over. */
   claudeHome?: string;
   codexHome?: string;
+  /** SKALET_INFERENCE, with each endpoint's key from its own variable: the models each runtime may use, by runtime id,
+   *  when the owner allowed Skalet's sidebar any; none, and each runtime runs on its own default. */
+  inference: Partial<Record<string, InferenceSet>>;
 }
 
 /** The shortest proxy token taken: Skalet's are 32 random bytes in base64url, 43 characters. */
@@ -59,5 +63,6 @@ export function readEnvironment(env: NodeJS.ProcessEnv): Environment {
     tools: { url: tools.href, token: need(env, 'SKALET_OWNER_TOOLS_TOKEN') },
     ...(claudeHome ? { claudeHome } : {}),
     ...(codexHome ? { codexHome } : {}),
+    inference: readInference(env.SKALET_INFERENCE, env),
   };
 }

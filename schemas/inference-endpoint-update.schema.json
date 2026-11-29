@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/inference-endpoint-update.json",
+  "title": "PUT /api/inference/endpoints/{id}: a new name or address for an endpoint, or its key replaced (a string) or removed (\"\"); it is checked again",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "url": { "type": "string", "minLength": 8, "maxLength": 2048, "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$" },
+    "key": { "type": "string", "maxLength": 4096 }
+  },
+  "minProperties": 1,
+  "additionalProperties": false
+}

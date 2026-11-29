@@ -49,6 +49,7 @@ export function localRuntimes(env: Environment, sdk: ClaudeSdk, log: (line: stri
         runtime: new AgentRuntime(
           claudeAgent({ claude: () => process.env.SKALET_CLAUDE_PATH ?? null, words: CLAUDE_WORDS }),
           host,
+          { inference: env.inference['claude-code'] },
         ),
       }
     : {
@@ -65,6 +66,7 @@ export function localRuntimes(env: Environment, sdk: ClaudeSdk, log: (line: stri
         runtime: new AgentRuntime(
           codexAgent({ codex: () => process.env.SKALET_CODEX_PATH ?? null, home: env.codexHome, words: CODEX_WORDS }),
           host,
+          { inference: env.inference.codex },
         ),
       }
     : {

@@ -28,6 +28,7 @@ test('the environment Skalet gives the engine, as the engine reads it', () => {
     tools: { url: 'http://127.0.0.1:4100/api/owner/mcp', token: 'owner-tools-token' },
     claudeHome: GIVEN.CLAUDE_CONFIG_DIR,
     codexHome: GIVEN.CODEX_HOME,
+    inference: {},
   });
   const bare = readEnvironment({
     ...GIVEN,
@@ -39,6 +40,25 @@ test('the environment Skalet gives the engine, as the engine reads it', () => {
   assert.equal(bare.port, 8080);
   assert.equal(bare.exitWithStdin, false);
   assert.equal(bare.version, '0.0.0');
+});
+
+test("the models of the owner's endpoints the sidebar's runtimes may use, each key from its own variable", () => {
+  const local = {
+    provider: 'a1b2c3d4e5',
+    name: 'Ollama',
+    url: 'http://127.0.0.1:11434',
+    model: 'gpt-oss:20b',
+    supported: true,
+  };
+  const keyed = { ...local, provider: 'f6e5d4c3b2', keyVariable: 'SKALET_INFERENCE_KEY_F6E5D4C3B2' };
+  const env = readEnvironment({
+    ...GIVEN,
+    SKALET_INFERENCE: JSON.stringify({ codex: { ...local, allowed: [local, keyed] } }),
+    SKALET_INFERENCE_KEY_F6E5D4C3B2: 'stand-in-key',
+  });
+  const { keyVariable: _named, ...withKey } = { ...keyed, key: 'stand-in-key' };
+  assert.deepEqual(env.inference, { codex: { default: local, allowed: [local, withKey] } });
+  assert.throws(() => readEnvironment({ ...GIVEN, SKALET_INFERENCE: '{"codex":{}}' }), /has no allowed models/);
 });
 
 test('a runtime folder that is missing, or not absolute, is no folder: that runtime is not handed over', () => {

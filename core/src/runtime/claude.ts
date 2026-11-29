@@ -5,6 +5,7 @@
 import { query, type EffortLevel, type Options } from '@anthropic-ai/claude-agent-sdk';
 import { runtimeLimits as L } from '../limits.js';
 import { Report } from './claude-report.js';
+import { withClaudeInference } from './inference.js';
 import { forThisSystem, promptOf, type Turn } from './runtime.js';
 import { claudeOnLinux } from './sandbox/claude.linux.js';
 import { claudeOnMacos } from './sandbox/claude.macos.js';
@@ -25,7 +26,8 @@ const effortOf = (spec: RunSpec) => EFFORTS.find((effort) => effort === spec.eff
 /** Its options for the run: the run's own, then its settings file's for this system, in its own words. */
 function optionsFor(t: Turn, model: string): Options {
   const { spec } = t;
-  const effort = effortOf(spec);
+  // On an inference endpoint's model, no effort: what Claude Code sends for it, a local server may refuse.
+  const effort = t.inference ? undefined : effortOf(spec);
   const base: Options = {
     cwd: spec.cwd,
     pathToClaudeCodeExecutable: t.program,
@@ -49,7 +51,7 @@ function optionsFor(t: Turn, model: string): Options {
   if (spec.purpose === 'inference') {
     return {
       ...base,
-      env: t.env,
+      env: withClaudeInference(t.env, t.inference),
       tools: [],
       settings: { disableClaudeAiConnectors: true, autoMemoryEnabled: false },
       permissionMode: 'default',
@@ -61,7 +63,7 @@ function optionsFor(t: Turn, model: string): Options {
   const allow = [...own.settings.permissions.allow, ...spec.mcpServers.map((s) => `mcp__${s.name}`)];
   return {
     ...base,
-    env: { ...t.env, ...own.env },
+    env: withClaudeInference({ ...t.env, ...own.env }, t.inference),
     tools: own.tools,
     sandbox: own.sandbox,
     settings: { ...own.settings, permissions: { ...own.settings.permissions, allow } },
@@ -89,8 +91,9 @@ export async function runClaude(
   o: { models: Record<ModelTier, string>; signedOut: string },
 ): Promise<RunResult> {
   const { spec } = t;
-  const model = isTier(spec.model) ? o.models[spec.model] : spec.model;
-  const report = new Report(t, effortOf(spec));
+  const tierModel = isTier(spec.model) ? o.models[spec.model] : spec.model;
+  const model = t.inference ? t.inference.model : tierModel;
+  const report = new Report(t, t.inference ? undefined : effortOf(spec));
   const abort = new AbortController();
   const q = query({
     prompt: promptOf(spec),

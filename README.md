@@ -71,7 +71,7 @@ conversation.
 **Runtimes** are what are commonly called agent harnesses: the programs on the device that turn a model into an agent,
 driving it and its tools, keeping its sessions and holding its protocol clients. Skalet finds them, shows whether
 you are signed in and runs their sign-ins, so you sign in once for every app. It hands their folders to the apps that
-ask, and sets no policies or limits on them.
+ask, and sets no policies or limits on them. Besides Claude and OpenAI through their own sign-ins, you can add inference endpoints in the launcher: an OpenAI- or Anthropic-format server on this computer or your network, or a company's gateway, by its address and its key if it takes one. Skalet installs nothing and looks for nothing (the launcher's guides give common servers' addresses); it checks an endpoint only when you add or recheck it, maps Anthropic's Messages API to Claude Code and OpenAI's Responses API to Codex, for each app and runtime you allow, and keeps a key in the account folder, given only to those apps. Claude Code on a model that isn't Claude is marked as not supported by Anthropic. Agents need a model of about 30B parameters with a 64K context.
 
 What to know:
 

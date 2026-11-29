@@ -20,6 +20,7 @@ import (
 	"skalet.app/skalet/internal/activity"
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
+	"skalet.app/skalet/internal/inference"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
 	"skalet.app/skalet/internal/paths"
@@ -79,6 +80,8 @@ type Server struct {
 	Activity *activity.Store
 	// Runtimes are the drivers of the agent runtimes on this device: Claude Code and Codex.
 	Runtimes *runtimes.Runtimes
+	// Inference is the inference endpoints the owner added, and which of their models each app's runtimes may use.
+	Inference *inference.Store
 	// owner are the owner's tools, which only Skalet's engine is given.
 	owner *ownerTools
 
@@ -125,6 +128,10 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		return nil, nil, err
 	}
 	s.Activity = activity.Open(s.Data.State("activity.json"))
+	if s.Inference, err = inference.Open(s.Data.State("inference.json"), s.Account, inference.NewChecker()); err != nil {
+		claim.Release()
+		return nil, nil, err
+	}
 	s.owner = &ownerTools{s: s, token: newTurn() + newTurn() + newTurn() + newTurn()}
 	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Node: node,
 		Note: func(kind, text string) { s.Activity.Note("runtimes", "Runtimes", kind, text) }})

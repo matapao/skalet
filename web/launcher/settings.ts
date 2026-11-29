@@ -1,8 +1,10 @@
-// The settings, behind the top bar's gear: the network for guests, the runtimes' sign-ins, the suggestions, and which
-// Skalet this is. Everything that isn't an app lives here, out of the way of the apps.
+// The settings, behind the top bar's gear: the network for guests, the runtimes' sign-ins, the inference endpoints
+// and which of their models each app's runtimes may use, the suggestions, and which Skalet this is. Everything that
+// isn't an app lives here, out of the way of the apps.
 import { api } from '../shared/api.ts';
 import { byId, dialogById, el, showError } from '../shared/dom.ts';
 import { connectAnother } from './desktop.ts';
+import { renderInference } from './inference.ts';
 import { renderRuntimes } from './runtimes.ts';
 
 export type Status = { name: string; lan: boolean; door: string | null; suggestions: boolean };
@@ -71,6 +73,7 @@ export function settings(version: () => string, changed: (status: Status) => voi
   const dialog = dialogById('settings');
   const body = byId('settings-body');
   const runtimes = el('div', {}, el('p', { class: 'muted' }, 'Looking for them…'));
+  const inference = el('div', {}, el('p', { class: 'muted' }, 'Reading them…'));
   const connect = connectAnother();
 
   async function fill() {
@@ -98,6 +101,7 @@ export function settings(version: () => string, changed: (status: Status) => voi
         ),
         runtimes,
       ),
+      group('Inference', inference),
       group(
         'Suggestions',
         toggle('suggestions-on', 'Show suggestions at the bottom', status.suggestions, (suggestions) =>
@@ -113,5 +117,6 @@ export function settings(version: () => string, changed: (status: Status) => voi
     dialog.showModal();
     fill().catch(showError);
     renderRuntimes(runtimes).catch(showError);
+    renderInference(inference).catch(showError);
   });
 }

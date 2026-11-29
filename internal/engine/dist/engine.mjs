@@ -2634,7 +2634,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
     }
     return propValues;
   });
-  const isObject2 = isObject;
+  const isObject3 = isObject;
   const catchall = def.catchall;
   let value;
   const memo2 = globalConfig.memoizer;
@@ -2642,7 +2642,7 @@ var $ZodObject = /* @__PURE__ */ $constructor("$ZodObject", (inst, def) => {
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input = payload.value;
-    if (!isObject2(input)) {
+    if (!isObject3(input)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -2778,7 +2778,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
     return doc.compile();
   };
   let fastpass;
-  const isObject2 = isObject;
+  const isObject3 = isObject;
   const jit = !globalConfig.jitless;
   const allowsEval2 = allowsEval;
   const fastEnabled = jit && allowsEval2.value;
@@ -2787,7 +2787,7 @@ var $ZodObjectJIT = /* @__PURE__ */ $constructor("$ZodObjectJIT", (inst, def) =>
   inst._zod.parse = (payload, ctx) => {
     value ?? (value = _normalized.value);
     const input = payload.value;
-    if (!isObject2(input)) {
+    if (!isObject3(input)) {
       payload.issues.push({
         expected: "object",
         code: "invalid_type",
@@ -6855,6 +6855,123 @@ var RunClock = class {
   }
 };
 
+// ../core/dist/runtime/inference.js
+init_define_SKALET_CLAUDE_SDK();
+var CODEX_PROVIDER = "core_local";
+var VARIABLE = /^[A-Z][A-Z0-9_]{0,127}$/;
+var isObject2 = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
+function readOne(value, where, env2) {
+  if (!isObject2(value))
+    throw new Error(`${where} isn't an inference choice`);
+  const text = (name) => {
+    const v = value[name];
+    if (typeof v !== "string" || v === "")
+      throw new Error(`${where}.${name} isn't a string`);
+    return v;
+  };
+  const url = text("url");
+  if (!/^https?:\/\/[^/?#@\s]+(\/[^?#\s]*)?$/.test(url))
+    throw new Error(`${where}.url isn't an endpoint's address`);
+  const context = value.contextTokens;
+  if (context !== void 0 && (!Number.isInteger(context) || context < 1))
+    throw new Error(`${where}.contextTokens isn't a count of tokens`);
+  if (typeof value.supported !== "boolean")
+    throw new Error(`${where}.supported isn't true or false`);
+  let key;
+  if (value.keyVariable !== void 0) {
+    const variable = text("keyVariable");
+    if (!VARIABLE.test(variable))
+      throw new Error(`${where}.keyVariable isn't a variable's name`);
+    key = env2[variable];
+    if (!key)
+      throw new Error(`${where}'s key is in ${variable}, which isn't set`);
+  }
+  return {
+    provider: text("provider"),
+    name: text("name"),
+    url,
+    model: text("model"),
+    ...context === void 0 ? {} : { contextTokens: context },
+    supported: value.supported,
+    ...key === void 0 ? {} : { key }
+  };
+}
+function readInference(text, env2 = {}) {
+  if (!text)
+    return {};
+  let parsed;
+  try {
+    parsed = JSON.parse(text);
+  } catch {
+    throw new Error("SKALET_INFERENCE isn't JSON");
+  }
+  if (!isObject2(parsed))
+    throw new Error("SKALET_INFERENCE isn't an object of runtimes");
+  const sets = {};
+  for (const [runtime, entry] of Object.entries(parsed)) {
+    if (!isObject2(entry) || !Array.isArray(entry.allowed))
+      throw new Error(`SKALET_INFERENCE.${runtime} has no allowed models`);
+    const allowed = entry.allowed.map((one, i) => readOne(one, `SKALET_INFERENCE.${runtime}.allowed[${i}]`, env2));
+    const set = { allowed };
+    if (entry.model !== void 0) {
+      const chosen = readOne(entry, `SKALET_INFERENCE.${runtime}`, env2);
+      if (!allowed.some((a) => same(a, chosen)))
+        throw new Error(`SKALET_INFERENCE.${runtime}'s default isn't one of its allowed models`);
+      set.default = chosen;
+    }
+    sets[runtime] = set;
+  }
+  return sets;
+}
+var same = (a, b) => a.provider === b.provider && a.url === b.url && a.model === b.model;
+function inferenceFor(set, wanted) {
+  if (!wanted)
+    return set?.default;
+  const allowed = set?.allowed.find((a) => same(a, wanted));
+  if (!allowed)
+    return `${wanted.model} at ${wanted.url} isn't one of the models this runtime may use: the host's settings allow them`;
+  return allowed;
+}
+function claudeInferenceEnv(i) {
+  const add = {
+    ANTHROPIC_BASE_URL: i.url,
+    ANTHROPIC_AUTH_TOKEN: i.key ?? "local",
+    ANTHROPIC_MODEL: i.model,
+    ANTHROPIC_DEFAULT_HAIKU_MODEL: i.model,
+    ANTHROPIC_DEFAULT_SONNET_MODEL: i.model,
+    ANTHROPIC_DEFAULT_OPUS_MODEL: i.model,
+    CLAUDE_CODE_SUBAGENT_MODEL: i.model,
+    CLAUDE_CODE_ATTRIBUTION_HEADER: "0",
+    CLAUDE_CODE_DISABLE_EXPERIMENTAL_BETAS: "1"
+  };
+  if (i.contextTokens)
+    add.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(i.contextTokens);
+  return { add, remove: ["ANTHROPIC_API_KEY"] };
+}
+function withClaudeInference(env2, i) {
+  if (!i)
+    return env2;
+  const { add, remove } = claudeInferenceEnv(i);
+  const out = { ...env2, ...add };
+  for (const name of remove)
+    delete out[name];
+  return out;
+}
+function codexInferenceSettings(i, keyVariable) {
+  return {
+    model_provider: CODEX_PROVIDER,
+    model_providers: {
+      [CODEX_PROVIDER]: {
+        name: i.name,
+        base_url: `${i.url}/v1`,
+        wire_api: "responses",
+        ...keyVariable ? { env_key: keyVariable } : {}
+      }
+    },
+    ...i.contextTokens ? { model_context_window: i.contextTokens } : {}
+  };
+}
+
 // ../core/dist/runtime/processes.js
 init_define_SKALET_CLAUDE_SDK();
 import { execFile, spawn } from "node:child_process";
@@ -7690,13 +7807,15 @@ function duration3(ms) {
   return seconds > 0 && seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
 }
 var AgentRuntime = class {
-  agent;
-  host;
   kind;
   nativeDiscovery;
-  constructor(agent, host) {
+  agent;
+  host;
+  options;
+  constructor(agent, host, options = {}) {
     this.agent = agent;
     this.host = host;
+    this.options = options;
     this.kind = agent.kind;
     this.nativeDiscovery = agent.nativeDiscovery;
   }
@@ -7787,6 +7906,9 @@ var AgentRuntime = class {
   }
   run(spec, onProgress) {
     const { agent } = this;
+    const inference = inferenceFor(this.options.inference, spec.inference);
+    if (typeof inference === "string")
+      return failedRun(inference);
     const found = agent.find();
     if (typeof found !== "string")
       return failedRun(found.missing, true);
@@ -7822,6 +7944,7 @@ var AgentRuntime = class {
     const ask = spec.ask;
     const turn = {
       spec,
+      ...inference ? { inference } : {},
       program: started.program,
       places,
       env: env2,
@@ -8458,7 +8581,7 @@ var EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 var effortOf = (spec) => EFFORTS.find((effort) => effort === spec.effort);
 function optionsFor(t, model) {
   const { spec } = t;
-  const effort = effortOf(spec);
+  const effort = t.inference ? void 0 : effortOf(spec);
   const base = {
     cwd: spec.cwd,
     pathToClaudeCodeExecutable: t.program,
@@ -8481,7 +8604,7 @@ function optionsFor(t, model) {
   if (spec.purpose === "inference") {
     return {
       ...base,
-      env: t.env,
+      env: withClaudeInference(t.env, t.inference),
       tools: [],
       settings: { disableClaudeAiConnectors: true, autoMemoryEnabled: false },
       permissionMode: "default",
@@ -8492,7 +8615,7 @@ function optionsFor(t, model) {
   const allow = [...own2.settings.permissions.allow, ...spec.mcpServers.map((s) => `mcp__${s.name}`)];
   return {
     ...base,
-    env: { ...t.env, ...own2.env },
+    env: withClaudeInference({ ...t.env, ...own2.env }, t.inference),
     tools: own2.tools,
     sandbox: own2.sandbox,
     settings: { ...own2.settings, permissions: { ...own2.settings.permissions, allow } },
@@ -8513,8 +8636,9 @@ function optionsFor(t, model) {
 }
 async function runClaude(t, o) {
   const { spec } = t;
-  const model = isTier(spec.model) ? o.models[spec.model] : spec.model;
-  const report = new Report(t, effortOf(spec));
+  const tierModel2 = isTier(spec.model) ? o.models[spec.model] : spec.model;
+  const model = t.inference ? t.inference.model : tierModel2;
+  const report = new Report(t, t.inference ? void 0 : effortOf(spec));
   const abort = new AbortController();
   const q = query({
     prompt: promptOf(spec),
@@ -9402,13 +9526,15 @@ function settingsFor(t) {
   const { spec } = t;
   const own2 = forThisSystem(CODEX_ON, "Codex")(t.places, spec.purpose === "work" ? "work" : "read");
   const values = {};
-  if (spec.purpose === "inference")
-    return { settings: overrides({ ...own2, ...MODEL_ONLY }), values };
   const valueOf = (value) => {
     const name = `${VALUES}${Object.keys(values).length}`;
     values[name] = value;
     return name;
   };
+  const { inference } = t;
+  const local = inference ? codexInferenceSettings(inference, inference.key ? valueOf(inference.key) : void 0) : {};
+  if (spec.purpose === "inference")
+    return { settings: overrides({ ...own2, ...MODEL_ONLY, ...local }), values };
   const servers = Object.fromEntries(spec.mcpServers.map((s) => [
     s.name,
     {
@@ -9418,7 +9544,7 @@ function settingsFor(t) {
       tool_timeout_sec: runtimeLimits.mcpCallMs / 1e3
     }
   ]));
-  return { settings: overrides({ ...own2, mcp_servers: servers }), values };
+  return { settings: overrides({ ...own2, mcp_servers: servers, ...local }), values };
 }
 var FEATURE_LINE = /^(\S+)\s+(\S.*?)\s+(true|false)$/;
 function unfitFeatures2(listed) {
@@ -9455,7 +9581,8 @@ function inputOf(spec) {
 }
 async function runCodex(t, o) {
   const { spec } = t;
-  const model = isTier(spec.model) ? o.models[spec.model] : spec.model;
+  const tierModel2 = isTier(spec.model) ? o.models[spec.model] : spec.model;
+  const model = t.inference ? t.inference.model : tierModel2;
   const effort = EFFORTS2.find((e) => e === spec.effort);
   const { settings: configOverrides, values } = settingsFor(t);
   const env2 = Object.fromEntries(Object.entries({ ...t.env, ...values }).filter((e) => e[1] !== void 0));
@@ -12131,7 +12258,8 @@ function localRuntimes(env2, sdk2, log2) {
     },
     runtime: new AgentRuntime(
       claudeAgent({ claude: () => process.env.SKALET_CLAUDE_PATH ?? null, words: CLAUDE_WORDS }),
-      host
+      host,
+      { inference: env2.inference["claude-code"] }
     )
   } : {
     id: "claude-code",
@@ -12145,7 +12273,8 @@ function localRuntimes(env2, sdk2, log2) {
     signIn: CODEX_WORDS.login,
     runtime: new AgentRuntime(
       codexAgent({ codex: () => process.env.SKALET_CODEX_PATH ?? null, home: env2.codexHome, words: CODEX_WORDS }),
-      host
+      host,
+      { inference: env2.inference.codex }
     )
   } : {
     id: "codex",
@@ -12408,7 +12537,8 @@ function readEnvironment(env2) {
     exitWithStdin: env2.SKALET_EXIT_WITH_STDIN === "1",
     tools: { url: tools.href, token: need(env2, "SKALET_OWNER_TOOLS_TOKEN") },
     ...claudeHome ? { claudeHome } : {},
-    ...codexHome ? { codexHome } : {}
+    ...codexHome ? { codexHome } : {},
+    inference: readInference(env2.SKALET_INFERENCE, env2)
   };
 }
 

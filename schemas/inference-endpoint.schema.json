@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/inference-endpoint.json",
+  "title": "POST /api/inference/endpoints: an inference endpoint the owner adds, an OpenAI- or Anthropic-format server: its name, its address (http to this computer or a private network, https anywhere), and its key when it takes one",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "url": { "type": "string", "minLength": 8, "maxLength": 2048, "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$" },
+    "key": { "type": "string", "minLength": 1, "maxLength": 4096 }
+  },
+  "required": ["name", "url"],
+  "additionalProperties": false
+}

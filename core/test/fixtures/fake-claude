@@ -48,6 +48,13 @@ log('started', {
   mark: process.env.HOST_RUN ?? null,
   client: process.env.CLAUDE_AGENT_SDK_CLIENT_APP ?? null,
   settings: flag('settings') ? JSON.parse(flag('settings')) : null,
+  // Its own variables for where its model runs (core/src/runtime/inference.ts), and whether a key reached it.
+  model: flag('model') ?? null,
+  inference: Object.fromEntries(
+    Object.entries(process.env).filter(
+      ([k]) => (k.startsWith('ANTHROPIC_') || k.startsWith('CLAUDE_CODE_')) && k !== 'CLAUDE_CODE_ENTRYPOINT',
+    ),
+  ),
 });
 
 const session = 'fake-session';

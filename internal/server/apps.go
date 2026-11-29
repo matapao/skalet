@@ -8,6 +8,7 @@ import (
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/door"
 	"skalet.app/skalet/internal/engine"
+	"skalet.app/skalet/internal/inference"
 	"skalet.app/skalet/internal/runtimes"
 	"skalet.app/skalet/internal/spaces"
 	"skalet.app/skalet/internal/version"
@@ -44,6 +45,7 @@ func (s *Server) openApps(ctx context.Context) error {
 	s.Launcher.HandleTokened("GET /.skalet/mcp", door.ServeHTTP)
 	apps.Routes(s.Launcher, m)
 	runtimes.Routes(s.Launcher, s.Runtimes)
+	inference.Routes(s.Launcher, s.Inference, s.inferenceApps)
 	s.Launcher.Handle("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
 		web.Reply(w, http.StatusOK, map[string]any{"sessions": s.Activity.Sessions()})
 	})
@@ -61,10 +63,12 @@ func (s *Server) openApps(ctx context.Context) error {
 	return nil
 }
 
-// appEnv is what an app's service gets of the runtimes its manifest asks for, and to reach Spaces' local socket.
+// appEnv is what an app's service gets of the runtimes its manifest asks for, with the inference endpoints the owner
+// allowed each (SKALET_INFERENCE, and their keys in variables of their own), and to reach Spaces' local socket.
 // Skalet's engine also gets the owner's tools, which no other app does.
 func (s *Server) appEnv(a *apps.App) map[string]string {
 	env := s.Runtimes.HandOver(a.Manifest.Runtimes)
+	maps.Copy(env, s.Inference.Env(a.ID(), a.Manifest.Runtimes))
 	if a.ID() == engine.ID {
 		env["SKALET_OWNER_TOOLS_URL"] = web.Loopback(s.launcherPort) + OwnerPath
 		env["SKALET_OWNER_TOOLS_TOKEN"] = s.owner.token
@@ -73,6 +77,24 @@ func (s *Server) appEnv(a *apps.App) map[string]string {
 		maps.Copy(env, s.local.LocalEnv(a.ID()))
 	}
 	return env
+}
+
+// inferenceApps are the apps whose manifests ask for runtimes, and Skalet's own sidebar, as the inference settings
+// list them.
+func (s *Server) inferenceApps() []inference.App {
+	if s.Apps == nil {
+		return nil
+	}
+	list := []inference.App{}
+	if own, err := s.Apps.Get(engine.ID); err == nil && len(own.Manifest.Runtimes) > 0 {
+		list = append(list, inference.App{ID: engine.ID, Name: "Skalet's sidebar", Runtimes: own.Manifest.Runtimes})
+	}
+	for _, a := range s.Apps.List() {
+		if len(a.Manifest.Runtimes) > 0 {
+			list = append(list, inference.App{ID: a.ID(), Name: a.Manifest.Name, Runtimes: a.Manifest.Runtimes})
+		}
+	}
+	return list
 }
 
 // node is the Node that apps run on, for a runtime whose program is npm's wrapper of it.
@@ -91,6 +113,9 @@ func (s *Server) spacesFront(a *apps.App, audience, listener string) http.Handle
 }
 
 func (s *Server) appChanged(id string, removed bool) {
+	if removed && s.Inference != nil {
+		s.Inference.Forget(id)
+	}
 	if s.Spaces == nil {
 		return
 	}

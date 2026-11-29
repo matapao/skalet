@@ -19,10 +19,10 @@ function readAnswer(status, text) {
   }
   return value;
 }
-async function api(path2, body, method = body === void 0 ? "GET" : "POST") {
+async function api(path3, body, method = body === void 0 ? "GET" : "POST") {
   const init = { method, headers: body === void 0 ? {} : { "content-type": "application/json" } };
   if (body !== void 0) init.body = JSON.stringify(body);
-  const response = await fetch(path2, init);
+  const response = await fetch(path3, init);
   return readAnswer(response.status, await response.text());
 }
 
@@ -112,7 +112,7 @@ document.addEventListener("keydown", (event) => {
   if (event.key === "Escape" && closeMenu) closeMenu();
 });
 function more(app, tile2, refresh) {
-  const button2 = el(
+  const button3 = el(
     "button",
     {
       class: "more",
@@ -123,9 +123,9 @@ function more(app, tile2, refresh) {
     },
     "\u22EF"
   );
-  button2.addEventListener("click", (event) => {
+  button3.addEventListener("click", (event) => {
     event.stopPropagation();
-    const wasOpen = button2.getAttribute("aria-expanded") === "true";
+    const wasOpen = button3.getAttribute("aria-expanded") === "true";
     closeMenu?.();
     if (wasOpen) return;
     const menu = el("ul", { class: "menu", role: "menu", "aria-label": app.name });
@@ -142,15 +142,15 @@ function more(app, tile2, refresh) {
       menu.append(el("li", { role: "none" }, item));
     }
     tile2.append(menu);
-    button2.setAttribute("aria-expanded", "true");
+    button3.setAttribute("aria-expanded", "true");
     closeMenu = () => {
       menu.remove();
-      button2.setAttribute("aria-expanded", "false");
+      button3.setAttribute("aria-expanded", "false");
       closeMenu = null;
     };
     menu.querySelector("button")?.focus();
   });
-  return button2;
+  return button3;
 }
 function tile(app, refresh) {
   const item = el("li", { class: "tile", "data-app": app.id });
@@ -279,16 +279,16 @@ function desktopPages() {
     const items = open.map((page) => {
       const app = appOf(page.origin, installedApps());
       const name = pageName(page, app);
-      const button2 = el(
+      const button3 = el(
         "button",
         { class: "page", type: "button", title: name, ...at(page.origin === shown) },
         app ? icon(app) : null,
         el("span", {}, name)
       );
-      button2.addEventListener("click", () => desktop.show(page.origin));
+      button3.addEventListener("click", () => desktop.show(page.origin));
       const close = el("button", { class: "page-close", type: "button", "aria-label": "Close " + name }, "\xD7");
       close.addEventListener("click", () => desktop.close(page.origin));
-      return el("span", { class: "page-item" }, button2, close);
+      return el("span", { class: "page-item" }, button3, close);
     });
     nav.replaceChildren(home, ...items);
     room();
@@ -315,10 +315,284 @@ function desktopPages() {
   room();
 }
 
+// web/launcher/inference-choices.ts
+var RUNTIME_NAMES = { "claude-code": "Claude Code", codex: "Codex" };
+var FORMAT_OF = { "claude-code": "anthropicMessages", codex: "openaiResponses" };
+var NOT_SUPPORTED = "Not supported by Anthropic";
+function supportedOn(runtime, model) {
+  return runtime !== "claude-code" || model.toLowerCase().startsWith("claude");
+}
+function serves(formats) {
+  const both = formats.anthropicMessages && formats.openaiResponses;
+  if (both) return "Serves Claude Code and Codex.";
+  if (formats.anthropicMessages) return "Serves Claude Code (Anthropic Messages).";
+  if (formats.openaiResponses) return "Serves Codex (OpenAI Responses).";
+  if (formats.chatCompletions)
+    return "Serves neither: it speaks only OpenAI Chat Completions, which neither runtime speaks.";
+  return "Serves neither: nothing either runtime speaks was found.";
+}
+function optionsFor(runtime, endpoints) {
+  return endpoints.filter((e) => e.formats[FORMAT_OF[runtime]]).flatMap(
+    (e) => e.models.map((m) => ({
+      endpoint: e.id,
+      endpointName: e.name,
+      model: m.id,
+      supported: supportedOn(runtime, m.id)
+    }))
+  );
+}
+var choiceKey = (c) => `${c.endpoint}\0${c.model}`;
+function appBody(picked) {
+  const runtimes2 = {};
+  for (const [runtime, choice] of Object.entries(picked)) {
+    const fallback = choice.default && choice.allowed.some((c) => choiceKey(c) === choiceKey(choice.default));
+    runtimes2[runtime] = { allowed: choice.allowed, default: fallback ? choice.default : null };
+  }
+  return { runtimes: runtimes2 };
+}
+var SIZES = "Agents need a model of about 30B parameters with a context of 64K tokens or more, and good tool calling; a small model shows only that the wiring works.";
+var GUIDES = [
+  {
+    name: "Ollama",
+    address: "http://127.0.0.1:11434",
+    serves: "Claude Code and Codex",
+    notes: "Fetch a model with ollama pull, and give it a context of 64K or more (OLLAMA_CONTEXT_LENGTH)."
+  },
+  {
+    name: "llama.cpp (llama-server)",
+    address: "http://127.0.0.1:9931",
+    serves: "Claude Code and Codex",
+    notes: "Older builds listen on 8080. Tool calls need --jinja (on by default now); give it -c 65536."
+  },
+  {
+    name: "vLLM",
+    address: "http://127.0.0.1:8000",
+    serves: "Claude Code and Codex",
+    notes: 'Start it with --enable-auto-tool-choice and its model\u2019s --tool-call-parser; a served name without "/".'
+  },
+  {
+    name: "LM Studio",
+    address: "http://127.0.0.1:1234",
+    serves: "Claude Code and Codex",
+    notes: "Turn on its server (Developer, or lms server start)."
+  },
+  {
+    name: "LocalAI",
+    address: "http://127.0.0.1:8080",
+    serves: "Claude Code and Codex",
+    notes: "Its API key, when it has one set, is the endpoint\u2019s key."
+  },
+  {
+    name: "SGLang",
+    address: "http://127.0.0.1:30000",
+    serves: "Claude Code; Codex for gpt-oss models",
+    notes: "Tool calls need --tool-call-parser."
+  },
+  {
+    name: "Foundry Local",
+    address: "the address foundry service status gives",
+    serves: "Codex",
+    notes: "Its port changes: run foundry service status for it."
+  },
+  {
+    name: "A company\u2019s gateway",
+    address: "its https address, with the path it serves under",
+    serves: "Claude Code on Claude models; Codex where it serves OpenAI Responses",
+    notes: "Its key or token is the endpoint\u2019s key. A gateway in front of Claude is supported by Anthropic."
+  }
+];
+
+// web/launcher/inference.ts
+var path = (e, rest = "") => "/api/inference/endpoints/" + e.id + rest;
+function button(label, run) {
+  const node = el("button", { type: "button" }, label);
+  node.addEventListener("click", () => {
+    node.disabled = true;
+    run().catch(showError).finally(() => {
+      node.disabled = false;
+    });
+  });
+  return node;
+}
+function endpointItem(e, again) {
+  const key = el("input", { type: "password", placeholder: "A new key", autocomplete: "off", "aria-label": "Its key" });
+  const models = e.models.length === 1 ? "1 model" : `${e.models.length} models`;
+  return el(
+    "li",
+    {},
+    el(
+      "div",
+      { class: "runtime-name" },
+      el("strong", {}, e.name),
+      el("span", { class: "pill" }, models),
+      e.key ? el("span", { class: "pill" }, "With a key") : null
+    ),
+    el("p", { class: "muted" }, e.url),
+    el("p", {}, serves(e.formats)),
+    e.problem ? el("p", { class: "problem" }, e.problem) : null,
+    el(
+      "div",
+      { class: "endpoint-actions" },
+      button("Check again", () => api(path(e, "/check"), {}).then(again)),
+      key,
+      button(e.key ? "Replace the key" : "Give it a key", async () => {
+        if (!key.value) return;
+        await api(path(e), { key: key.value }, "PUT");
+        await again();
+      }),
+      e.key ? button("Remove the key", () => api(path(e), { key: "" }, "PUT").then(again)) : null,
+      button("Remove", async () => {
+        if (!confirm(`Remove ${e.name}? Apps whose runtimes use its models go back to their own.`)) return;
+        await api(path(e), void 0, "DELETE");
+        await again();
+      })
+    )
+  );
+}
+function addForm(again) {
+  const name = el("input", {
+    type: "text",
+    id: "endpoint-name",
+    placeholder: "Ollama on this computer",
+    autocomplete: "off"
+  });
+  const url = el("input", {
+    type: "text",
+    id: "endpoint-url",
+    placeholder: "http://127.0.0.1:11434",
+    autocomplete: "off",
+    spellcheck: "false"
+  });
+  const key = el("input", {
+    type: "password",
+    id: "endpoint-key",
+    placeholder: "Only if it takes one",
+    autocomplete: "off"
+  });
+  const form = el(
+    "form",
+    { class: "endpoint-form" },
+    el("label", { for: "endpoint-name" }, "Name"),
+    name,
+    el("label", { for: "endpoint-url" }, "Address"),
+    url,
+    el("label", { for: "endpoint-key" }, "Key"),
+    key,
+    el("button", { type: "submit" }, "Add the endpoint")
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const body = { name: name.value.trim(), url: url.value.trim(), ...key.value ? { key: key.value } : {} };
+    api("/api/inference/endpoints", body).then(again).catch(showError);
+  });
+  return form;
+}
+function guides() {
+  return el(
+    "details",
+    {},
+    el("summary", {}, "Addresses of common servers"),
+    el(
+      "p",
+      { class: "muted" },
+      "Skalet installs none of these and looks for none: add the one you run by its address."
+    ),
+    el(
+      "ul",
+      { class: "guides" },
+      ...GUIDES.map(
+        (g) => el(
+          "li",
+          {},
+          el("strong", {}, g.name),
+          " \xB7 ",
+          el("code", {}, g.address),
+          el("p", { class: "muted" }, `${g.serves}. ${g.notes}`)
+        )
+      )
+    ),
+    el("p", { class: "muted" }, SIZES)
+  );
+}
+function runtimeChoices(runtime, endpoints, now) {
+  const options = optionsFor(runtime, endpoints);
+  const chosen = new Set(now.allowed.map((g) => choiceKey({ endpoint: g.provider, model: g.model })));
+  const own = runtime === "claude-code" ? "Its own: Claude, through its sign-in" : "Its own: OpenAI, through its sign-in";
+  const fallback = el(
+    "select",
+    { "aria-label": `${RUNTIME_NAMES[runtime]}'s default` },
+    el("option", { value: "" }, own)
+  );
+  const boxes = options.map((o) => {
+    const box = el("input", { type: "checkbox", value: choiceKey(o) });
+    box.checked = chosen.has(choiceKey(o));
+    const option = el("option", { value: choiceKey(o) }, `${o.model} \xB7 ${o.endpointName}`);
+    if (now.default && choiceKey({ endpoint: now.default.provider, model: now.default.model }) === choiceKey(o))
+      option.selected = true;
+    fallback.append(option);
+    return {
+      choice: { endpoint: o.endpoint, model: o.model },
+      box,
+      node: el(
+        "label",
+        { class: "choice" },
+        box,
+        ` ${o.model} \xB7 ${o.endpointName}`,
+        o.supported ? null : el("span", { class: "pill" }, NOT_SUPPORTED)
+      )
+    };
+  });
+  const read = () => {
+    const allowed = boxes.filter((b) => b.box.checked).map((b) => b.choice);
+    const picked = boxes.find((b) => choiceKey(b.choice) === fallback.value)?.choice ?? null;
+    return { allowed, default: picked };
+  };
+  const node = el(
+    "fieldset",
+    {},
+    el("legend", {}, RUNTIME_NAMES[runtime]),
+    options.length ? null : el("p", { class: "muted" }, `No endpoint serves ${RUNTIME_NAMES[runtime]} yet.`),
+    ...boxes.map((b) => b.node),
+    options.length ? el("label", {}, "Default ", fallback) : null
+  );
+  return { node, read };
+}
+function appItem(app, endpoints, again) {
+  const runtimes2 = Object.entries(app.runtimes).map(
+    ([runtime, now]) => ({ runtime, ...runtimeChoices(runtime, endpoints, now) })
+  );
+  return el(
+    "li",
+    {},
+    el("strong", {}, app.name),
+    ...runtimes2.map((r) => r.node),
+    button("Save", async () => {
+      const picked = Object.fromEntries(runtimes2.map((r) => [r.runtime, r.read()]));
+      await api("/api/inference/apps/" + app.id, appBody(picked), "PUT");
+      await again();
+    })
+  );
+}
+async function renderInference(container) {
+  const again = () => renderInference(container).catch(showError);
+  const view = await api("/api/inference");
+  container.replaceChildren(
+    el(
+      "p",
+      { class: "muted" },
+      "Endpoints for the runtimes\u2019 models besides Claude and OpenAI through their own sign-ins: a server on this computer or its network, or a company\u2019s gateway. Claude Code speaks Anthropic Messages, Codex OpenAI Responses."
+    ),
+    view.endpoints.length ? el("ul", { class: "runtimes" }, ...view.endpoints.map((e) => endpointItem(e, again))) : el("p", { class: "muted" }, "No endpoint yet."),
+    addForm(again),
+    guides(),
+    view.apps.length ? el("ul", { class: "runtimes" }, ...view.apps.map((a) => appItem(a, view.endpoints, again))) : el("p", { class: "muted" }, "No app asks for a runtime yet.")
+  );
+}
+
 // web/launcher/runtimes.ts
 var POLL_MS = 2e3;
 var polls = /* @__PURE__ */ new Map();
-var path = (runtime, rest = "") => "/api/runtimes/" + runtime.id + rest;
+var path2 = (runtime, rest = "") => "/api/runtimes/" + runtime.id + rest;
 function summary(runtime) {
   if (runtime.signedIn) return el("span", { class: "pill yes" }, "Signed in.");
   if (runtime.problem) return el("span", { class: "problem" }, runtime.problem);
@@ -328,7 +602,7 @@ function summary(runtime) {
     runtime.signedIn === false ? "Not signed in." : "Whether you are signed in is unknown."
   );
 }
-function button(label, run, kind = "") {
+function button2(label, run, kind = "") {
   const node = el("button", kind ? { class: kind } : {}, label);
   node.addEventListener("click", () => {
     node.disabled = true;
@@ -367,7 +641,7 @@ function signInBox(runtime, signIn, show) {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       send.disabled = true;
-      api(path(runtime, "/sign-in/code"), { code: input.value }).then(
+      api(path2(runtime, "/sign-in/code"), { code: input.value }).then(
         () => poll(runtime.id, show, 300),
         (error) => {
           showError(error);
@@ -377,7 +651,7 @@ function signInBox(runtime, signIn, show) {
     });
     box.append(form);
   }
-  box.append(button("Cancel", () => api(path(runtime, "/sign-in"), void 0, "DELETE").then(show)));
+  box.append(button2("Cancel", () => api(path2(runtime, "/sign-in"), void 0, "DELETE").then(show)));
   return box;
 }
 function where(runtime, show) {
@@ -392,7 +666,7 @@ function where(runtime, show) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     use.disabled = true;
-    api(path(runtime, "/program"), { program: input.value.trim() }, "PUT").then(show, (error) => {
+    api(path2(runtime, "/program"), { program: input.value.trim() }, "PUT").then(show, (error) => {
       showError(error);
       use.disabled = false;
     });
@@ -405,7 +679,7 @@ function where(runtime, show) {
   );
   if (runtime.chosen) {
     details.append(
-      button("Look for it again", () => api(path(runtime, "/program"), { program: null }, "PUT").then(show))
+      button2("Look for it again", () => api(path2(runtime, "/program"), { program: null }, "PUT").then(show))
     );
   }
   return details;
@@ -416,9 +690,9 @@ function row(runtime, show) {
   const buttons = el("div", { class: "row" });
   const waiting = runtime.signIn?.state === "waiting";
   if (runtime.program && runtime.version && !runtime.signedIn && !waiting) {
-    const start2 = (elsewhere) => () => api(path(runtime, "/sign-in"), { elsewhere }).then(show);
-    buttons.append(button("Sign in", start2(false), "primary"));
-    if (runtime.elsewhere) buttons.append(button("Sign in from another device", start2(true)));
+    const start2 = (elsewhere) => () => api(path2(runtime, "/sign-in"), { elsewhere }).then(show);
+    buttons.append(button2("Sign in", start2(false), "primary"));
+    if (runtime.elsewhere) buttons.append(button2("Sign in from another device", start2(true)));
   }
   if (!runtime.program) {
     buttons.append(
@@ -509,6 +783,7 @@ function settings(version, changed) {
   const dialog = dialogById("settings");
   const body = byId("settings-body");
   const runtimes2 = el("div", {}, el("p", { class: "muted" }, "Looking for them\u2026"));
+  const inference = el("div", {}, el("p", { class: "muted" }, "Reading them\u2026"));
   const connect = connectAnother();
   async function fill2() {
     const status = await api("/api/settings");
@@ -535,6 +810,7 @@ function settings(version, changed) {
         ),
         runtimes2
       ),
+      group("Inference", inference),
       group(
         "Suggestions",
         toggle(
@@ -552,6 +828,7 @@ function settings(version, changed) {
     dialog.showModal();
     fill2().catch(showError);
     renderRuntimes(runtimes2).catch(showError);
+    renderInference(inference).catch(showError);
   });
 }
 
@@ -770,19 +1047,19 @@ function mountWorkspace(aside, options = {}) {
     setTasks(tasks) {
       list.replaceChildren(
         ...tasks.map((task) => {
-          const button2 = el(
+          const button3 = el(
             "button",
             { type: "button", class: "side-task" },
             el("span", {}, task.title),
             task.status ? el("small", {}, task.status) : null
           );
-          button2.addEventListener("click", () => {
-            selected = button2;
+          button3.addEventListener("click", () => {
+            selected = button3;
             showThread(task.title);
             back.focus();
             options.onSelectTask?.(task.id);
           });
-          return button2;
+          return button3;
         })
       );
     },
@@ -824,7 +1101,7 @@ function roundButton(label, text) {
   return el("button", { class: "round", type: "button", "aria-label": label, title: label }, text);
 }
 function sidebar(changed, alone = false) {
-  const button2 = byId("sidebar-button");
+  const button3 = byId("sidebar-button");
   const panel = byId("sidebar");
   const opened = /* @__PURE__ */ new Map();
   let showing = SKALET;
@@ -907,8 +1184,8 @@ function sidebar(changed, alone = false) {
       return;
     }
     panel.hidden = true;
-    button2.setAttribute("aria-expanded", "false");
-    button2.focus();
+    button3.setAttribute("aria-expanded", "false");
+    button3.focus();
   };
   const closer = roundButton("Close the sidebar", "\u2715");
   closer.addEventListener("click", close);
@@ -983,13 +1260,13 @@ function sidebar(changed, alone = false) {
     void opening();
     return;
   }
-  button2.addEventListener("click", () => {
+  button3.addEventListener("click", () => {
     if (!panel.hidden) {
       close();
       return;
     }
     panel.hidden = false;
-    button2.setAttribute("aria-expanded", "true");
+    button3.setAttribute("aria-expanded", "true");
     void opening();
   });
   document.addEventListener("keydown", (event) => {

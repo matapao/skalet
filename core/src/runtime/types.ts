@@ -1,5 +1,7 @@
 // What a run of a coding agent takes and gives, the same for every agent, and what the host lends the runtimes.
 
+import type { Inference } from './inference.js';
+
 /** The host: its name and version, which the agent's requests carry, and the mark its runs' environments carry. */
 export interface Host {
   client: { name: string; version: string };
@@ -61,6 +63,12 @@ export interface RunSpec {
   /** Places outside the folder its commands may read, as the host gives them: a worktree's repository data. */
   readable?: string[];
   timeoutMs: number;
+  /**
+   * Where its model runs, when not on the agent's own maker's: one model of an inference endpoint, which must be one of
+   * those its runtime may use (AgentRuntime's `inference`). Without it, the runtime's default, else the agent's own.
+   * Not to be confused with `purpose: 'inference'`, a run with no tools.
+   */
+  inference?: Inference;
 }
 
 export type RunProgress =

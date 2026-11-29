@@ -15,3 +15,5 @@ export {
   type Standalone,
   type StandaloneListener,
 } from './app.ts';
+// The models of the owner's inference endpoints each runtime may use (SKALET_INFERENCE), as app.inference() gives them.
+export { readInference, type InferenceChoice, type RuntimeInference } from './inference.ts';

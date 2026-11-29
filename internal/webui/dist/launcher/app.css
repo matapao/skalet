@@ -631,6 +631,50 @@ dialog::backdrop {
   flex: 1;
   min-width: 12rem;
 }
+.endpoint-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+}
+.endpoint-actions input {
+  flex: 1;
+  min-width: 10rem;
+}
+.endpoint-form {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.45rem 0.6rem;
+  margin: 0.75rem 0;
+}
+.endpoint-form button {
+  grid-column: 2;
+  justify-self: start;
+}
+.guides {
+  display: grid;
+  gap: 0.4rem;
+  padding-left: 1rem;
+  font-size: 0.85rem;
+}
+.guides p {
+  margin: 0.1rem 0 0;
+}
+.runtimes fieldset {
+  display: grid;
+  gap: 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  padding: 0.5rem 0.75rem;
+}
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+  font-size: 0.85rem;
+}
 
 /* web/launcher/sidebar.css */
 .sidebar {

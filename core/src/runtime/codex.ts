@@ -13,6 +13,7 @@ import {
   type UserInput,
 } from '@openai/codex-sdk';
 import { runtimeLimits as L } from '../limits.js';
+import { codexInferenceSettings } from './inference.js';
 import { VALUES } from './programs.js';
 import { forThisSystem, promptOf, saysSignedOut, type Turn } from './runtime.js';
 import { CODEX_FEATURES, CODEX_FEATURES_ON } from './sandbox/codex-features.js';
@@ -76,13 +77,17 @@ function settingsFor(t: Turn): { settings: string[]; values: Record<string, stri
   const { spec } = t;
   const own = forThisSystem(CODEX_ON, 'Codex')(t.places, spec.purpose === 'work' ? 'work' : 'read');
   const values: Record<string, string> = {};
-  // A model-only decision gets no MCP server, not even the run's own.
-  if (spec.purpose === 'inference') return { settings: overrides({ ...own, ...MODEL_ONLY }), values };
   const valueOf = (value: string) => {
     const name = `${VALUES}${Object.keys(values).length}`;
     values[name] = value;
     return name;
   };
+  // On an inference endpoint's model, Codex's own provider settings for it (inference.ts), its key in a variable of
+  // the run's values, as a connector's are.
+  const { inference } = t;
+  const local = inference ? codexInferenceSettings(inference, inference.key ? valueOf(inference.key) : undefined) : {};
+  // A model-only decision gets no MCP server, not even the run's own.
+  if (spec.purpose === 'inference') return { settings: overrides({ ...own, ...MODEL_ONLY, ...local }), values };
   // The host's servers at their addresses. They gate each call themselves: Codex doesn't ask about them again. A call to
   // them may wait for the person as long as the core lets it (limits.ts).
   const servers = Object.fromEntries(
@@ -96,7 +101,7 @@ function settingsFor(t: Turn): { settings: string[]; values: Record<string, stri
       },
     ]),
   );
-  return { settings: overrides({ ...own, mcp_servers: servers }), values };
+  return { settings: overrides({ ...own, mcp_servers: servers, ...local }), values };
 }
 
 /** A line of Codex's list of its features: its name, its stage (a word or more) and whether it is on. */
@@ -151,7 +156,8 @@ export async function runCodex(
   o: { models: Record<ModelTier, string>; signedOut: string },
 ): Promise<RunResult> {
   const { spec } = t;
-  const model = isTier(spec.model) ? o.models[spec.model] : spec.model;
+  const tierModel = isTier(spec.model) ? o.models[spec.model] : spec.model;
+  const model = t.inference ? t.inference.model : tierModel;
   const effort = EFFORTS.find((e) => e === spec.effort);
   const { settings: configOverrides, values } = settingsFor(t);
   // Its environment as given, nothing of this process's besides: the SDK passes on no other.

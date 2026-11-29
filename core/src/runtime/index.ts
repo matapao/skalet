@@ -3,7 +3,17 @@
 export { claudeAgent, codexAgent, tierModel, type Agent } from './agents.js';
 export { AGENT_PROGRAMS, agentEnv, checkProgram, chosenPrograms, findProgram, type AgentProgram } from './programs.js';
 export { runtimePlatform, type RuntimePlatform, type Launched } from './platform.js';
-export { AgentRuntime } from './runtime.js';
+export { AgentRuntime, type RuntimeOptions } from './runtime.js';
+// Where a run's model runs when not on its agent's maker's: a model of an inference endpoint, through the agent's own
+// settings; and what each runtime may use, as a host gives it (Skalet's SKALET_INFERENCE and its keys' variables).
+export {
+  claudeInferenceEnv,
+  codexInferenceSettings,
+  inferenceFor,
+  readInference,
+  type Inference,
+  type InferenceSet,
+} from './inference.js';
 // What a run's commands never write in its folder; a host that writes into a run's folder itself keeps to it too.
 export { AGENT_SETTINGS } from './sandbox/places.js';
 export { SimulatedRuntime } from './simulated.js';

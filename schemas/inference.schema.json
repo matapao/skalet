@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/inference.json",
+  "title": "state/inference.json in the data folder: the inference endpoints the owner added, as their last check found them, and which of their models each app's runtimes may use. Never a key: keys are in the account folder.",
+  "type": "object",
+  "properties": {
+    "version": { "const": 1 },
+    "endpoints": { "type": "array", "maxItems": 32, "items": { "$ref": "#/$defs/endpoint" } },
+    "apps": {
+      "type": "object",
+      "maxProperties": 1000,
+      "propertyNames": { "pattern": "^[a-z0-9][a-z0-9-]{0,62}$" },
+      "additionalProperties": { "$ref": "#/$defs/app" }
+    }
+  },
+  "required": ["version", "endpoints", "apps"],
+  "additionalProperties": false,
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[0-9a-f]{10}$" },
+    "model": { "type": "string", "minLength": 1, "maxLength": 512 },
+    "endpoint": {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "url": { "type": "string", "maxLength": 2048, "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$" },
+        "key": { "type": "boolean", "description": "whether it has a key, read from the account folder" },
+        "formats": {
+          "type": "object",
+          "properties": {
+            "anthropicMessages": { "type": "boolean" },
+            "openaiResponses": { "type": "boolean" },
+            "chatCompletions": { "type": "boolean" }
+          },
+          "required": ["anthropicMessages", "openaiResponses", "chatCompletions"],
+          "additionalProperties": false
+        },
+        "models": {
+          "type": "array",
+          "maxItems": 500,
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": { "$ref": "#/$defs/model" },
+              "contextTokens": { "type": "integer", "minimum": 1, "maximum": 100000000 }
+            },
+            "required": ["id"],
+            "additionalProperties": false
+          }
+        },
+        "checkedAt": { "type": "string", "maxLength": 40 },
+        "problem": {
+          "type": "string",
+          "maxLength": 2500,
+          "description": "what its last check found wrong; it may name its address"
+        }
+      },
+      "required": ["id", "name", "url", "formats", "models", "checkedAt"],
+      "additionalProperties": false
+    },
+    "choice": {
+      "type": "object",
+      "properties": { "endpoint": { "$ref": "#/$defs/id" }, "model": { "$ref": "#/$defs/model" } },
+      "required": ["endpoint", "model"],
+      "additionalProperties": false
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "allowed": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/choice" } },
+        "default": { "$ref": "#/$defs/choice" }
+      },
+      "required": ["allowed"],
+      "additionalProperties": false
+    },
+    "app": {
+      "type": "object",
+      "properties": { "claude-code": { "$ref": "#/$defs/runtime" }, "codex": { "$ref": "#/$defs/runtime" } },
+      "additionalProperties": false
+    }
+  }
+}

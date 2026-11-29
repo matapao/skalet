@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/inference-app.json",
+  "title": "PUT /api/inference/apps/{id}: the models of the owner's endpoints each runtime the app asks for may use, and its default (null: the runtime's own); a runtime left out, or with none allowed, keeps its own default",
+  "type": "object",
+  "properties": {
+    "runtimes": {
+      "type": "object",
+      "properties": { "claude-code": { "$ref": "#/$defs/runtime" }, "codex": { "$ref": "#/$defs/runtime" } },
+      "additionalProperties": false
+    }
+  },
+  "required": ["runtimes"],
+  "additionalProperties": false,
+  "$defs": {
+    "choice": {
+      "type": "object",
+      "properties": {
+        "endpoint": { "type": "string", "pattern": "^[0-9a-f]{10}$" },
+        "model": { "type": "string", "minLength": 1, "maxLength": 512 }
+      },
+      "required": ["endpoint", "model"],
+      "additionalProperties": false
+    },
+    "runtime": {
+      "type": "object",
+      "properties": {
+        "allowed": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/choice" } },
+        "default": { "anyOf": [{ "type": "null" }, { "$ref": "#/$defs/choice" }] }
+      },
+      "required": ["allowed"],
+      "additionalProperties": false
+    }
+  }
+}

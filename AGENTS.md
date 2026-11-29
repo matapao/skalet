@@ -62,6 +62,7 @@ framework. This file is for the people and coding agents who change Skalet.
 | `internal/jsonschema`, `schemas/`        | the stdlib JSON Schema validator; the schemas, which are the contracts                                         |
 | `internal/manifest`, `install`, `apps`   | `skalet.json`; imports from folders and `.tgz`; processes, environment, health, logs                           |
 | `internal/runtime`, `activity`           | a driver each for Claude Code and Codex; the sessions behind the sidebar                                       |
+| `internal/inference`                     | the inference endpoints the owner adds, checked then, and the models each app's runtimes may use               |
 | `internal/engine`, `engine/`             | the sidebar's engine: its bundle, installed as Skalet's own app; its sources                                   |
 | `internal/ws`, `jsonrpc`                 | RFC 6455 with subprotocols; JSON-RPC 2.0                                                                       |
 | `internal/spaces`                        | the Spaces kernel and its transports (WebSocket, local socket, MCP); `rules/`                                  |
@@ -108,6 +109,15 @@ framework. This file is for the people and coding agents who change Skalet.
   container gives it a user of its own.
 - Skalet's binary enforces nothing on the runtimes: no settings, sandbox or tool limits. The core does that, inside
   each app that uses it and in the engine.
+- Skalet installs no inference server and looks for none: the owner adds an endpoint (a name, an address, and a key if
+  it takes one; plain http only to this computer or a private network), and Skalet checks it then, at that address
+  only: `GET /v1/models`, and requests no model can run to `/v1/messages` and `/v1/responses`. It maps one way for
+  every endpoint, Anthropic Messages to Claude Code and OpenAI Responses to Codex, and translates neither, so one with
+  only Chat Completions serves neither (`internal/inference`). A key is a credential: a 0600 file in the account folder,
+  never shown again, given in its own variable (`SKALET_INFERENCE_KEY_<ID>`) only to the apps whose manifest asks for
+  a runtime the owner allowed that endpoint for, beside `SKALET_INFERENCE`. The core applies a choice through each
+  runtime's own documented settings; Claude Code on a model that isn't Claude is labelled not supported by Anthropic,
+  never blocked. The launcher's guides give common servers' addresses (`web/launcher/inference-choices.ts`).
 - A package holds regular files and folders only, with clean relative names, within `install.Default`; an install that
   fails leaves nothing. Once released, a change that would refuse a manifest Skalet took is a new `app.v1`.
 - Spaces never parses app payloads: JSON-RPC envelopes and the binary lane's header only. Credentials (invites in a

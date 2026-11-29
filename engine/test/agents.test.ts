@@ -38,6 +38,7 @@ function handedOver(t: TestContext, homes: { claude?: boolean; codex?: boolean }
     tools: { url: 'http://127.0.0.1:4100/mcp', token: 'unused' },
     ...(homes.claude ? { claudeHome: join(root, 'claude') } : {}),
     ...(homes.codex ? { codexHome: join(root, 'codex') } : {}),
+    inference: {},
   };
   return { env, root, sdk: new ClaudeSdk(join(root, 'claude-agent-sdk'), { pin: null }) };
 }

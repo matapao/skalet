@@ -14,6 +14,7 @@ import { pathToFileURL } from 'node:url';
 import { runtimeLimits as L } from '../limits.js';
 import type { Agent } from './agents.js';
 import { RunClock } from './clock.js';
+import { inferenceFor, type Inference, type InferenceSet } from './inference.js';
 import { RunProcesses, startLogin } from './processes.js';
 import { agentEnv, runForOutput } from './programs.js';
 import { inside, removeFolder, removeScratch, type Places } from './sandbox/places.js';
@@ -37,6 +38,8 @@ import { unfitFeatures, unfitVersion, versionOf } from './versions.js';
 /** What one run of an agent is given, the same whichever SDK runs it. */
 export interface Turn {
   spec: RunSpec;
+  /** The model of an inference endpoint it runs on, chosen and checked (inference.ts); none for the agent's own. */
+  inference?: Inference;
   /** The agent's own program, as it starts. */
   program: string;
   places: Places;
@@ -84,14 +87,22 @@ function duration(ms: number): string {
   return seconds > 0 && seconds % 60 === 0 ? `${seconds / 60} min` : `${seconds} s`;
 }
 
+/** What a host gives a runtime beside its agent: the models of inference endpoints its runs may use (inference.ts). */
+export interface RuntimeOptions {
+  inference?: InferenceSet | undefined;
+}
+
 export class AgentRuntime implements Runtime {
   readonly kind: string;
   readonly nativeDiscovery: boolean;
+  readonly agent: Agent;
+  private host: Host;
+  private options: RuntimeOptions;
 
-  constructor(
-    readonly agent: Agent,
-    private host: Host,
-  ) {
+  constructor(agent: Agent, host: Host, options: RuntimeOptions = {}) {
+    this.agent = agent;
+    this.host = host;
+    this.options = options;
     this.kind = agent.kind;
     this.nativeDiscovery = agent.nativeDiscovery;
   }
@@ -189,6 +200,8 @@ export class AgentRuntime implements Runtime {
 
   run(spec: RunSpec, onProgress: (p: RunProgress) => void): RunHandle {
     const { agent } = this;
+    const inference = inferenceFor(this.options.inference, spec.inference);
+    if (typeof inference === 'string') return failedRun(inference);
     const found = agent.find();
     if (typeof found !== 'string') return failedRun(found.missing, true);
     const setup = setUp(agent, found, spec, this.host);
@@ -224,6 +237,7 @@ export class AgentRuntime implements Runtime {
     const ask = spec.ask;
     const turn: Turn = {
       spec,
+      ...(inference ? { inference } : {}),
       program: started.program,
       places,
       env,

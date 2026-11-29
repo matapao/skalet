@@ -6,6 +6,7 @@
 // skalet.json unread, and decides itself who a request is from.
 import { timingSafeEqual } from 'node:crypto';
 import { totalmem } from 'node:os';
+import { readInference, type RuntimeInference } from './inference.ts';
 
 /** The runtimes a manifest may ask for: the programs that run agents, whose folders Skalet hands over. */
 export type RuntimeId = 'claude-code' | 'codex';
@@ -38,6 +39,8 @@ export type Standalone = {
   runtimes?: Partial<Record<RuntimeId, RuntimeFolder>>;
   /** Spaces' local socket, where the app hosts Spaces itself (skalet spaces). */
   spaces?: SpacesSocket;
+  /** The inference endpoints' models each runtime may use, as the app sets them up itself (inference.ts). */
+  inference?: Partial<Record<RuntimeId, RuntimeInference>>;
 };
 
 export type SkaletApp = {
@@ -65,6 +68,9 @@ export type SkaletApp = {
   url(listener: string): string;
   /** A runtime's folder and program, when the manifest asks for that runtime. */
   runtime(id: RuntimeId): RuntimeFolder | undefined;
+  /** The models of the owner's inference endpoints a runtime may use, with its default and each endpoint's key, when
+   *  the owner allowed any: the core's AgentRuntime takes it as its `inference`. Undefined: the runtime's own default. */
+  inference(id: RuntimeId): RuntimeInference | undefined;
   /** Who a request through Skalet's front is for, by its headers; undefined for one that didn't come through it, and
    *  for every request where the app runs on its own: there is no front, and the app decides who a request is from. */
   audience(headers: RequestHeaders): Audience | undefined;
@@ -149,6 +155,7 @@ function standaloneApp(given: Standalone): SkaletApp {
     },
     url: (name) => listener(name).url,
     runtime: (runtime) => given.runtimes?.[runtime],
+    inference: (runtime) => given.inference?.[runtime],
     audience: () => undefined,
   };
 }
@@ -174,6 +181,8 @@ export function skaletApp(env: NodeJS.ProcessEnv = process.env, standalone?: Sta
     env.SKALET_SPACES && env.SKALET_SPACES_TOKEN
       ? { address: env.SKALET_SPACES, token: env.SKALET_SPACES_TOKEN }
       : undefined;
+  // Read as the app starts, so one Skalet didn't write as it does says so at once.
+  const inference = readInference(env.SKALET_INFERENCE, env);
   return {
     inSkalet: true,
     id,
@@ -203,6 +212,7 @@ export function skaletApp(env: NodeJS.ProcessEnv = process.env, standalone?: Sta
       const home = env[names.home];
       return home ? { home, program: env[names.program] || undefined } : undefined;
     },
+    inference: (runtime) => inference[runtime],
     audience(headers) {
       const proxy = header(headers, 'x-skalet-proxy');
       if (proxy === undefined || !same(proxy, token)) return undefined;
