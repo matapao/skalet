@@ -55,6 +55,7 @@ framework. This file is for the people and coding agents who change Skalet.
 | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
 | `cmd/skalet`                             | the command: `serve` (the default), `install`, `update`, `remove`, `list`, `start`, `stop`, `logs`, `spaces` … |
 | `internal/paths`, `lock`, `device`       | the data and account folders; the single-instance claim; platform, memory, LAN                                 |
+| `internal/system`                        | `skalet system`: Skalet as a service of its own OS user, at boot; install, uninstall, status, `--dry-run`      |
 | `internal/web`, `files`                  | HTTP helpers, Host and Origin checks, binding, caps; atomic JSON files                                         |
 | `internal/server`                        | one running Skalet: the launcher's API, the door, the apps, Spaces, the sidebar                                |
 | `internal/launcher`, `door`, `discovery` | the owner's launcher on loopback; the guests' page on the LAN; `/.well-known/skalet`                           |

@@ -1,0 +1,177 @@
+package system
+
+import (
+	"crypto/rand"
+	"encoding/binary"
+	"errors"
+	"math/big"
+	"strings"
+	"unicode/utf16"
+)
+
+// hiddenUsers is where Windows lists the users its sign-in screen doesn't show.
+const hiddenUsers = `HKLM\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon\SpecialAccounts\UserList`
+
+// The well-known groups the launcher's folder names by SID, the same in every language: SYSTEM, Administrators and
+// Users.
+const (
+	sidSystem = "*S-1-5-18"
+	sidAdmins = "*S-1-5-32-544"
+	sidUsers  = "*S-1-5-32-545"
+)
+
+// passwordChars is a new user's password length: net user asks to confirm on stdin, which no one answers here, for
+// one longer than 14. The user never signs in with it (the task runs by S4U), so 14 random characters of 67 suffice.
+const passwordChars = 14
+
+// Skalet starts as its own user at boot through a scheduled task, not a Windows service: registering a service and
+// its account takes the Service Control Manager's API, which Go's standard library doesn't have.
+func windowsInstall(l Layout, s State) Plan {
+	run := func(program string, args ...string) []string {
+		return append([]string{l.System32 + `\` + program}, args...)
+	}
+	p := Plan{Action: "install", Layout: l}
+	add := func(step Step) { p.Steps = append(p.Steps, step) }
+	if s.Installed {
+		add(Step{What: "Stop Skalet if it runs, so its program can be replaced", MayFail: true,
+			Command: run("schtasks.exe", "/End", "/TN", taskName)})
+	}
+	add(Step{What: "Make the folder for Skalet's program, the administrators'", MakeDir: dir(l.Program)})
+	if !strings.EqualFold(s.Executable, l.Program) {
+		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
+	}
+	if s.UserExists {
+		add(Step{What: "Keep the user skalet as Skalet runs it: active, its password never changed",
+			Command: run("net.exe", "user", l.User, "/active:yes", "/passwordchg:no", "/expires:never")})
+	} else {
+		add(Step{What: "Make the user skalet: a standard user, not an administrator",
+			Command: run("net.exe", "user", l.User, password, "/add", "/fullname:"+shownName,
+				"/comment:Skalet's own user, for its service", "/passwordchg:no", "/expires:never")})
+	}
+	add(Step{What: "Leave it off the sign-in screen",
+		Command: run("reg.exe", "add", hiddenUsers, "/v", l.User, "/t", "REG_DWORD", "/d", "0", "/f")})
+	add(Step{What: "Make the folder of the launcher's address", MakeDir: l.Run})
+	add(Step{What: "Let skalet write there, and anyone on this computer read it, nothing more",
+		Command: run("icacls.exe", l.Run, "/inheritance:r", "/grant:r", l.User+":(OI)(CI)M",
+			sidSystem+":(OI)(CI)F", sidAdmins+":(OI)(CI)F", sidUsers+":(OI)(CI)RX")})
+	add(Step{What: "Write the task's definition", Write: &Write{Path: l.Service, Mode: 0o644, Data: WindowsTask(l),
+		UTF16: true}})
+	add(Step{What: "Have Windows start Skalet as skalet at every boot",
+		Command: run("schtasks.exe", "/Create", "/TN", taskName, "/XML", l.Service, "/F")})
+	add(Step{What: "Start it now", Command: run("schtasks.exe", "/Run", "/TN", taskName)})
+	return p
+}
+
+func windowsUninstall(l Layout, s State) Plan {
+	run := func(program string, args ...string) []string {
+		return append([]string{l.System32 + `\` + program}, args...)
+	}
+	p := Plan{Action: "uninstall", Layout: l}
+	add := func(step Step) { p.Steps = append(p.Steps, step) }
+	if s.Installed {
+		add(Step{What: "Stop Skalet", Command: run("schtasks.exe", "/End", "/TN", taskName), MayFail: true})
+		add(Step{What: "Remove its task", Command: run("schtasks.exe", "/Delete", "/TN", taskName, "/F")})
+	}
+	if s.UserExists {
+		add(Step{What: "Remove the user skalet", Command: run("net.exe", "user", l.User, "/delete")})
+	}
+	add(Step{What: "Take it off the sign-in screen's list", MayFail: true,
+		Command: run("reg.exe", "delete", hiddenUsers, "/v", l.User, "/f")})
+	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
+	add(Step{What: "Remove the launcher's address and the task's definition", Remove: l.Base})
+	p.Notes = []string{`Skalet's data and the runtimes' sign-ins stay in the skalet user's profile (C:\Users\skalet): ` +
+		"remove it in System Properties › Advanced › User Profiles."}
+	return p
+}
+
+// WindowsTask is the scheduled task: Skalet as skalet, by S4U (no password stored, local resources only), at boot,
+// with the least privilege, started again a minute after it fails, and never stopped for running long. Its folders are
+// the defaults in skalet's own profile, which Windows loads for the task: a task can't set the environment.
+func WindowsTask(l Layout) []byte {
+	return []byte(`<?xml version="1.0" encoding="UTF-16"?>
+<Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
+  <RegistrationInfo>
+    <Description>Skalet, a host for web apps, as its own user.</Description>
+  </RegistrationInfo>
+  <Triggers>
+    <BootTrigger>
+      <Enabled>true</Enabled>
+    </BootTrigger>
+  </Triggers>
+  <Principals>
+    <Principal id="Skalet">
+      <UserId>` + l.User + `</UserId>
+      <LogonType>S4U</LogonType>
+      <RunLevel>LeastPrivilege</RunLevel>
+    </Principal>
+  </Principals>
+  <Settings>
+    <MultipleInstancesPolicy>IgnoreNew</MultipleInstancesPolicy>
+    <DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries>
+    <StopIfGoingOnBatteries>false</StopIfGoingOnBatteries>
+    <StartWhenAvailable>true</StartWhenAvailable>
+    <AllowStartOnDemand>true</AllowStartOnDemand>
+    <Enabled>true</Enabled>
+    <ExecutionTimeLimit>PT0S</ExecutionTimeLimit>
+    <RestartOnFailure>
+      <Interval>PT1M</Interval>
+      <Count>999</Count>
+    </RestartOnFailure>
+  </Settings>
+  <Actions Context="Skalet">
+    <Exec>
+      <Command>` + l.Program + `</Command>
+      <Arguments>serve --announce "` + l.Launcher + `"</Arguments>
+      <WorkingDirectory>` + l.Base + `</WorkingDirectory>
+    </Exec>
+  </Actions>
+</Task>
+`)
+}
+
+// utf16File is text as Windows' Task Scheduler reads an XML file: UTF-16, little-endian, after a byte order mark.
+func utf16File(text []byte) []byte {
+	units := utf16.Encode([]rune(string(text)))
+	out := make([]byte, 0, 2+2*len(units))
+	out = append(out, 0xff, 0xfe)
+	for _, unit := range units {
+		out = binary.LittleEndian.AppendUint16(out, unit)
+	}
+	return out
+}
+
+// newPassword is passwordChars random characters with a capital, a small letter, a digit and a sign among them, as
+// Windows' complexity rule asks.
+func newPassword() (string, error) {
+	classes := []string{"ABCDEFGHJKLMNPQRSTUVWXYZ", "abcdefghijkmnopqrstuvwxyz", "23456789", "!#%+-=?@^_"}
+	all := strings.Join(classes, "")
+	pick := func(from string) (byte, error) {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(len(from))))
+		if err != nil {
+			return 0, err
+		}
+		return from[n.Int64()], nil
+	}
+	out := make([]byte, passwordChars)
+	for i := range out {
+		from := all
+		if i < len(classes) {
+			from = classes[i]
+		}
+		c, err := pick(from)
+		if err != nil {
+			return "", errors.New("no randomness for a password")
+		}
+		out[i] = c
+	}
+	// The first four are one of each class; shuffled, so none sits where it is expected.
+	for i := len(out) - 1; i > 0; i-- {
+		n, err := rand.Int(rand.Reader, big.NewInt(int64(i+1)))
+		if err != nil {
+			return "", errors.New("no randomness for a password")
+		}
+		j := n.Int64()
+		out[i], out[j] = out[j], out[i]
+	}
+	return string(out), nil
+}

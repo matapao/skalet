@@ -1,0 +1,30 @@
+[Unit]
+Description=Skalet, a host for web apps
+Documentation=https://github.com/matapao/skalet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=skalet
+Group=skalet
+ExecStart=/usr/local/lib/skalet/skalet serve --announce /run/skalet/launcher
+WorkingDirectory=/var/lib/skalet
+Environment=HOME=/var/lib/skalet
+Environment=SKALET_DATA=/var/lib/skalet/data
+Environment=SKALET_ACCOUNT_DIR=/var/lib/skalet/account
+RuntimeDirectory=skalet
+RuntimeDirectoryMode=0755
+UMask=0077
+Restart=on-failure
+RestartSec=5
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

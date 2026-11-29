@@ -35,6 +35,9 @@ Commands:
   spaces --manifest <skalet.json> [--url listener=http://host:port]
                          Spaces for an app that hosts itself: prints its start line, serves until stopped
                          (SKALET_EXIT_WITH_STDIN=1: until stdin closes)
+  system install|uninstall|status [--dry-run] [--purge]
+                         Skalet as a service of its own OS user, started at boot: install and uninstall ask for an
+                         administrator and say every step first; --dry-run prints them and changes nothing
   version                print Skalet's version
 
 Every command takes --data DIR (default SKALET_DATA or ~/.skalet).
@@ -63,6 +66,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = addressCommand(args, stdout, stderr)
 	case "spaces":
 		err = spacesCommand(args, stdout, stderr)
+	case "system":
+		err = systemCommand(args, stdout, stderr)
 	case "version":
 		_, _ = fmt.Fprintln(stdout, version.Version)
 	case "help":
@@ -102,6 +107,7 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	flags.IntVar(&o.DoorPort, "door-port", server.DefaultDoorPort, "the door's port on the network, while the LAN is on")
 	flags.BoolVar(&o.LAN, "lan", false, "let guests on the network reach the door and the apps' lan listeners")
 	flags.BoolVar(&o.Open, "open", false, "open the launcher in a browser")
+	announceTo := flags.String("announce", "", "write the launcher's address to this file, for anyone here to read")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -121,5 +127,5 @@ func serve(args []string, stdout, stderr io.Writer) error {
 			stop()
 		}()
 	}
-	return server.Run(ctx, o, nil)
+	return server.Run(ctx, o, announce(*announceTo, stderr))
 }

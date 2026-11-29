@@ -1,0 +1,177 @@
+package system
+
+import (
+	"errors"
+	"fmt"
+	"strings"
+)
+
+// State is what install or uninstall finds before it plans: so a second install changes only what differs, and
+// uninstall takes away only what is there.
+type State struct {
+	Executable  string // this skalet, which install copies
+	UserExists  bool
+	GroupExists bool
+	// UserID and GroupID are the existing user's and group's ids on macOS, so a second install keeps them.
+	UserID, GroupID int
+	// UsedIDs are the user and group ids macOS has given, from which a new one is chosen.
+	UsedIDs map[int]bool
+	// Programs are the candidate programs that exist here (Linux, whose distributions keep them apart).
+	Programs  map[string]bool
+	Installed bool // the service's unit, plist or task is there
+}
+
+// Where Linux distributions keep each program: the first that exists is the one run.
+var linuxPrograms = map[string][]string{
+	"groupadd":  {"/usr/sbin/groupadd", "/sbin/groupadd"},
+	"useradd":   {"/usr/sbin/useradd", "/sbin/useradd"},
+	"usermod":   {"/usr/sbin/usermod", "/sbin/usermod"},
+	"userdel":   {"/usr/sbin/userdel", "/sbin/userdel"},
+	"groupdel":  {"/usr/sbin/groupdel", "/sbin/groupdel"},
+	"install":   {"/usr/bin/install", "/bin/install"},
+	"systemctl": {"/usr/bin/systemctl", "/bin/systemctl"},
+	"nologin":   {"/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin", "/bin/false"},
+}
+
+// linuxProgram is the program called name on this system, or why install can't go on without it.
+func linuxProgram(s State, name string) (string, error) {
+	for _, path := range linuxPrograms[name] {
+		if s.Programs[path] {
+			return path, nil
+		}
+	}
+	if name == "systemctl" {
+		return "", errors.New("this system has no systemd (no systemctl): start skalet serve as the skalet user from " +
+			"its own init system, with SKALET_DATA and SKALET_ACCOUNT_DIR set as skalet system install --dry-run shows")
+	}
+	return "", fmt.Errorf("this system has no %s (looked in %s)", name, strings.Join(linuxPrograms[name], ", "))
+}
+
+// linuxPrograms resolved for one plan; the first that is missing stops it.
+func linuxTools(s State, names ...string) (map[string]string, error) {
+	found := map[string]string{}
+	for _, name := range names {
+		path, err := linuxProgram(s, name)
+		if err != nil {
+			return nil, err
+		}
+		found[name] = path
+	}
+	return found, nil
+}
+
+func linuxInstall(l Layout, s State) (Plan, error) {
+	t, err := linuxTools(s, "groupadd", "useradd", "usermod", "install", "systemctl", "nologin")
+	if err != nil {
+		return Plan{}, err
+	}
+	p := Plan{Action: "install", Layout: l}
+	add := func(step Step) { p.Steps = append(p.Steps, step) }
+	add(Step{What: "Make the folder for Skalet's program, the administrator's",
+		Command: []string{t["install"], "-d", "-m", "0755", dir(l.Program)}})
+	if s.Executable != l.Program {
+		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
+	}
+	if !s.GroupExists {
+		add(Step{What: "Make the group skalet, a system group of its own",
+			Command: []string{t["groupadd"], "--system", l.Group}})
+	}
+	if s.UserExists {
+		add(Step{What: "Set the user skalet as Skalet runs it: its group, its home, no login",
+			Command: []string{t["usermod"], "--gid", l.Group, "--home", l.Home, "--shell", t["nologin"], l.User}})
+	} else {
+		add(Step{What: "Make the user skalet: a system user, no login, its home Skalet's folder",
+			Command: []string{t["useradd"], "--system", "--gid", l.Group, "--home-dir", l.Home, "--no-create-home",
+				"--shell", t["nologin"], "--comment", shownName, l.User}})
+	}
+	add(Step{What: "Make its home, its data folder and its account folder, each its own and private (0700)",
+		Command: []string{t["install"], "-d", "-m", "0700", "-o", l.User, "-g", l.Group, l.Home, l.Data, l.Account}})
+	add(Step{What: "Write the service's unit", Write: &Write{Path: l.Service, Mode: 0o644, Data: LinuxUnit(l)}})
+	add(Step{What: "Have systemd read it", Command: []string{t["systemctl"], "daemon-reload"}})
+	add(Step{What: "Start Skalet at every boot", Command: []string{t["systemctl"], "enable", unitName}})
+	add(Step{What: "Start it now, or again with this program", Command: []string{t["systemctl"], "restart", unitName}})
+	return p, nil
+}
+
+func linuxUninstall(l Layout, s State, purge bool) (Plan, error) {
+	t, err := linuxTools(s, "userdel", "groupdel", "systemctl")
+	if err != nil {
+		return Plan{}, err
+	}
+	p := Plan{Action: "uninstall", Layout: l}
+	add := func(step Step) { p.Steps = append(p.Steps, step) }
+	if s.Installed {
+		add(Step{What: "Stop Skalet, and its start at boot", Command: []string{t["systemctl"], "disable", "--now", unitName},
+			MayFail: true})
+		add(Step{What: "Remove the service's unit", Remove: l.Service})
+		add(Step{What: "Have systemd forget it", Command: []string{t["systemctl"], "daemon-reload"}})
+	}
+	if s.UserExists {
+		add(Step{What: "Remove the user skalet", Command: []string{t["userdel"], l.User}})
+	}
+	if s.GroupExists {
+		// userdel takes the group too where the system made it with the user; then there is nothing left to do here.
+		add(Step{What: "Remove the group skalet", Command: []string{t["groupdel"], l.Group}, MayFail: true})
+	}
+	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
+	p.Steps, p.Notes = keepOrPurge(p.Steps, l.Home, purge)
+	return p, nil
+}
+
+// keepOrPurge removes the folder of Skalet's data with --purge, and otherwise says it is kept.
+func keepOrPurge(steps []Step, folder string, purge bool) ([]Step, []string) {
+	if purge {
+		return append(steps, Step{What: "Remove Skalet's folders and everything in them (--purge)", Remove: folder}), nil
+	}
+	return steps, []string{fmt.Sprintf("Skalet's folders stay in %s, with the apps' data and the runtimes' sign-ins: "+
+		"skalet system uninstall --purge removes them too.", folder)}
+}
+
+// dir is the folder a path is in, on any system (a Windows path keeps its backslashes).
+func dir(path string) string {
+	cut := strings.LastIndexAny(path, `/\`)
+	if cut <= 0 {
+		return path
+	}
+	return path[:cut]
+}
+
+// LinuxUnit is the service's systemd unit. Its hardening leaves what the runtimes' own sandboxes need: Claude Code's
+// runs its commands in bubblewrap, and Codex's in Landlock and seccomp or, in its newer versions, bubblewrap too.
+// Bubblewrap needs user namespaces, so RestrictNamespaces and PrivateUsers are left out, and a bubblewrap installed
+// setuid needs new privileges, so NoNewPrivileges is left out; MemoryDenyWriteExecute would stop Node's JIT, which
+// the runtimes and Skalet's engine run on. What it does set keeps Skalet off the people's homes and the system's own
+// files, with a private /tmp and a /run/skalet anyone may read, for the launcher's address.
+func LinuxUnit(l Layout) []byte {
+	return []byte(`[Unit]
+Description=Skalet, a host for web apps
+Documentation=https://github.com/matapao/skalet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=` + l.User + `
+Group=` + l.Group + `
+ExecStart=` + l.Program + ` serve --announce ` + l.Launcher + `
+WorkingDirectory=` + l.Home + `
+Environment=HOME=` + l.Home + `
+Environment=SKALET_DATA=` + l.Data + `
+Environment=SKALET_ACCOUNT_DIR=` + l.Account + `
+RuntimeDirectory=skalet
+RuntimeDirectoryMode=0755
+UMask=0077
+Restart=on-failure
+RestartSec=5
+ProtectSystem=full
+ProtectHome=true
+PrivateTmp=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target
+`)
+}

@@ -1,0 +1,153 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"skalet.app/skalet/internal/system"
+	"skalet.app/skalet/schemas"
+)
+
+// standIn is a computer that notes what it is asked to do and changes nothing.
+type standIn struct{ did []string }
+
+func (h *standIn) Run(command []string) (string, error) {
+	h.did = append(h.did, strings.Join(command, " "))
+	return "", nil
+}
+func (h *standIn) Write(w system.Write) error { h.did = append(h.did, "write "+w.Path); return nil }
+func (h *standIn) MakeDir(path string) error  { h.did = append(h.did, "mkdir "+path); return nil }
+func (h *standIn) Remove(path string) error   { h.did = append(h.did, "remove "+path); return nil }
+func (h *standIn) Password() (string, error)  { return "Stand-in-9!pw", nil }
+
+// standInSystem points skalet system at a Linux computer that has every program and changes nothing, with an
+// administrator's rights or without, for one test.
+func standInSystem(t *testing.T, admin bool) *standIn {
+	t.Helper()
+	h := &standIn{}
+	layout, look, host, read, health, was := systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged
+	t.Cleanup(func() {
+		systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged = layout, look, host, read, health, was
+	})
+	systemLayout = func() system.Layout { return system.LayoutFor("linux", func(string) string { return "" }) }
+	systemLook = func(l system.Layout) system.State {
+		return system.Look(l, "/opt/skalet", system.Lookups{
+			Run:    func([]string) (string, error) { return "", nil },
+			Exists: func(path string) bool { return path != l.Service },
+			User:   func(string) bool { return false },
+			Group:  func(string) bool { return false },
+		})
+	}
+	systemHost = h
+	systemRead = func(string) ([]byte, error) { return nil, os.ErrNotExist }
+	systemHealth = func(string) bool { return false }
+	privileged = func() string {
+		if admin {
+			return "root (its effective user is 0)"
+		}
+		return ""
+	}
+	return h
+}
+
+func TestSystemInstallAsksForAnAdministratorAndChangesNothingWithout(t *testing.T) {
+	h := standInSystem(t, false)
+	var out, errs bytes.Buffer
+	if code := run([]string{"system", "install"}, &out, &errs); code != 1 {
+		t.Fatalf("exit %d", code)
+	}
+	if !strings.Contains(errs.String(), "run it as an administrator (sudo skalet system install") {
+		t.Errorf("said %q", errs.String())
+	}
+	if len(h.did) != 0 {
+		t.Errorf("changed %q", h.did)
+	}
+}
+
+func TestSystemDryRunPrintsEveryStepAndChangesNothing(t *testing.T) {
+	for _, admin := range []bool{false, true} {
+		h := standInSystem(t, admin)
+		var out, errs bytes.Buffer
+		if code := run([]string{"system", "install", "--dry-run"}, &out, &errs); code != 0 {
+			t.Fatalf("exit %d: %s", code, errs.String())
+		}
+		for _, want := range []string{"/usr/sbin/useradd --system", "write /etc/systemd/system/skalet.service (0644)",
+			"| ExecStart=/usr/local/lib/skalet/skalet serve --announce /run/skalet/launcher", "systemctl restart"} {
+			if !strings.Contains(out.String(), want) {
+				t.Errorf("no %q in:\n%s", want, out.String())
+			}
+		}
+		if len(h.did) != 0 {
+			t.Errorf("a dry run changed %q", h.did)
+		}
+	}
+}
+
+func TestSystemInstallAndUninstallAsAnAdministrator(t *testing.T) {
+	h := standInSystem(t, true)
+	var out, errs bytes.Buffer
+	if code := run([]string{"system", "install"}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	if len(h.did) != 9 || h.did[len(h.did)-1] != "/usr/bin/systemctl restart skalet.service" {
+		t.Errorf("did %q", h.did)
+	}
+	h.did = nil
+	out.Reset()
+	if code := run([]string{"system", "uninstall", "--purge"}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	if len(h.did) == 0 || h.did[len(h.did)-1] != "remove /var/lib/skalet" {
+		t.Errorf("uninstall --purge did %q", h.did)
+	}
+}
+
+func TestSystemStatusAndItsMistakes(t *testing.T) {
+	standInSystem(t, false)
+	var out, errs bytes.Buffer
+	if code := run([]string{"system", "status"}, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	if !strings.Contains(out.String(), "Skalet's own user (skalet): no") {
+		t.Errorf("status: %s", out.String())
+	}
+	for _, args := range [][]string{{"system"}, {"system", "start"}, {"system", "install", "--purge"},
+		{"system", "status", "extra"}} {
+		errs.Reset()
+		if code := run(args, &out, &errs); code != 1 || !strings.Contains(errs.String(), "skalet system install|") {
+			t.Errorf("%q: exit %d, %q", args, code, errs.String())
+		}
+	}
+}
+
+// serve --announce writes the record of a Skalet that runs, as the desktop app already reads one, for anyone to read.
+func TestTheLauncherRecordIsTheStartLineOfASkaletThatRuns(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "launcher")
+	var errs bytes.Buffer
+	writeLauncher(path, 4100, &errs)
+	data, err := os.ReadFile(path) // #nosec G304 -- the test's own temporary file
+	if err != nil || errs.Len() != 0 {
+		t.Fatalf("%v %s", err, errs.String())
+	}
+	value, err := schemas.Parse("start", data)
+	if err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	record, ok := value.(map[string]any)
+	if !ok || record["existing"] != true || record["launcher"] != "http://127.0.0.1:4100" {
+		t.Errorf("record: %v", value)
+	}
+	writeLauncher(filepath.Join(path, "under-a-file"), 4100, &errs)
+	if !strings.Contains(errs.String(), "wasn't written") {
+		t.Errorf("a failed write said %q", errs.String())
+	}
+	if announce("", &errs) != nil {
+		t.Error("no --announce, yet a hook")
+	}
+	if announce(path, &errs) == nil {
+		t.Error("--announce, and no hook")
+	}
+}
