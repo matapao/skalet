@@ -98,6 +98,9 @@ framework. This file is for the people and coding agents who change Skalet.
   folder there private (0700), and only the services of apps whose manifest asks for a runtime get them. Only
   Skalet's engine gets the owner's tools. A runtime's folder never moves: Claude Code keeps its sign-in in the
   system's keychain, under its folder's path.
+- Skalet never relaxes for where it runs: a container, VM or sandbox is set up to give Skalet and the runtimes' own
+  sandboxes what they need, and where it doesn't, Skalet refuses and says what is missing. The core runs no agent
+  whose runtime's sandbox can't start; an app built on Skalet without the core decides for itself.
 - Skalet's binary enforces nothing on the runtimes: no settings, sandbox or tool limits. The core does that, inside
   each app that uses it and in the engine.
 - A package holds regular files and folders only, with clean relative names, within `install.Default`; an install that
@@ -151,6 +154,12 @@ transport passes.
 - **A transport** gives the kernel a `Conn` per member, has caps of its own, and passes every scenario.
 - **A feature** is new behaviour a client asks for in the hello (`name.v1`); a client uses only what the result lists.
   Add it to `schemas/` and a scenario.
+
+Releasing: a tag names a package and its version, `core/v0.8.0`, `ui/v0.2.0` or `sdk/v0.1.0`, and the version in its
+`package.json` (the core's `VERSION` in `core/src/server.ts` too, which a test holds to it). The Publish workflow
+(`publish.yml`) runs Checks and Security, packs the package once, attests the tarball and attaches it to the tag's
+release with its attestation and SBOM, then, once the owner approves the `npm` environment, publishes that same
+tarball by npm's trusted publishing. The person pushes the tag.
 
 ## Don't
 

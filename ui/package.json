@@ -1,6 +1,6 @@
 {
   "name": "@skalet/ui",
-  "version": "0.1.6",
+  "version": "0.2.0",
   "license": "MIT",
   "type": "module",
   "description": "UI SDK for browser and Electron. Render task data and expose views, inputs and interactions to an app-owned MCP client.",

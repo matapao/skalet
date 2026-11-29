@@ -1,0 +1,161 @@
+name: Publish
+# A package's version tag releases that version once Checks and Security have passed: core/v0.8.0 for @skalet/core
+# (core/), ui/v0.2.0 for @skalet/ui (ui/), sdk/v0.1.0 for skalet (sdk/). Checks and Security run with read access only;
+# the jobs that can write run no tests and install only what the lockfiles name. `release` builds and packs the package
+# once (the SDK's links to the core and the UI become their versions), attests that tarball (GitHub artifact
+# attestations), and attaches it to the tag's GitHub release with its attestation (<tgz>.sigstore.json, the Sigstore
+# bundle, and <tgz>.intoto.jsonl, its DSSE envelope on one line) and its SBOM (<tgz>.cdx.json). `npm`, once the owner
+# approves it in the `npm` environment, publishes that release's own tarball by trusted publishing (OIDC: no token),
+# after checking its attestation. Consumers verify with: gh attestation verify <tarball> --repo matapao/skalet
+on:
+  push:
+    tags: ['core/v*', 'ui/v*', 'sdk/v*']
+permissions:
+  contents: read
+# One release of a tag at a time, never stopped once it has begun.
+concurrency:
+  group: publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/checks.yml
+  security:
+    uses: ./.github/workflows/security.yml
+    with:
+      live: true
+
+  release:
+    name: Release
+    needs: [checks, security]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # the release and its assets
+      id-token: write # the attestation's signing identity
+      attestations: write # the attestation itself
+    outputs:
+      tarball: ${{ steps.pack.outputs.tarball }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false # nothing cached may reach what is published
+      - name: The tag names a package's folder and the version in its package.json
+        id: package
+        run: |
+          folder="${GITHUB_REF_NAME%%/*}"
+          case "$folder" in core | ui | sdk) ;; *) echo "The tag $GITHUB_REF_NAME names no package"; exit 1 ;; esac
+          version="v$(node -p "require('./$folder/package.json').version")"
+          if [ "$version" != "${GITHUB_REF_NAME#*/}" ]; then
+            echo "The tag $GITHUB_REF_NAME does not match $folder/package.json ($version)"; exit 1
+          fi
+          echo "folder=$folder" >> "$GITHUB_OUTPUT"
+      # dist/ is built, never committed: the tarball holds the build of the tagged commit. The SDK links the core and
+      # the UI, which are built first.
+      - name: Build
+        env:
+          FOLDER: ${{ steps.package.outputs.folder }}
+        run: |
+          if [ "$FOLDER" = sdk ]; then
+            for linked in core ui; do
+              pnpm --dir "$linked" install --frozen-lockfile
+              pnpm --dir "$linked" run build
+            done
+          fi
+          pnpm --dir "$FOLDER" install --frozen-lockfile
+          pnpm --dir "$FOLDER" run build
+      - name: Pack once, and its SBOM
+        id: pack
+        env:
+          FOLDER: ${{ steps.package.outputs.folder }}
+        run: |
+          if [ "$FOLDER" = sdk ]; then
+            # What npm installs: the core's and the UI's versions in place of the links beside it.
+            node -e '
+              const fs = require("node:fs");
+              const p = JSON.parse(fs.readFileSync("sdk/package.json", "utf8"));
+              for (const linked of ["core", "ui"])
+                p.dependencies["@skalet/" + linked] = require("./" + linked + "/package.json").version;
+              fs.writeFileSync("sdk/package.json", JSON.stringify(p, null, 2) + "\n");
+            '
+          fi
+          # Skalet's licence, which the package is under, goes into its tarball.
+          cp LICENSE "$FOLDER/LICENSE"
+          mkdir release
+          pnpm --dir "$FOLDER" pack --pack-destination "$PWD/release"
+          tarball="$(basename release/*.tgz)"
+          if [ "$FOLDER" != sdk ]; then
+            pnpm --dir "$FOLDER" sbom --sbom-format cyclonedx --prod --out "$PWD/release/$tarball.cdx.json"
+          else
+            pnpm --dir core sbom --sbom-format cyclonedx --prod --out "$PWD/release/core.cdx.json"
+            pnpm --dir ui sbom --sbom-format cyclonedx --prod --out "$PWD/release/ui.cdx.json"
+            jq -s '.[0] + {components: ([.[].components] | add)}' release/core.cdx.json release/ui.cdx.json \
+              > "release/$tarball.cdx.json"
+            rm release/core.cdx.json release/ui.cdx.json
+          fi
+          echo "tarball=$tarball" >> "$GITHUB_OUTPUT"
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        id: attest
+        with:
+          subject-path: release/*.tgz
+      - name: The attestation as release assets
+        env:
+          BUNDLE: ${{ steps.attest.outputs.bundle-path }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          cp "$BUNDLE" "release/$TARBALL.sigstore.json"
+          jq -c '.dsseEnvelope' "$BUNDLE" > "release/$TARBALL.intoto.jsonl"
+      - name: The release, with the tarball, its attestation and its SBOM
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARBALL: ${{ steps.pack.outputs.tarball }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "release/$TARBALL" "release/$TARBALL.sigstore.json" \
+            "release/$TARBALL.intoto.jsonl" "release/$TARBALL.cdx.json" --verify-tag --title "$GITHUB_REF_NAME" \
+            --notes "$GITHUB_REF_NAME. Verify the tarball with: gh attestation verify $TARBALL --repo $GITHUB_REPOSITORY"
+
+  npm:
+    name: Publish to npm
+    needs: [release]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    # The owner approves each publish here (AGENTS.md, Releasing); npm trusts only this workflow in this environment.
+    environment: npm
+    permissions:
+      contents: read # the release's tarball
+      attestations: read # its attestation, to verify it
+      id-token: write # trusted publishing: npm takes this run's OIDC token in place of a token of its own
+    steps:
+      # Only .nvmrc, for Node's version: what is published is the release's tarball, not this checkout.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .nvmrc
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: npm can publish by trusted publishing (11.5.1 or later)
+        run: |
+          npm_version="$(npm --version)"
+          if [ "$(printf '%s\n' 11.5.1 "$npm_version" | sort -V | head -n 1)" != 11.5.1 ]; then
+            echo "npm $npm_version can't publish by trusted publishing: it needs 11.5.1 or later"; exit 1
+          fi
+      - name: The release's own tarball, as attested
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARBALL: ${{ needs.release.outputs.tarball }}
+        run: |
+          gh release download "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --pattern "$TARBALL" --dir release
+          gh attestation verify "release/$TARBALL" --repo "$GITHUB_REPOSITORY"
+      - name: Publish it to npm
+        env:
+          TARBALL: ${{ needs.release.outputs.tarball }}
+        run: npm publish "release/$TARBALL" --access public
