@@ -9,6 +9,8 @@ node_modules/
 
 # Built binaries; the web build in internal/webui/dist is committed (scripts/build.mjs --check holds it current).
 bin/
+/skalet
+/skalet.exe
 
 # What a running Skalet keeps: never part of the repo.
 .skalet/

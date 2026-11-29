@@ -109,6 +109,8 @@ framework. This file is for the people and coding agents who change Skalet.
   headless. The desktop app is the owner's interface, and guests' and collaborators' where they want it; guests also
   reach what is shared with them in a browser. Nothing opens a browser for the owner but `--open`.
 - Skalet stands alone: nothing in this repository names, or is shaped for, any one app built on it.
+- The programs that run agents, Claude Code and Codex, are runtimes everywhere: code, schemas, the launcher and these
+  files. Only the README gives them the industry's other name, once, to explain them.
 - The README speaks of concepts and runtimes, and names no product; this file names only what Skalet itself uses.
   Neither talks of hardware.
 

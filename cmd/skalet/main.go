@@ -1,4 +1,4 @@
-// Command skalet is Skalet: a host for web apps. `skalet` (or `skalet serve`) runs it; the other commands manage the
+// Command skalet is Skalet: a host for apps. `skalet` (or `skalet serve`) runs it; the other commands manage the
 // apps of the Skalet that owns the data folder.
 package main
 
@@ -27,6 +27,8 @@ Commands:
   remove <id>            remove an app; its data moves aside (--purge: removed too)
   start|stop|restart <id>
   logs <id>              an app's log
+  dev <folder>           an app while it is made: installed from the folder, its data kept, started, and installed
+                         again whenever a file there changes, until Ctrl-C
   spaces --manifest <skalet.json> [--url listener=http://host:port]
                          Spaces for an app that hosts itself: prints its start line, serves until stopped
                          (SKALET_EXIT_WITH_STDIN=1: until stdin closes)
@@ -52,6 +54,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = serve(args, stdout, stderr)
 	case "list", "install", "update", "remove", "start", "stop", "restart", "logs":
 		err = appCommand(command, args, stdout, stderr)
+	case "dev":
+		err = devCommand(args, stdout, stderr)
 	case "spaces":
 		err = spacesCommand(args, stdout, stderr)
 	case "version":

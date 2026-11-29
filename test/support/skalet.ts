@@ -19,6 +19,9 @@ export interface Listener {
 export interface Skalet {
   /** The launcher's address, http://127.0.0.1:<port>. */
   readonly launcher: string;
+  /** The skalet binary it runs, and its data folder, for the commands that take one (--data). */
+  readonly binary: string;
+  readonly data: string;
   /** Installs the app in a folder, of this repository or absolute; returns its listeners. */
   install(folder: string): Promise<readonly Listener[]>;
   /** null while it runs; once it has exited, how, with the end of what it wrote on stderr. */
@@ -54,6 +57,8 @@ export async function startSkalet(): Promise<Skalet> {
   );
   return {
     launcher: started.launcher,
+    binary,
+    data: env.SKALET_DATA,
     async install(folder) {
       // Node's fetch says Sec-Fetch-Mode, as a browser does: the launcher wants an Origin of its own beside it.
       const response = await fetch(started.launcher + '/api/apps', {

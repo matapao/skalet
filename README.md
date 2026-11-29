@@ -27,6 +27,7 @@ apps open too, each below the launcher's bar on its own origin. The container im
 ./skalet --lan                 # also the door for guests on this network, at port 4101
 ./skalet install examples/static-hello
 ./skalet list                  # and update, remove, start, stop, logs, version
+./skalet dev my-app            # an app while it is made: installed again as its folder changes, its data kept
 ```
 
 **The launcher** is the owner's view of a Skalet, in the desktop app: the apps, a sidebar with Skalet's own thread (ask for
@@ -51,13 +52,14 @@ Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind i
 
 **Libraries.** Apps build with `skalet` (`sdk/`), Skalet's SDK: what a service learns from the Skalet that runs it
 (`skaletApp()`: its listeners, folders, runtimes and Spaces, and who a request through the front is for), with Skalet's
-two packages as `skalet/core` and `skalet/ui`, each also usable alone. `@skalet/core` (`core/`) is the runtimes'
-gateway: a published graph of cells and tools over MCP, with grants, delegation, an audit log and an approval inbox,
+two packages as `skalet/core` and `skalet/ui`, each also usable alone. `@skalet/core` (`core/`) is an agent harness
+gateway, the gateway for the runtimes: a published graph of cells and tools over MCP, with grants, delegation, an audit log and an approval inbox,
 so nothing leaves the host unless a person approved it; it starts each run of a runtime in a sandbox of its own.
 `@skalet/ui` (`ui/`) turns tool results into interactive panes in a browser or a desktop window and takes input from
 them; the host keeps the runtime, the credentials and the conversation.
 
-**Runtimes** are the programs on the device that run, schedule and control agents. Skalet finds them, shows whether
+**Runtimes** are what are commonly called agent harnesses: the programs on the device that turn a model into an agent,
+driving it and its tools, keeping its sessions and holding its protocol clients. Skalet finds them, shows whether
 you are signed in and runs their sign-ins, so you sign in once for every app. It hands their folders to the apps that
 ask, and sets no policies or limits on them.
 
