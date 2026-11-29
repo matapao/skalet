@@ -13,6 +13,7 @@ import (
 	"strings"
 	"syscall"
 
+	"skalet.app/skalet/internal/device"
 	"skalet.app/skalet/internal/server"
 	"skalet.app/skalet/internal/version"
 )
@@ -79,6 +80,19 @@ func run(args []string, stdout, stderr io.Writer) int {
 	return 0
 }
 
+// privileged says why this process has the system's own rights, or "": device.Privileged, or a test's stand-in.
+var privileged = device.Privileged
+
+// refusePrivileged stops a Skalet that would serve with the system's own rights: it runs as a standard user, never
+// as root or an elevated administrator, wherever it runs. A container gives it a user of its own.
+func refusePrivileged() error {
+	if why := privileged(); why != "" {
+		return fmt.Errorf("won't run as %s: run Skalet as a standard user, never with an administrator's rights "+
+			"(in a container, as a user of its own: Skalet's image runs as 65532)", why)
+	}
+	return nil
+}
+
 func serve(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("serve", flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -93,6 +107,9 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("unknown argument %q; see skalet help", flags.Arg(0))
+	}
+	if err := refusePrivileged(); err != nil {
+		return err
 	}
 	flags.Visit(func(f *flag.Flag) { o.PortSet = o.PortSet || f.Name == "port" })
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)

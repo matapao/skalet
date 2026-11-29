@@ -42,6 +42,9 @@ func spacesCommand(args []string, stdout, stderr io.Writer) error {
 	if *path == "" || flags.NArg() > 0 {
 		return errors.New("skalet spaces --manifest <skalet.json> [--url listener=http://host:port]")
 	}
+	if err := refusePrivileged(); err != nil {
+		return err
+	}
 	data, err := os.ReadFile(*path)
 	if err != nil {
 		return err

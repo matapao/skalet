@@ -103,7 +103,9 @@ framework. This file is for the people and coding agents who change Skalet.
   system's keychain, under its folder's path.
 - Skalet never relaxes for where it runs: a container, VM or sandbox is set up to give Skalet and the runtimes' own
   sandboxes what they need, and where it doesn't, Skalet refuses and says what is missing. The core runs no agent
-  whose runtime's sandbox can't start; an app built on Skalet without the core decides for itself.
+  whose runtime's sandbox can't start; an app built on Skalet without the core decides for itself. Skalet never runs
+  as root or as an elevated administrator (`device.Privileged`, checked before `serve` or `spaces` makes anything): a
+  container gives it a user of its own.
 - Skalet's binary enforces nothing on the runtimes: no settings, sandbox or tool limits. The core does that, inside
   each app that uses it and in the engine.
 - A package holds regular files and folders only, with clean relative names, within `install.Default`; an install that
@@ -113,8 +115,10 @@ framework. This file is for the people and coding agents who change Skalet.
   query. An agent gets a place only through a grant its app asks for.
 - Every limit lives beside the code that enforces it, named, with the reason for its value
   (`internal/spaces/limits.go`, `internal/apps/app.go`, `install.Default`); the core's all in `core/src/limits.ts`.
-- Apps run only inside a Skalet: on the person's own computer, where the desktop app starts it, or on another one,
-  headless. The desktop app is the owner's interface, and guests' and collaborators' where they want it; guests also
+- Skalet is an app's default host, never its only one. Inside a Skalet, an app runs on the person's own computer, where
+  the desktop app starts it, or on another one, headless. An app built on the SDK, the core and the UI also runs on its
+  own, its `skalet.json` unread: a standalone web app, a website, an Electron app. There it gives `skaletApp` what
+  Skalet would have, decides itself who a request is from, and hosts Spaces with `skalet spaces`. The desktop app is the owner's interface, and guests' and collaborators' where they want it; guests also
   reach what is shared with them in a browser. Nothing opens a browser for the owner but `--open`.
 - Skalet stands alone: nothing in this repository names, or is shaped for, any one app built on it.
 - The programs that run agents, Claude Code and Codex, are runtimes everywhere: code, schemas, the launcher and these
