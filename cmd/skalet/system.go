@@ -48,6 +48,9 @@ func lookHere(l system.Layout) system.State {
 			_, err := user.LookupGroup(name)
 			return err == nil
 		},
+		Person: func() (system.Person, error) {
+			return system.FindPerson(runtime.GOOS, os.Getenv, homeOf, currentUser)
+		},
 	})
 }
 

@@ -2,18 +2,38 @@
 // folder, account folder and the shell's own profile stay as they are; the environment to start them with; an app's
 // own page on loopback; and small waits.
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
-export type Folders = { root: string; data: string; account: string; profile: string; home: string };
+export type Folders = {
+  root: string;
+  data: string;
+  account: string;
+  profile: string;
+  home: string;
+  /** Where a test's own Skalet service announces its launcher (SKALET_DESKTOP_TEST_ANNOUNCE): none, unless a test
+   *  starts one there, so the shell never meets a real service on this computer. */
+  announced: string;
+};
 
+/** The test's own folders. The profile holds the person's choice to run Skalet as themselves, as the shell asks it
+ *  once (service.ts), so the shell starts Skalet as `serve --as-me` without asking. */
 export function folders(prefix: string): Folders {
   const root = mkdtempSync(path.join(tmpdir(), prefix));
   const named = (name: string) => path.join(root, name);
-  const made = { root, data: named('data'), account: named('account'), profile: named('profile'), home: named('home') };
+  const made = {
+    root,
+    data: named('data'),
+    account: named('account'),
+    profile: named('profile'),
+    home: named('home'),
+    announced: named('announced-launcher'),
+  };
   mkdirSync(made.home);
+  mkdirSync(made.profile);
+  writeFileSync(path.join(made.profile, 'skalet-user.json'), JSON.stringify({ choice: 'as-me', at: 'test' }));
   return made;
 }
 
@@ -40,6 +60,7 @@ export function launchEnv(made: Folders): Record<string, string> {
     SKALET_DATA: made.data,
     SKALET_ACCOUNT_DIR: made.account,
     SKALET_DESKTOP_DATA: made.profile,
+    SKALET_DESKTOP_TEST_ANNOUNCE: made.announced,
   };
 }
 

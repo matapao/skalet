@@ -12,7 +12,8 @@ ARG TARGETVARIANT
 COPY --chmod=0555 bin/skalet-linux-${TARGETARCH}${TARGETVARIANT} /usr/local/bin/skalet
 # The volume, nonroot's: Skalet makes its data folder and its account folder in it, each private, and apart.
 WORKDIR /skalet
-ENV SKALET_DATA=/skalet/data SKALET_ACCOUNT_DIR=/skalet/account
+# SKALET_AS_ME: the image's user is a user of Skalet's alone, no person's, so Skalet runs as it by choice, logged.
+ENV SKALET_DATA=/skalet/data SKALET_ACCOUNT_DIR=/skalet/account SKALET_AS_ME=1
 VOLUME ["/skalet"]
 # The door; each app's guests' listener has a port of its own from 4110 on, kept for good.
 EXPOSE 4101

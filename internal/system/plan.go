@@ -27,6 +27,8 @@ type Step struct {
 	MayFail bool
 	// Refused says how to take the step where the system refuses it to this program, as macOS may.
 	Refused string
+	// Owner makes the owner's token (internal/owner): the token itself is made as the step runs, and printed nowhere.
+	Owner *OwnerToken
 }
 
 // Write is a file a step writes.
@@ -55,6 +57,8 @@ type Host interface {
 	Remove(path string) error
 	// Password is a new random password for one step.
 	Password() (string, error)
+	// OwnerToken makes the owner's token and writes it, and its hash, where the step says.
+	OwnerToken(t OwnerToken) error
 }
 
 // shown is a command as the person reads it: each argument quoted where it needs to be, and the password as what it is.
@@ -97,6 +101,9 @@ func Print(p Plan, out io.Writer) {
 			_, _ = fmt.Fprintf(out, "     make %s\n", step.MakeDir)
 		case step.Remove != "":
 			_, _ = fmt.Fprintf(out, "     remove %s\n", step.Remove)
+		case step.Owner != nil:
+			_, _ = fmt.Fprintf(out, "     write a new random token to %s (0600), and its SHA-256 to %s\n", step.Owner.Token,
+				step.Owner.Hash)
 		}
 		if step.MayFail {
 			_, _ = fmt.Fprintln(out, "     (a failure here means there was nothing to do)")
@@ -158,6 +165,8 @@ func take(step Step, host Host) error {
 		return host.MakeDir(step.MakeDir)
 	case step.Remove != "":
 		return host.Remove(step.Remove)
+	case step.Owner != nil:
+		return host.OwnerToken(*step.Owner)
 	}
 	return errors.New("a step with nothing to do")
 }

@@ -16,6 +16,7 @@ import (
 	"skalet.app/skalet/internal/front"
 	"skalet.app/skalet/internal/install"
 	"skalet.app/skalet/internal/manifest"
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/paths"
 	"skalet.app/skalet/internal/web"
 )
@@ -43,6 +44,9 @@ type Options struct {
 	// Offline: only installs and removes, with no fronts and no processes, as the skalet command does when no Skalet
 	// runs.
 	Offline bool
+	// Owner asks the owner's fronts for the owner's token while Skalet runs as its own user; nil when it runs as the
+	// person.
+	Owner *owner.Gate
 }
 
 // Manager keeps the installed apps.
@@ -150,7 +154,7 @@ func (m *Manager) openFronts(ctx context.Context, a *App) error {
 }
 
 func (a *App) openFront(ctx context.Context, name, audience string) error {
-	o := front.Options{Name: a.m.o.Name, Hosts: a.m.o.Hosts}
+	o := front.Options{Name: a.m.o.Name, Hosts: a.m.o.Hosts, Owner: a.m.o.Owner}
 	if a.m.o.Spaces != nil {
 		o.Spaces = a.m.o.Spaces(a, audience, name)
 	}

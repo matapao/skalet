@@ -35,6 +35,7 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	server := &admin.Server{
 		Find:     func(ctx context.Context) (string, bool) { return running(ctx, paths.Data(dir)) },
 		Platform: device.Platform(),
+		Owner:    ownerToken(),
 	}
 	return server.Serve(ctx, stdin, stdout)
 }

@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -64,11 +64,13 @@ after(async () => {
   removeFolders(made);
 });
 
-test('the main window shows the launcher of the Skalet the shell started, as `skalet serve` from bin/', async () => {
+test('the main window shows the launcher of the Skalet the shell started, as `skalet serve --as-me` from bin/', async () => {
   const owner = await until(() => claim(made.data), "Skalet's claim on the data folder");
   assert.equal(page.url(), `http://127.0.0.1:${owner.port}/`);
   await page.locator('#version', { hasText: /^Skalet \d+\.\d+\.\d+/ }).waitFor();
-  assert.deepEqual(processOf(owner.pid), { parent: app.process().pid, command: `${SKALET} serve` }, 'the shell ran it');
+  // --as-me: the person's choice, kept in the profile (support.ts), to run Skalet as themselves.
+  const ran = { parent: app.process().pid, command: `${SKALET} serve --as-me` };
+  assert.deepEqual(processOf(owner.pid), ran, 'the shell ran it');
 });
 
 test("the launcher's page has no Node (require and process are undefined), no Web Bluetooth, no <webview>, and a sandboxed renderer", async () => {
@@ -236,7 +238,7 @@ test('while apps are busy, quitting asks first: Cancel keeps the shell and its S
 });
 
 test('a Skalet that already owns the data folder is opened, and left running when the shell quits', async () => {
-  const running = spawn(SKALET, ['serve'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
+  const running = spawn(SKALET, ['serve', '--as-me'], { env, stdio: ['ignore', 'pipe', 'inherit'] });
   try {
     const first = await createInterface({ input: running.stdout })[Symbol.asyncIterator]().next();
     const { launcher } = JSON.parse(String(first.value)) as { launcher: string };
@@ -249,6 +251,36 @@ test('a Skalet that already owns the data folder is opened, and left running whe
   } finally {
     running.kill('SIGTERM');
     await until(() => running.exitCode !== null || running.signalCode !== null, 'the Skalet from the terminal to stop');
+  }
+});
+
+test("Skalet's service, announced, is attached to with the owner's token, and left running when the shell quits", async () => {
+  const own = {
+    SKALET_DATA: path.join(made.root, 'service-data'),
+    SKALET_ACCOUNT_DIR: path.join(made.root, 'service'),
+  };
+  const service = spawn(SKALET, ['serve', '--as-me', '--announce', made.announced, '--port', '0', '--door-port', '0'], {
+    env: { ...env, ...own },
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+  // The person's own token, as skalet system install leaves it; a Skalet run as the person needs none, and takes it.
+  mkdirSync(made.account, { recursive: true });
+  writeFileSync(path.join(made.account, 'owner-token'), 'a-test-owners-token\n', { mode: 0o600 });
+  try {
+    const first = await createInterface({ input: service.stdout })[Symbol.asyncIterator]().next();
+    const { launcher } = JSON.parse(String(first.value)) as { launcher: string };
+    await until(() => existsSync(made.announced), 'the service announcing its launcher');
+    app = await launch();
+    page = await app.firstWindow();
+    await page.waitForURL(launcher + '/', { timeout: 60_000 });
+    assert.equal(claim(made.data), undefined, 'the shell started no Skalet of its own');
+    await quit(app);
+    assert.ok(service.pid && service.exitCode === null && alive(service.pid), 'the service goes on');
+  } finally {
+    service.kill('SIGTERM');
+    await until(() => service.exitCode !== null || service.signalCode !== null, 'the service to stop');
+    rmSync(made.announced, { force: true });
+    rmSync(path.join(made.account, 'owner-token'), { force: true });
   }
 });
 

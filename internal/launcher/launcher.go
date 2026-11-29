@@ -1,6 +1,8 @@
 // Package launcher is the owner's side of Skalet, on loopback only: the launcher's page, and the API the page and
 // the skalet command use. Every request must name the launcher in its Host header (DNS rebinding), and a browser's
-// request that changes anything must come from the launcher's own origin.
+// request that changes anything must come from the launcher's own origin. While Skalet runs as its own user, every
+// request also carries the owner's token (internal/owner), but those of programs with tokens of their own, and the
+// health and discovery documents, which hold nothing of the owner's.
 package launcher
 
 import (
@@ -11,6 +13,7 @@ import (
 	"sync"
 
 	"skalet.app/skalet/internal/discovery"
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/settings"
 	"skalet.app/skalet/internal/version"
 	"skalet.app/skalet/internal/web"
@@ -28,6 +31,8 @@ type Options struct {
 	Door func() string
 	// Busy is the apps' work in progress, which the desktop shell asks about before it quits.
 	Busy func() int
+	// Owner asks every request for the owner's token while Skalet runs as its own user; nil when it runs as the person.
+	Owner *owner.Gate
 }
 
 // Launcher is the owner's handler. Other parts of Skalet add their API routes to it with Handle.
@@ -122,13 +127,24 @@ func (l *Launcher) changeSettings(w http.ResponseWriter, r *http.Request) {
 	web.Reply(w, http.StatusOK, l.status())
 }
 
+// open is whether a request needs no owner's token: Skalet's health, which a second start asks to tell which Skalet
+// owns a data folder, and its discovery document. Both are read-only and hold nothing of the owner's.
+func open(r *http.Request) bool {
+	return r.Method == http.MethodGet && (r.URL.Path == "/api/health" || r.URL.Path == discovery.Path)
+}
+
 func (l *Launcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	web.Secure(w)
 	if err := web.CheckHost(r, l.o.Port(), []string{"127.0.0.1", "localhost"}); err != nil {
 		web.ReplyError(w, err)
 		return
 	}
-	if _, tokened := l.tokened.Load(r.URL.Path); !tokened && r.Method != http.MethodGet && r.Method != http.MethodHead {
+	_, tokened := l.tokened.Load(r.URL.Path)
+	if !tokened && !open(r) && !l.o.Owner.Allows(r) {
+		owner.Refuse(w)
+		return
+	}
+	if !tokened && r.Method != http.MethodGet && r.Method != http.MethodHead {
 		if err := web.CheckOrigin(r, false); err != nil {
 			web.ReplyError(w, err)
 			return

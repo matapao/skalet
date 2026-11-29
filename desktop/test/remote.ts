@@ -36,7 +36,7 @@ before(async () => {
   const module = pathToFileURL(path.join(import.meta.dirname, 'fake-ssh.js')).href;
   writeFileSync(SSH, `#!${process.execPath}\nimport(${JSON.stringify(module)});\n`, { mode: 0o755 });
   writeFileSync(LOG, '');
-  other = spawn(SKALET, ['serve', '--port', '0', '--door-port', '0'], {
+  other = spawn(SKALET, ['serve', '--as-me', '--port', '0', '--door-port', '0'], {
     env: { ...launchEnv(box), SKALET_EXIT_WITH_STDIN: '1' },
   });
   launcher = (

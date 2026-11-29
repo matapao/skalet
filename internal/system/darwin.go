@@ -10,6 +10,7 @@ const (
 	macDscl      = "/usr/bin/dscl"
 	macInstall   = "/usr/bin/install"
 	macLaunchctl = "/bin/launchctl"
+	macChown     = "/usr/sbin/chown"
 )
 
 // macRefused is what a Directory Services step says when macOS refuses it (eDSPermissionError, -14120). On macOS 26.5
@@ -79,6 +80,7 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 		Command: []string{macInstall, "-d", "-m", "0700", "-o", l.User, "-g", l.Group, l.Home, l.Data, l.Account}})
 	add(Step{What: "Make the folder of the launcher's address, which anyone on this Mac may read",
 		Command: []string{macInstall, "-d", "-m", "0755", "-o", l.User, "-g", l.Group, l.Run}})
+	p.Steps = append(p.Steps, ownerSteps(l, s.Person, macInstall, macChown)...)
 	add(Step{What: "Write the LaunchDaemon", Write: &Write{Path: l.Service, Mode: 0o644, Data: MacPlist(l)}})
 	add(Step{What: "Stop Skalet if it runs, to start it with this program", MayFail: true,
 		Command: []string{macLaunchctl, "bootout", "system/" + macLabel}})
@@ -102,6 +104,7 @@ func darwinUninstall(l Layout, s State, purge bool) Plan {
 		add(Step{What: "Stop Skalet", Command: []string{macLaunchctl, "bootout", "system/" + macLabel}, MayFail: true})
 		add(Step{What: "Remove the LaunchDaemon", Remove: l.Service})
 	}
+	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
 	if s.UserExists {
 		command := []string{macDscl, ".", "-delete", "/Users/" + l.User}
 		add(Step{What: "Remove the user " + l.User, Command: command, Refused: macRefused("uninstall", command)})

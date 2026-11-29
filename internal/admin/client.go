@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+
+	"skalet.app/skalet/internal/owner"
 )
 
 // said is what goes to the agent when a call fails: the running Skalet's own words, or this server's. Never a raw
@@ -54,6 +56,9 @@ func (s *Server) fetch(ctx context.Context, method, path string, body, out any) 
 	}
 	if body != nil {
 		request.Header.Set("content-type", "application/json")
+	}
+	if s.Owner != "" {
+		request.Header.Set(owner.Header, s.Owner) // Skalet's service asks its owner for it (internal/owner)
 	}
 	client := s.Client
 	if client == nil {

@@ -19,6 +19,9 @@ type State struct {
 	// Programs are the candidate programs that exist here (Linux, whose distributions keep them apart).
 	Programs  map[string]bool
 	Installed bool // the service's unit, plist or task is there
+	// Person is who installs, whose account folder gets the owner's token; PersonProblem says why there is none.
+	Person        Person
+	PersonProblem string
 }
 
 // Where Linux distributions keep each program: the first that exists is the one run.
@@ -29,6 +32,7 @@ var linuxPrograms = map[string][]string{
 	"userdel":   {"/usr/sbin/userdel", "/sbin/userdel"},
 	"groupdel":  {"/usr/sbin/groupdel", "/sbin/groupdel"},
 	"install":   {"/usr/bin/install", "/bin/install"},
+	"chown":     {"/usr/bin/chown", "/bin/chown"},
 	"systemctl": {"/usr/bin/systemctl", "/bin/systemctl"},
 	"nologin":   {"/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin", "/bin/false"},
 }
@@ -61,7 +65,7 @@ func linuxTools(s State, names ...string) (map[string]string, error) {
 }
 
 func linuxInstall(l Layout, s State) (Plan, error) {
-	t, err := linuxTools(s, "groupadd", "useradd", "usermod", "install", "systemctl", "nologin")
+	t, err := linuxTools(s, "groupadd", "useradd", "usermod", "install", "chown", "systemctl", "nologin")
 	if err != nil {
 		return Plan{}, err
 	}
@@ -86,6 +90,7 @@ func linuxInstall(l Layout, s State) (Plan, error) {
 	}
 	add(Step{What: "Make its home, its data folder and its account folder, each its own and private (0700)",
 		Command: []string{t["install"], "-d", "-m", "0700", "-o", l.User, "-g", l.Group, l.Home, l.Data, l.Account}})
+	p.Steps = append(p.Steps, ownerSteps(l, s.Person, t["install"], t["chown"])...)
 	add(Step{What: "Write the service's unit", Write: &Write{Path: l.Service, Mode: 0o644, Data: LinuxUnit(l)}})
 	add(Step{What: "Have systemd read it", Command: []string{t["systemctl"], "daemon-reload"}})
 	add(Step{What: "Start Skalet at every boot", Command: []string{t["systemctl"], "enable", unitName}})
@@ -106,6 +111,7 @@ func linuxUninstall(l Layout, s State, purge bool) (Plan, error) {
 		add(Step{What: "Remove the service's unit", Remove: l.Service})
 		add(Step{What: "Have systemd forget it", Command: []string{t["systemctl"], "daemon-reload"}})
 	}
+	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
 	if s.UserExists {
 		add(Step{What: "Remove the user skalet", Command: []string{t["userdel"], l.User}})
 	}

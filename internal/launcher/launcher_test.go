@@ -1,0 +1,79 @@
+package launcher
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"path/filepath"
+	"testing"
+
+	"skalet.app/skalet/internal/owner"
+	"skalet.app/skalet/internal/settings"
+)
+
+// gated is a launcher as Skalet's own user runs it: every request asks for the owner's token.
+func gated(t *testing.T) (*Launcher, string) {
+	t.Helper()
+	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	token, hash, err := owner.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate, err := owner.NewGate(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate,
+		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	l.HandleTokened("POST /tokened", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
+	return l, token
+}
+
+func ask(l *Launcher, method, path, token string) *httptest.ResponseRecorder {
+	r := httptest.NewRequestWithContext(context.Background(), method, path, nil)
+	r.Host = "127.0.0.1:4100"
+	if token != "" {
+		r.Header.Set(owner.Header, token)
+	}
+	w := httptest.NewRecorder()
+	l.ServeHTTP(w, r)
+	return w
+}
+
+func TestTheLauncherOfSkaletsOwnUserAsksForTheOwnersToken(t *testing.T) {
+	l, token := gated(t)
+	for _, path := range []string{"/", "/api/settings", "/launcher/main.js"} {
+		if w := ask(l, http.MethodGet, path, ""); w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
+			t.Fatalf("%s without the token: %d %q", path, w.Code, w.Body.String())
+		}
+		if w := ask(l, http.MethodGet, path, "someone else's"); w.Code != http.StatusUnauthorized {
+			t.Fatalf("%s with a wrong token: %d", path, w.Code)
+		}
+	}
+	if w := ask(l, http.MethodGet, "/api/settings", token); w.Code != http.StatusOK {
+		t.Fatalf("the settings with the token: %d %s", w.Code, w.Body.String())
+	}
+	for _, path := range []string{"/api/health", "/.well-known/skalet"} {
+		if w := ask(l, http.MethodGet, path, ""); w.Code != http.StatusOK {
+			t.Fatalf("%s, which holds nothing of the owner's: %d", path, w.Code)
+		}
+	}
+	if w := ask(l, http.MethodPost, "/tokened", ""); w.Code != http.StatusNoContent {
+		t.Fatalf("a route with a token of its own: %d", w.Code)
+	}
+}
+
+func TestTheLauncherOfThePersonAsksForNoToken(t *testing.T) {
+	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store,
+		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	if w := ask(l, http.MethodGet, "/api/settings", ""); w.Code != http.StatusOK {
+		t.Fatalf("Skalet run as the person (--as-me): %d", w.Code)
+	}
+}

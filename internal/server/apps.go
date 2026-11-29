@@ -37,7 +37,7 @@ func (s *Server) openApps(ctx context.Context) error {
 	s.Spaces = spaces.New()
 	m, err := apps.Open(ctx, apps.Options{Data: s.Data, Account: s.Account, Version: version.Version,
 		Name: func() string { return s.Settings.Get().Name }, Hosts: s.Hosts, LANHost: firstLAN,
-		Env: s.appEnv, Spaces: s.spacesFront, Changed: s.appChanged, System: []string{engine.ID},
+		Env: s.appEnv, Spaces: s.spacesFront, Changed: s.appChanged, System: []string{engine.ID}, Owner: s.o.Owner,
 		Note: func(id, name, kind, text string) { s.Activity.Note("app:"+id, name, kind, text) }})
 	if err != nil {
 		return err

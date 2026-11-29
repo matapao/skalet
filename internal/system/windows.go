@@ -54,6 +54,7 @@ func windowsInstall(l Layout, s State) Plan {
 	add(Step{What: "Let skalet write there, and anyone on this computer read it, nothing more",
 		Command: run("icacls.exe", l.Run, "/inheritance:r", "/grant:r", l.User+":(OI)(CI)M",
 			sidSystem+":(OI)(CI)F", sidAdmins+":(OI)(CI)F", sidUsers+":(OI)(CI)RX")})
+	p.Steps = append(p.Steps, ownerSteps(l, s.Person, "", "")...)
 	add(Step{What: "Write the task's definition", Write: &Write{Path: l.Service, Mode: 0o644, Data: WindowsTask(l),
 		UTF16: true}})
 	add(Step{What: "Have Windows start Skalet as skalet at every boot",
@@ -72,6 +73,7 @@ func windowsUninstall(l Layout, s State) Plan {
 		add(Step{What: "Stop Skalet", Command: run("schtasks.exe", "/End", "/TN", taskName), MayFail: true})
 		add(Step{What: "Remove its task", Command: run("schtasks.exe", "/Delete", "/TN", taskName, "/F")})
 	}
+	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
 	if s.UserExists {
 		add(Step{What: "Remove the user skalet", Command: run("net.exe", "user", l.User, "/delete")})
 	}

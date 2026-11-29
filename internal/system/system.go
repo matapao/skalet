@@ -10,6 +10,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"skalet.app/skalet/internal/owner"
 )
 
 // commandTime is how long one of the system's programs may take: making a user or starting a service takes seconds,
@@ -18,6 +20,13 @@ const commandTime = 2 * time.Minute
 
 // InstallPlan is install's plan for l's system, from what s says is there.
 func InstallPlan(l Layout, s State) (Plan, error) {
+	if s.PersonProblem != "" {
+		return Plan{}, errors.New(s.PersonProblem)
+	}
+	if s.Person.Account == "" {
+		// Never an install without the owner's token: Skalet's service would refuse to start without its hash.
+		return Plan{}, errors.New("who runs skalet system install isn't known, for the owner's token")
+	}
 	switch l.OS {
 	case "darwin":
 		return darwinInstall(l, s)
@@ -47,11 +56,20 @@ type Lookups struct {
 	Exists func(path string) bool
 	User   func(name string) bool
 	Group  func(name string) bool
+	// Person is who installs (FindPerson); nil where no one does.
+	Person func() (Person, error)
 }
 
 // Look is what is there now: Skalet's user and group, their ids on macOS, Linux's programs, and the service.
 func Look(l Layout, executable string, look Lookups) State {
 	s := State{Executable: executable, Installed: look.Exists(l.Service)}
+	if look.Person != nil {
+		if person, err := look.Person(); err != nil {
+			s.PersonProblem = err.Error()
+		} else {
+			s.Person = person
+		}
+	}
 	switch l.OS {
 	case "darwin":
 		s.UserID, s.UserExists = dsID(look.Run, "/Users/"+l.User, "UniqueID")
@@ -148,6 +166,19 @@ func (Machine) Remove(path string) error {
 
 // Password is a new random password for a step that makes a Windows user.
 func (Machine) Password() (string, error) { return newPassword() }
+
+// OwnerToken makes the owner's token and writes it to the person's file, and only its SHA-256 to Skalet's; the
+// steps after it give each its owner.
+func (Machine) OwnerToken(t OwnerToken) error {
+	token, hash, err := owner.NewToken()
+	if err != nil {
+		return err
+	}
+	if err := writeWhole(t.Token, []byte(token+"\n"), 0o600); err != nil {
+		return err
+	}
+	return writeWhole(t.Hash, []byte(hash+"\n"), 0o600)
+}
 
 // absolute is whether path is absolute on Unix or on Windows, whichever system the plan is for.
 func absolute(path string) bool {

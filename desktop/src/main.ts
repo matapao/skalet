@@ -1,6 +1,8 @@
-// Skalet's desktop shell. It starts Skalet's core, the skalet binary inside the packed app or the checkout's bin/skalet,
-// and shows its launcher in the main window, or opens the Skalet that already owns the data folder and leaves that one
-// running (core.ts). The main window stays on the launcher's origin, and the apps the launcher opens show in it too,
+// Skalet's desktop shell. It attaches to Skalet's service, the Skalet that runs as its own OS user, when one answers,
+// sending it the owner's token, and leaves it running (service.ts); else, once the person chose to run Skalet as
+// themselves (asked once, user.ts), it starts Skalet's core as `serve --as-me`, the skalet binary inside the packed app
+// or the checkout's bin/skalet, and shows its launcher in the main window, or opens the Skalet that already owns the
+// data folder and leaves that one running (core.ts). The main window stays on the launcher's origin, and the apps the launcher opens show in it too,
 // each in a page of its own on its own loopback origin, below the launcher's bar (pages.ts). window.open also opens
 // child windows: on the launcher, on blank pages, and on apps' own loopback origins when a page of an app opens one, a
 // window of its own is asked for (shift-click), or the launcher has no bar of pages (an older Skalet's); any other web
@@ -12,21 +14,34 @@
 // (remote.ts); quitting it ends the connection and leaves that Skalet running.
 import { spawn } from 'node:child_process';
 import { existsSync } from 'node:fs';
+import { userInfo } from 'node:os';
 import path from 'node:path';
 import {
   app,
   BrowserWindow,
   dialog,
+  Menu,
   nativeTheme,
   session,
   shell,
   type BrowserWindowConstructorOptions,
+  type MenuItemConstructorOptions,
   type WebContents,
 } from 'electron';
 import { mayQuit, startCore, type Core } from './core.js';
 import { appPages, type Pages } from './pages.js';
 import { connectCore, sshDestination } from './remote.js';
 import { mayNavigate, opening, pageGoing, place } from './routes.js';
+import {
+  accountFolder,
+  announcePath,
+  attach,
+  readAnnounced,
+  readChoice,
+  readOwnerToken,
+  writeChoice,
+} from './service.js';
+import { chooseUser, sendOwnerToken, tellOwnUser } from './user.js';
 
 /** The Skalet on another computer this instance shows, by its SSH destination (--connect=user@host); else its own. */
 const CONNECT = '--connect=';
@@ -48,6 +63,14 @@ const BINARY = path.join(
   app.isPackaged ? path.join(process.resourcesPath, 'skalet') : path.join(import.meta.dirname, '..', '..', '..', 'bin'),
   'skalet' + (process.platform === 'win32' ? '.exe' : ''),
 );
+/** Where Skalet's service announces its launcher (service.ts). SKALET_DESKTOP_TEST_ANNOUNCE names another file for the
+ *  shell's own tests, from a checkout only: a packed app takes the system's file, whatever the environment says. */
+const TEST_ANNOUNCE = process.env.SKALET_DESKTOP_TEST_ANNOUNCE;
+if (TEST_ANNOUNCE && app.isPackaged)
+  console.error('Skalet: SKALET_DESKTOP_TEST_ANNOUNCE is for tests, and refused here');
+const ANNOUNCED = TEST_ANNOUNCE && !app.isPackaged ? TEST_ANNOUNCE : announcePath(process.platform, process.env);
+/** The person's choice of who Skalet runs as where no service does, in the shell's own profile. */
+const CHOICE = path.join(app.getPath('userData'), 'skalet-user.json');
 /** The launcher's way to its pages, which only its page in the main window has. */
 const PRELOAD = path.join(import.meta.dirname, 'preload.cjs');
 const PERMITTED = new Set(['fullscreen']);
@@ -222,6 +245,7 @@ async function start() {
     fail(`There is no ${BINARY}. Build it in the repository: go build -o bin/skalet ./cmd/skalet`);
     return;
   }
+  installMenu();
   starting = connecting
     ? connectCore({
         destination: connecting,
@@ -229,23 +253,121 @@ async function start() {
           if (!quitting) fail(`The connection to ${connecting} ended.`);
         },
       })
-    : startCore({
-        binary: BINARY,
-        node: process.execPath,
-        onExit: (code, signal) => {
-          if (!quitting) fail(`Skalet stopped (${signal ?? `exit code ${code}`}).`);
-        },
-      });
+    : localCore();
   try {
     const core = await starting;
     origin = core.launcher;
     // Every request, to loopback too, goes through the connection: the other computer's 127.0.0.1 is its Skalet's.
     if (core.proxy) await session.defaultSession.setProxy({ proxyRules: core.proxy, proxyBypassRules: '<-loopback>' });
   } catch (error) {
+    if (error === QUIT) {
+      stopped = true;
+      app.quit();
+      return;
+    }
     fail(connecting ? (error as Error).message : `Skalet did not start: ${(error as Error).message}`);
     return;
   }
   showLauncher();
+}
+
+/** The person chose to quit rather than say who Skalet runs as. */
+const QUIT = new Error('the person chose to quit');
+/** Whether the shell is attached to Skalet's service. */
+let service = false;
+
+/** Whether Skalet's service announces its launcher here and answers. */
+async function serviceAnswers(): Promise<boolean> {
+  const launcher = readAnnounced(ANNOUNCED);
+  return launcher !== undefined && (await attach(launcher, undefined)) !== undefined;
+}
+
+/** Skalet's service, if one answers here: the shell attaches to it, and sends it the owner's token from the person's
+ *  account folder, without which the service lets the person in nowhere. */
+async function findService(): Promise<Core | undefined> {
+  const launcher = readAnnounced(ANNOUNCED);
+  if (!launcher) return undefined;
+  const token = readOwnerToken(accountFolder(process.platform, process.env, app.getPath('home')));
+  const core = await attach(launcher, token);
+  if (!core) return undefined;
+  if (!token)
+    throw new Error(
+      "Skalet runs as its own user here, but your account folder has no owner's token: run skalet system install " +
+        'from your own account, as an administrator, to have one.',
+    );
+  service = true;
+  sendOwnerToken(session.defaultSession, launcher, token);
+  return core;
+}
+
+/** Skalet here: its service when one answers; else Skalet as the person, once they chose so, asked once (user.ts). */
+async function localCore(): Promise<Core> {
+  const found = await findService();
+  if (found) return found;
+  if (readChoice(CHOICE) !== 'as-me') {
+    const decided = await chooseUser(BINARY, serviceAnswers);
+    if (decided === 'quit') throw QUIT;
+    if (decided === 'own-user') {
+      const attached = await findService();
+      if (attached) return attached;
+      throw new Error("Skalet's service stopped answering as the shell attached to it.");
+    }
+    writeChoice(CHOICE, 'as-me');
+    console.log(`Skalet: runs as ${userInfo().username}, not its own user: the person's choice (${CHOICE})`);
+  }
+  return startCore({
+    binary: BINARY,
+    node: process.execPath,
+    asMe: true,
+    onExit: (code, signal) => {
+      if (!quitting) fail(`Skalet stopped (${signal ?? `exit code ${code}`}).`);
+    },
+  });
+}
+
+/** Shows or changes who Skalet runs as. A service set up from here is attached to as the shell starts again. */
+async function changeUser() {
+  if (connecting) return;
+  if (service) {
+    await tellOwnUser(BINARY);
+    return;
+  }
+  const decided = await chooseUser(BINARY, serviceAnswers);
+  if (decided === 'quit') {
+    app.quit();
+    return;
+  }
+  writeChoice(CHOICE, decided);
+  if (decided === 'own-user') {
+    app.relaunch();
+    app.quit();
+  }
+}
+
+/** The shell's menu: the system's usual items, and "Skalet's User…", which shows or changes who Skalet runs as. */
+function installMenu() {
+  const user: MenuItemConstructorOptions = { label: "Skalet's User…", click: () => void changeUser() };
+  const usual: MenuItemConstructorOptions[] = [{ role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }];
+  const first: MenuItemConstructorOptions =
+    process.platform === 'darwin'
+      ? {
+          role: 'appMenu',
+          submenu: [
+            { role: 'about' },
+            { type: 'separator' },
+            user,
+            { type: 'separator' },
+            { role: 'services' },
+            { type: 'separator' },
+            { role: 'hide' },
+            { role: 'hideOthers' },
+            { role: 'unhide' },
+            { type: 'separator' },
+            { role: 'quit' },
+          ],
+        }
+      : { label: 'File', submenu: [user, { type: 'separator' }, { role: 'quit' }] };
+  Menu.setApplicationMenu(Menu.buildFromTemplate([first, ...usual]));
 }
 
 if (!app.requestSingleInstanceLock()) app.quit();

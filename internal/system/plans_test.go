@@ -66,8 +66,16 @@ func TestLayouts(t *testing.T) {
 }
 
 // A computer with every Linux program, in Debian's places.
+// me is the person who installs, as each system knows them.
+var me = map[string]Person{
+	"linux":   {Name: "me", UID: "1000", GID: "1000", Account: "/home/me/.config/Skalet"},
+	"darwin":  {Name: "me", UID: "501", GID: "20", Account: "/Users/me/Library/Application Support/Skalet"},
+	"windows": {Name: "me", Account: `C:\Users\me\AppData\Local\Skalet`},
+}
+
 func linuxHere(extra State) State {
 	s := extra
+	s.Person = me["linux"]
 	s.Programs = map[string]bool{}
 	for _, candidates := range linuxPrograms {
 		s.Programs[candidates[0]] = true
@@ -87,6 +95,8 @@ func commands(p Plan) [][]string {
 			out = append(out, []string{"mkdir", step.MakeDir})
 		case step.Remove != "":
 			out = append(out, []string{"remove", step.Remove})
+		case step.Owner != nil:
+			out = append(out, []string{"token", step.Owner.Token, step.Owner.Hash})
 		}
 	}
 	return out
@@ -106,6 +116,10 @@ func TestLinuxInstallMakesTheUserTheFoldersAndTheUnit(t *testing.T) {
 			"--shell", "/usr/sbin/nologin", "--comment", "Skalet", "skalet"},
 		{"/usr/bin/install", "-d", "-m", "0700", "-o", "skalet", "-g", "skalet", "/var/lib/skalet",
 			"/var/lib/skalet/data", "/var/lib/skalet/account"},
+		{"/usr/bin/install", "-d", "-m", "0700", "-o", "1000", "-g", "1000", "/home/me/.config/Skalet"},
+		{"token", "/home/me/.config/Skalet/owner-token", "/var/lib/skalet/account/owner-token.sha256"},
+		{"/usr/bin/chown", "1000:1000", "/home/me/.config/Skalet/owner-token"},
+		{"/usr/bin/chown", "skalet:skalet", "/var/lib/skalet/account/owner-token.sha256"},
 		{"write", "/etc/systemd/system/skalet.service", ""},
 		{"/usr/bin/systemctl", "daemon-reload"},
 		{"/usr/bin/systemctl", "enable", "skalet.service"},
@@ -159,6 +173,8 @@ func TestLinuxUninstallTakesAwayWhatInstallMadeAndKeepsTheData(t *testing.T) {
 		{"/usr/bin/systemctl", "disable", "--now", "skalet.service"},
 		{"remove", "/etc/systemd/system/skalet.service"},
 		{"/usr/bin/systemctl", "daemon-reload"},
+		{"remove", "/var/lib/skalet/account/owner-token.sha256"},
+		{"remove", "/home/me/.config/Skalet/owner-token"},
 		{"/usr/sbin/userdel", "skalet"},
 		{"/usr/sbin/groupdel", "skalet"},
 		{"remove", "/usr/local/lib/skalet"},
@@ -201,7 +217,8 @@ func TestMacIDIsTheUsersOrTheFirstFreeRoleID(t *testing.T) {
 
 func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 	l := layout("darwin")
-	p, err := InstallPlan(l, State{Executable: "/Users/me/skalet", UsedIDs: map[int]bool{450: true}})
+	p, err := InstallPlan(l, State{Executable: "/Users/me/skalet", UsedIDs: map[int]bool{450: true},
+		Person: me["darwin"]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -235,6 +252,7 @@ func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 	want := [][]string{
 		{"/bin/launchctl", "bootout", "system/app.skalet.serve"},
 		{"remove", "/Library/LaunchDaemons/app.skalet.serve.plist"},
+		{"remove", "/Library/Application Support/Skalet/account/owner-token.sha256"},
 		{"/usr/bin/dscl", ".", "-delete", "/Users/_skalet"},
 		{"/usr/bin/dscl", ".", "-delete", "/Groups/_skalet"},
 		{"remove", "/Library/Application Support/Skalet/bin"},
@@ -250,7 +268,13 @@ func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 // an osascript prompt, which macOS refuses too.
 func TestMacRefusalsNameTheCommandToRunInTerminal(t *testing.T) {
 	gone := darwinUninstall(layout("darwin"), State{UserExists: true}, false)
-	refused := gone.Steps[0].Refused
+	refused := ""
+	for _, step := range gone.Steps {
+		if len(step.Command) > 0 && step.Command[0] == macDscl {
+			refused = step.Refused
+			break
+		}
+	}
 	for _, want := range []string{"sudo skalet system uninstall", "sudo /usr/bin/dscl . -delete /Users/_skalet",
 		"osascript", "Full Disk Access"} {
 		if !strings.Contains(refused, want) {
@@ -268,7 +292,7 @@ func TestMacRefusalsNameTheCommandToRunInTerminal(t *testing.T) {
 
 func TestWindowsInstallMakesAStandardUserAndABootTask(t *testing.T) {
 	l := layout("windows")
-	p, err := InstallPlan(l, State{Executable: `C:\Users\me\skalet.exe`})
+	p, err := InstallPlan(l, State{Executable: `C:\Users\me\skalet.exe`, Person: me["windows"]})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -293,7 +317,8 @@ func TestWindowsInstallMakesAStandardUserAndABootTask(t *testing.T) {
 		t.Errorf("a second install stops the task first and makes no new password: %q", again[:3])
 	}
 	gone := commands(windowsUninstall(l, State{Installed: true, UserExists: true}))
-	if gone[2][len(gone[2])-1] != "/delete" || gone[len(gone)-1][1] != `C:\ProgramData\Skalet` {
+	if gone[2][1] != `C:\ProgramData\Skalet\owner-token.sha256` || gone[3][len(gone[3])-1] != "/delete" ||
+		gone[len(gone)-1][1] != `C:\ProgramData\Skalet` {
 		t.Errorf("uninstall: %q", gone)
 	}
 }

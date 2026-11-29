@@ -54,6 +54,8 @@ type Server struct {
 	Platform string
 	// Client calls the launcher; nil is http.DefaultClient.
 	Client *http.Client
+	// Owner is the owner's token, which Skalet's service asks for (internal/owner); "" for a Skalet run as the person.
+	Owner string
 
 	mu  sync.Mutex
 	out io.Writer

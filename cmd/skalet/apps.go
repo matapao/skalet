@@ -19,7 +19,9 @@ import (
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/paths"
+	"skalet.app/skalet/internal/server"
 	"skalet.app/skalet/internal/version"
 	"skalet.app/skalet/internal/web"
 )
@@ -53,18 +55,44 @@ func appCommand(command string, args []string, stdout, stderr io.Writer) error {
 	return offline(ctx, paths.Data(dir), command, flags.Arg(0), *force, *purge, stdout)
 }
 
-// running finds the Skalet that owns the folder and answers as its owner: its launcher's address.
+// running finds the Skalet that owns the folder and answers as its owner: its launcher's address. Where none runs on
+// the person's default data folder, Skalet's service may: the one skalet system install set up, whose data folder is
+// its own user's, found by the launcher's address it announces for anyone here to read.
 func running(ctx context.Context, data paths.Data) (string, bool) {
-	owner, err := lock.Read(data.Claim())
-	if err != nil || owner.Port == 0 {
-		return "", false
+	claimed, err := lock.Read(data.Claim())
+	if err != nil || claimed.Port == 0 {
+		return announced(ctx, data)
 	}
-	address := web.Loopback(owner.Port)
+	address := web.Loopback(claimed.Port)
 	var health launcher.Health
-	if call(ctx, http.MethodGet, address+"/api/health", nil, "", &health) != nil || health.Boot != owner.Boot {
+	if call(ctx, http.MethodGet, address+"/api/health", nil, "", &health) != nil || health.Boot != claimed.Boot {
 		return "", false
 	}
 	return address, true
+}
+
+// announced is the launcher of Skalet's service, when data is the person's default folder (no --data, no SKALET_DATA:
+// a folder named means that folder) and the service answers there.
+func announced(ctx context.Context, data paths.Data) (string, bool) {
+	if os.Getenv("SKALET_DATA") != "" {
+		return "", false
+	}
+	if usual, err := paths.DataDir(""); err != nil || usual != string(data) {
+		return "", false
+	}
+	line, err := systemRead(systemLayout().Launcher)
+	if err != nil {
+		return "", false
+	}
+	var record server.Existing
+	if json.Unmarshal(line, &record) != nil || !record.Existing || !strings.HasPrefix(record.Launcher, "http://127.0.0.1:") {
+		return "", false
+	}
+	var health launcher.Health
+	if call(ctx, http.MethodGet, record.Launcher+"/api/health", nil, "", &health) != nil {
+		return "", false
+	}
+	return record.Launcher, true
 }
 
 func call(ctx context.Context, method, url string, body []byte, kind string, out any) error {
@@ -77,6 +105,9 @@ func call(ctx context.Context, method, url string, body []byte, kind string, out
 	}
 	if kind != "" {
 		request.Header.Set("content-type", kind)
+	}
+	if token := ownerToken(); token != "" {
+		request.Header.Set(owner.Header, token) // Skalet's service asks its owner for it; one run as the person doesn't
 	}
 	response, err := http.DefaultClient.Do(request) // #nosec G704 -- loopback only
 	if err != nil {

@@ -96,20 +96,21 @@ framework. This file is for the people and coding agents who change Skalet.
 - Owner surfaces bind to loopback only (the launcher on 127.0.0.1:4100 or the next free port); from another computer,
   the owner reaches them over their own SSH, which the desktop app holds open as a SOCKS proxy for a window of its
   own (`desktop/src/remote.ts`): Skalet opens nothing more for it. `skalet mcp` is an owner surface on stdio, never a
-  port, run here or over SSH, acting only through the launcher's API; no tool signs a runtime in or takes a key.
-  Guests reach the door (4101) and apps' `lan` fronts, nothing else, and only while the LAN is on (off by default).
+  port, run here or over SSH, acting only through the launcher's API; no tool signs a runtime in or takes a key. As
+  its own OS user (`skalet system install`), Skalet asks every owner request for the owner's token (`internal/owner`;
+  the installer's account folder holds it, Skalet its hash), sent by the desktop app, the CLI and `skalet mcp`, and
+  stripped by fronts; as anyone else, only by the person's choice, `--as-me`, logged at every start. Guests reach the
+  door (4101) and apps' `lan` fronts, nothing else, and only while the LAN is on (off by default).
 - Every front checks `Host`, refuses state-changing requests and upgrades from other origins (`null` included), and
   serves `/.well-known/skalet` and `/.skalet/` itself. An app keeps its ports (4110–4999) for good: a port is an
   origin, with its storage.
-- Credentials never go into the data folder, logs or the repo. Runtime folders live in the account folder, every
-  folder there private (0700), and only the services of apps whose manifest asks for a runtime get them. Only
-  Skalet's engine gets the owner's tools. A runtime's folder never moves: Claude Code keeps its sign-in in the
-  system's keychain, under its folder's path.
-- Skalet never relaxes for where it runs: a container, VM or sandbox is set up to give Skalet and the runtimes' own
-  sandboxes what they need, and where it doesn't, Skalet refuses and says what is missing. The core runs no agent
-  whose runtime's sandbox can't start; an app built on Skalet without the core decides for itself. Skalet never runs
-  as root or as an elevated administrator (`device.Privileged`, checked before `serve` or `spaces` makes anything): a
-  container gives it a user of its own.
+- Credentials never go into the data folder, logs or the repo. Runtime folders live in the account folder, each folder
+  private (0700), and only the services of apps whose manifest asks for a runtime get them; only Skalet's engine gets
+  the owner's tools. A runtime's folder never moves: Claude Code keeps its sign-in in the keychain, under its path.
+- Skalet never relaxes for where it runs: a container, VM or sandbox gives Skalet and the runtimes' own sandboxes what
+  they need, and where it doesn't, Skalet refuses and says what is missing. The core runs no agent whose runtime's
+  sandbox can't start; an app built on Skalet without the core decides for itself. Skalet never runs as root or an
+  elevated administrator (`device.Privileged`, before `serve` or `spaces` makes anything): a container gives it a user.
 - Skalet's binary enforces nothing on the runtimes: no settings, sandbox or tool limits. The core does that, inside
   each app that uses it and in the engine.
 - Skalet installs no inference server and looks for none: the owner adds an endpoint (a name, an address, and a key if
@@ -185,9 +186,8 @@ Releasing: a tag names a package and its version, `core/v0.8.2`, `ui/v0.3.0` or 
 `package.json` (the core's `VERSION` in `core/src/server.ts` too, which a test holds to it). The Publish workflow
 (`publish.yml`) runs Checks and Security, packs the package once, attests the tarball and attaches it to the tag's
 release with its attestation and SBOM, then, once the owner approves the `npm` environment, publishes that same
-tarball by npm's trusted publishing. The person pushes the tag. A release's tarball is at
-`https://github.com/matapao/skalet/releases/download/core/v0.8.2/skalet-core-0.8.2.tgz`, the tag's slash as it is:
-encoded (`core%2Fv0.8.2`), it reaches a pnpm store folder's name, where Node's ESM loader refuses every module.
+tarball by npm's trusted publishing. The person pushes the tag. A tarball's address keeps the tag's slash
+(`…/releases/download/core/v0.8.2/skalet-core-0.8.2.tgz`): encoded (`core%2Fv0.8.2`), Node's ESM loader refuses it under pnpm.
 
 ## Don't
 

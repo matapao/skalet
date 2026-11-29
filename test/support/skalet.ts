@@ -39,7 +39,11 @@ export async function startSkalet(): Promise<Skalet> {
     SKALET_ACCOUNT_DIR: path.join(root, 'account'),
     SKALET_EXIT_WITH_STDIN: '1',
   };
-  const child = spawn(binary, ['serve', '--port', '0', '--door-port', '0'], { env, stdio: ['pipe', 'pipe', 'pipe'] });
+  // --as-me: a test's Skalet runs as the person running the tests, by the choice Skalet logs.
+  const child = spawn(binary, ['serve', '--as-me', '--port', '0', '--door-port', '0'], {
+    env,
+    stdio: ['pipe', 'pipe', 'pipe'],
+  });
   const log: string[] = [];
   child.stderr.on('data', (chunk: Buffer) => log.push(chunk.toString()));
   const lines = createInterface({ input: child.stdout });

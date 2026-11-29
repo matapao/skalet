@@ -66,6 +66,13 @@ test("Skalet starts as `skalet serve`, its stdin held open and the shell's Elect
   assert.deepEqual(records().slice(1), [{ stopped: 'SIGTERM' }]);
 });
 
+test('once the person chose to run Skalet as themselves, it starts as `skalet serve --as-me`', async () => {
+  const { options, records } = fake('started');
+  const core = await startCore({ ...options, asMe: true });
+  assert.deepEqual(records()[0]?.args, ['serve', '--as-me']);
+  await core.stop();
+});
+
 test('a Skalet that does not stop on SIGTERM is killed after the grace period', async () => {
   const { options, records, pid } = fake('stubborn');
   const core = await startCore({ ...options, graceMs: 300 });
@@ -147,7 +154,7 @@ test(
   async () => {
     const data = path.join(folder, 'data');
     const script = `import { startCore } from ${JSON.stringify(CORE)};
-const core = await startCore({ binary: ${JSON.stringify(SKALET)}, node: process.execPath });
+const core = await startCore({ binary: ${JSON.stringify(SKALET)}, node: process.execPath, asMe: true });
 console.log('launcher ' + core.launcher);
 setInterval(() => {}, 1000);`;
     const shell = spawn(process.execPath, ['--input-type=module', '-e', script], {

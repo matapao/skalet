@@ -23,6 +23,7 @@ import (
 	"skalet.app/skalet/internal/inference"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/paths"
 	"skalet.app/skalet/internal/runtimes"
 	"skalet.app/skalet/internal/settings"
@@ -46,6 +47,8 @@ type Options struct {
 	LAN      bool // --lan: the LAN on for this run, whatever the settings say
 	Open     bool // --open: the launcher in a browser
 	Out      io.Writer
+	// Owner asks the owner's surfaces for the owner's token: set while Skalet runs as its own user, nil as the person.
+	Owner *owner.Gate
 }
 
 // Started is the start-up line (schemas/start.schema.json).
@@ -136,7 +139,7 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Node: node,
 		Note: func(kind, text string) { s.Activity.Note("runtimes", "Runtimes", kind, text) }})
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
-		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy})
+		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy, Owner: o.Owner})
 	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts, Apps: s.doorApps})
 	return s, claim, nil
 }

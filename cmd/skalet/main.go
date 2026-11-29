@@ -111,6 +111,8 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	flags.BoolVar(&o.LAN, "lan", false, "let guests on the network reach the door and the apps' lan listeners")
 	flags.BoolVar(&o.Open, "open", false, "open the launcher in a browser")
 	announceTo := flags.String("announce", "", "write the launcher's address to this file, for anyone here to read")
+	asMe := flags.Bool("as-me", false, "run as you rather than Skalet's own user: your choice, logged at every start "+
+		"(also SKALET_AS_ME=1)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
@@ -118,6 +120,9 @@ func serve(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("unknown argument %q; see skalet help", flags.Arg(0))
 	}
 	if err := refusePrivileged(); err != nil {
+		return err
+	}
+	if err := ownUser(&o, asMeAsked(*asMe), stderr); err != nil {
 		return err
 	}
 	flags.Visit(func(f *flag.Flag) { o.PortSet = o.PortSet || f.Name == "port" })

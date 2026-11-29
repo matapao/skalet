@@ -6,7 +6,11 @@
 // --dry-run prints it and changes nothing.
 package system
 
-import "strings"
+import (
+	"strings"
+
+	"skalet.app/skalet/internal/owner"
+)
 
 // The user's name on each system: macOS keeps an underscore for the users of its own services, which also hides
 // them from the login window.
@@ -40,6 +44,8 @@ type Layout struct {
 	Data, Account string
 	// Run holds Launcher, the one file anyone on the computer may read: the launcher's address, no secret.
 	Run, Launcher string
+	// OwnerHash is the owner's token's SHA-256, which Skalet's own user reads to know the owner (internal/owner).
+	OwnerHash string
 	// Service is the unit, the plist or the task's XML.
 	Service string
 	// Base is the folder that holds Skalet's folders, where a system has one (macOS, and Windows' ProgramData).
@@ -58,7 +64,7 @@ func LayoutFor(goos string, env func(string) string) Layout {
 			OS: goos, User: macUser, Group: macUser, Base: base,
 			Program: base + "/bin/skalet",
 			Home:    base + "/home", Data: base + "/data", Account: base + "/account",
-			Run: base + "/run", Launcher: base + "/run/launcher",
+			Run: base + "/run", Launcher: base + "/run/launcher", OwnerHash: base + "/account/" + owner.HashFile,
 			Service: "/Library/LaunchDaemons/" + macLabel + ".plist",
 		}
 	case "windows":
@@ -70,7 +76,7 @@ func LayoutFor(goos string, env func(string) string) Layout {
 			System32: winJoin(windowsFolder(env("SystemRoot"), `C:\Windows`), "System32"),
 			Program:  winJoin(files, shownName, "skalet.exe"),
 			Run:      winJoin(base, "run"), Launcher: winJoin(base, "run", "launcher"),
-			Service: winJoin(base, "task.xml"),
+			Service: winJoin(base, "task.xml"), OwnerHash: winJoin(base, owner.HashFile),
 		}
 	default:
 		home := "/var/lib/skalet"
@@ -78,7 +84,7 @@ func LayoutFor(goos string, env func(string) string) Layout {
 			OS: "linux", User: unixUser, Group: unixUser,
 			Program: "/usr/local/lib/skalet/skalet",
 			Home:    home, Data: home + "/data", Account: home + "/account",
-			Run: "/run/skalet", Launcher: "/run/skalet/launcher",
+			Run: "/run/skalet", Launcher: "/run/skalet/launcher", OwnerHash: home + "/account/" + owner.HashFile,
 			Service: "/etc/systemd/system/" + unitName,
 		}
 	}

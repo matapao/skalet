@@ -29,11 +29,15 @@ func (h *host) Remove(p string) error  { h.did = append(h.did, "remove "+p); ret
 func (h *host) Password() (string, error) {
 	return "Stand-in-9!pw", nil
 }
+func (h *host) OwnerToken(t OwnerToken) error {
+	h.did = append(h.did, "token "+t.Token+" "+t.Hash)
+	return nil
+}
 
 // --dry-run shows every step: each command as the person would type it, each file's text, the password as what it
 // is and never a value, and what the plan leaves.
 func TestPrintShowsEveryStepAndNoSecret(t *testing.T) {
-	p, _ := InstallPlan(layout("windows"), State{Executable: `C:\me\skalet.exe`})
+	p, _ := InstallPlan(layout("windows"), State{Executable: `C:\me\skalet.exe`, Person: me["windows"]})
 	p.Notes = []string{"a note"}
 	var out bytes.Buffer
 	Print(p, &out)

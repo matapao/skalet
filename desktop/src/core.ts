@@ -34,6 +34,8 @@ export type CoreOptions = {
   binary: string;
   /** The program Skalet runs Node apps on: the shell's own Electron, as Node. */
   node: string;
+  /** The person chose to run Skalet as themselves (service.ts): `serve --as-me`, which Skalet logs at every start. */
+  asMe?: boolean;
   env?: NodeJS.ProcessEnv;
   /** How long Skalet may take to print its start-up line. */
   startTimeoutMs?: number;
@@ -55,7 +57,7 @@ function jsonObject(line: string): object | undefined {
 
 export function startCore(options: CoreOptions): Promise<Core> {
   const { binary, node, env = process.env, startTimeoutMs = START_TIMEOUT_MS, graceMs = GRACE_MS, onExit } = options;
-  const child = spawn(binary, ['serve'], {
+  const child = spawn(binary, options.asMe ? ['serve', '--as-me'] : ['serve'], {
     env: { ...env, SKALET_EXIT_WITH_STDIN: '1', SKALET_NODE: node, SKALET_NODE_ELECTRON: '1' },
     stdio: ['pipe', 'pipe', 'pipe'],
     windowsHide: true,

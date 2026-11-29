@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"skalet.app/skalet/internal/discovery"
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/web"
 	"skalet.app/skalet/internal/webui"
 )
@@ -46,6 +47,8 @@ type Options struct {
 	Name   func() string   // this Skalet's name, for /.well-known/skalet
 	Hosts  func() []string // the names a lan front answers by: LAN addresses, skalet.local, loopback
 	Spaces http.Handler    // /.skalet/spaces and below, once Spaces runs; nil before
+	// Owner asks every request to an owner front for the owner's token while Skalet runs as its own user (nil: none).
+	Owner *owner.Gate
 }
 
 // Front is one listener of one app.
@@ -104,6 +107,10 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	pathname := r.URL.Path
 	if pathname == discovery.Path && r.Method == http.MethodGet {
 		discovery.Reply(w, f.o.Name(), f.target.MCP(f.Listener, r.Host))
+		return
+	}
+	if f.Audience != "lan" && !f.o.Owner.Allows(r) {
+		owner.Refuse(w)
 		return
 	}
 	if pathname == "/.skalet" || strings.HasPrefix(pathname, "/.skalet/") {
@@ -213,6 +220,7 @@ func (f *Front) proxy(w http.ResponseWriter, r *http.Request) {
 			if referer := out.In.Header.Get("referer"); referer == own || strings.HasPrefix(referer, own+"/") {
 				out.Out.Header.Set("referer", service+strings.TrimPrefix(referer, own))
 			}
+			owner.Strip(out.Out.Header) // the owner's token is never the app's
 			out.SetXForwarded()
 			out.Out.Header.Set("forwarded", forwarded(out.In))
 			out.Out.Header.Set("x-skalet-proxy", token)
