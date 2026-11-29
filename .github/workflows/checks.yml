@@ -34,6 +34,13 @@ jobs:
           go-version-file: go.mod
           cache: false # the module is stdlib-only; tools are pinned in scripts/
       - run: pnpm install --frozen-lockfile
+      # The lint's knip reads every project (knip.json's workspaces): the core and the UI are installed for it, and the
+      # core built, whose own tests import it by its name.
+      - name: The core and the UI, installed; the core built
+        run: |
+          pnpm --dir core install --frozen-lockfile
+          pnpm --dir core build
+          pnpm --dir ui install --frozen-lockfile
       - run: pnpm check --coverage
       - name: The committed web build is web/'s
         run: pnpm build --check
