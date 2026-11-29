@@ -3,7 +3,8 @@
 # - the commits that brought the engine's tests and the SDK's, whose stand-in proxy tokens for a test looked like real
 #   ones (each is 'stand-in-proxy-token' since);
 # - the address with a user and password in it that the desktop shell's tests make sure it refuses;
-# - the made-up database addresses the core's tests throw.
+# - the made-up database addresses the core's tests throw;
+# - the name of the variable that holds an inference endpoint's key (SKALET_INFERENCE_KEY_<id>), never a key itself.
 [extend]
 useDefault = true
 
@@ -20,3 +21,8 @@ condition = "AND"
 paths = ['''^core/test/''']
 regexTarget = "match"
 regexes = ['''postgres://user:supersecret@10\.0\.0\.5''', '''postgres://svc:hunter2@10\.0\.0\.7''']
+
+[[allowlists]]
+description = "The name of the variable an inference endpoint's key is handed in, SKALET_INFERENCE_KEY_ and the endpoint's id: a name, never a key"
+regexTarget = "match"
+regexes = ['''keyVariable: 'SKALET_INFERENCE_KEY_[0-9A-F]+'''']
