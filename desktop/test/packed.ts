@@ -67,7 +67,12 @@ test('started from its bundle, the shell opens the launcher of the skalet inside
   const owner = await until(() => claim(made.data), "Skalet's claim on the data folder");
   assert.equal(page.url(), `http://127.0.0.1:${owner.port}/`);
   await page.locator('#version', { hasText: /^Skalet \d+\.\d+\.\d+/ }).waitFor();
-  assert.deepEqual(processOf(owner.pid), { parent: app.process().pid, command: `${SKALET} serve` }, "the bundle's");
+  // as the person chose (the as-me choice this run starts with), so serve says so at every start
+  assert.deepEqual(
+    processOf(owner.pid),
+    { parent: app.process().pid, command: `${SKALET} serve --as-me` },
+    "the bundle's",
+  );
 });
 
 test('the packed shell is hardened as from desktop/', async () => {

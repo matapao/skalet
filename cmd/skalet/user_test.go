@@ -19,14 +19,17 @@ import (
 	"skalet.app/skalet/internal/system"
 )
 
-// asUser makes this process, for one test, the user name on a Linux computer whose Skalet folders are a test's own.
+// asUser makes this process, for one test, the user name on a Linux computer whose Skalet folders are a test's own,
+// and a standard user's whatever runs the tests: CI's Windows runners are elevated administrators, whom serve refuses
+// before it looks at who it runs as (main_test.go tests that refusal).
 func asUser(t *testing.T, name string) system.Layout {
 	t.Helper()
 	l := system.LayoutFor("linux", func(string) string { return "" })
 	dir := t.TempDir()
 	l.OwnerHash, l.Launcher = filepath.Join(dir, owner.HashFile), filepath.Join(dir, "launcher")
-	layout, who := systemLayout, currentUser
-	t.Cleanup(func() { systemLayout, currentUser = layout, who })
+	layout, who, rights := systemLayout, currentUser, privileged
+	t.Cleanup(func() { systemLayout, currentUser, privileged = layout, who, rights })
+	privileged = func() string { return "" }
 	systemLayout = func() system.Layout { return l }
 	currentUser = func() (string, string, string, error) { return name, "1000", "1000", nil }
 	return l
