@@ -28,17 +28,9 @@
     },
     "ui": {
       // The package's exports (package.json) are entries already; these are the rest.
-      "entry": ["test/**/*.test.ts", "scripts/*.mjs", "examples/*.ts", "examples/lib/*.js"],
-      "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.{mjs,ts}", "examples/**/*.{ts,js}"],
+      "entry": ["test/**/*.test.ts", "scripts/*.mjs", "examples/*.ts"],
+      "project": ["src/**/*.ts", "test/**/*.ts", "scripts/**/*.{mjs,ts}", "examples/**/*.ts"],
       "ignoreDependencies": [
-        // The page host serves these to generated pages by package name (page-libraries.ts); nothing imports them.
-        // pdfjs-dist is served the same way, to the UI's own viewer for pdf panels (pdf-page.ts).
-        "axe-core",
-        "chart.js",
-        "echarts",
-        "monaco-editor",
-        "pdfjs-dist",
-        "three",
         // scripts/check-package.mjs runs them on the packed tarball, through pnpm exec.
         "publint",
         "@arethetypeswrong/cli"

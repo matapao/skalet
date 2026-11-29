@@ -1,50 +1,47 @@
 // An independent browser consumer of the packed SDK, type-checked strictly and run in Chromium (test-package.mjs).
 //
-// From 0.1 to 0.2, what a host changes (and what it may take up):
-// - Mail: the message block shows mail and sends none. onSendMessage, messageSending, onMessageAction, messagesChanged,
-//   settleDraft, MessageDraft, SendResult, DRAFT_LIMITS, the message window event and the view's message words go; a
-//   host sends a mail as any change, through an operation of its own whose ask shows it. Checkpoints keep no drafts.
-// - Calendars: an events panel's forecast, warnings and tasks go; it takes days (a label, lines, a level on a day) and
-//   bands (a label and a level over days), from the host's data.
-// - Levels: a notice, a day and a band are notice, warning or critical (yellow, orange and red are still read), drawn
-//   as vb-level-notice, vb-level-warning and vb-level-critical; a strip is a vb-banner, a calendar's bands vb-bands.
-// - Decisions: the decision block, record_decision and startUi's decisions go: a record card and an operation of
-//   the host's cover them.
-// - Checks: orgnr goes; a host registers its own (startUi's checks: { orgnr: { test, says } }).
-// - Money: a total is its lines added up, checked against the document's own; a tax is a line of its own (the vat role,
-//   totals.lines and totals.vat go). A head's usual fields are read by their English names.
-// - Words read in English by themselves: a host names its own language's (startUi's vocabulary: asWritten for the
-//   endings of names whose numbers are written as they are, done for a task's done states).
-// - Words: the view's words lose rain, wind, due, span, the colour levels, to, noSubject, sent, lines, vat, decision
-//   and message, and gain notice, warning and critical.
-// - What it may take up: onSurface and ui.surfaces() (a view as a stream of A2UI messages), ShellHandle.surface and
-//   surfaceViews, growing results (partial, append, ui.result), WindowEvent and routeBlockActions, drawSurface's
-//   teardown, resultFromMcp, the renderer's capabilities and drawKind, THEME_TOKENS and STABLE, the shell's chrome,
-//   layout and height, <ui-view> and <ui-panel> (defineUiElements), the presentation's hints, templates and
-//   checks at start, and a card's own summary, prompt, preview and waits.
-import {
-  defineUiElements,
-  drawKind,
-  mountWorkspace,
-  STABLE,
-  surfaceViews,
-  THEME_TOKENS,
-  type WindowEvent,
-} from '@skalet/ui';
-import { browserPane } from '@skalet/ui/renderer/browser';
-import { terminalPane } from '@skalet/ui/renderer/terminal';
-import { playwrightDriver } from '@skalet/ui/playwright';
+// From 0.2 to 0.3, what a host changes: @skalet/ui is protocol support alone, and draws nothing of its own.
+// - Gone: the shell, the workspace, views, cards and their kinds, blocks, pages, templates, records, reminders,
+//   operations, checkpoints, the layout server, the terminal and browser panes, the Playwright driver, ui's own A2UI
+//   catalog and theme, and the readers of office files. The app owns its data model, its flow and its look.
+// - A2UI: mountSurface (renderer) draws an agent's A2UI v0.9 messages with A2UI's own Lit renderer, the basic catalog
+//   after the host's own catalogs, and gives back A2UI's client-to-server messages (actions, errors). startUi (server)
+//   serves the agent four tools: a2ui_capabilities, a2ui_send, a2ui_read and a2ui_surfaces; open takes onSurface and
+//   onClientMessage, and a session's deliver takes what the window sends back.
+// - MCP Apps: connectAppFrames bridges the frames a host makes itself (data-app-frame, data-app-resource); fromApp
+//   answers an app's messages for a call (AppCall), over the host's AppsProvider; appHtml reads its HTML.
+// - The choice for each connector: uiForCall, by the app's choices ('native', 'off', { registered }) and the
+//   registry of the UIs it ships (uiRegistry); withRegisteredApps serves the registered MCP Apps as connectors' own.
+import { BASIC_CATALOG, checkClientMessage, uiForCall, uiRegistry, type A2uiClientMessage } from '@skalet/ui';
+import { connectAppFrames, mountSurface } from '@skalet/ui/renderer';
 import { DynamicStringSchema } from '@a2ui/web_core/v0_9';
 
 export async function check() {
-  for (const factory of [browserPane, terminalPane, playwrightDriver, drawKind, surfaceViews]) {
+  for (const factory of [mountSurface, connectAppFrames, uiForCall]) {
     if (typeof factory !== 'function') throw new Error('A public SDK entry point is missing');
   }
-  const workspace = mountWorkspace(document.body);
-  const mounted = workspace.views.isConnected;
-  workspace.destroy();
+  const said: A2uiClientMessage[] = [];
+  const surfaces = mountSurface(document.body, { onMessage: (message) => said.push(message) });
+  const errors = surfaces.apply([
+    { version: 'v0.9', createSurface: { surfaceId: 'hello', catalogId: BASIC_CATALOG } },
+    {
+      version: 'v0.9',
+      updateComponents: { surfaceId: 'hello', components: [{ id: 'root', component: 'Text', text: 'Hi' }] },
+    },
+  ]);
+  await customElements.whenDefined('a2ui-surface');
+  const mounted = errors.length === 0 && document.querySelector('a2ui-surface[data-surface-id="hello"]') !== null;
+  const refused = surfaces.apply([
+    {
+      version: 'v0.9',
+      updateComponents: { surfaceId: 'nothing', components: [{ id: 'root', component: 'Text', text: 'x' }] },
+    },
+  ]);
+  const errorsBack =
+    refused.length > 0 && said.length === refused.length && said.every((m) => checkClientMessage(m).ok);
+  surfaces.destroy();
 
-  // A host extending the shared catalog uses the same parser as the UI's renderer.
+  // A host extending the shared catalog uses the same parser as the renderer: its bounded arrays stop at their bound.
   let visited = 0;
   const schema = DynamicStringSchema.transform((value) => {
     visited++;
@@ -55,15 +52,12 @@ export async function check() {
   const valid = schema.safeParse(['item']).success;
   const overLimit = (await schema.safeParseAsync(['one', 'two'])).success;
 
-  // 0.2's building blocks: the elements a host puts anywhere, the tokens it styles by, the events it sends back
-  defineUiElements();
-  const asked: WindowEvent[] = [];
-  const views = surfaceViews({ resync: (view) => asked.push({ type: 'resync', ...(view ? { view } : {}) }) });
-  const blocks = {
-    elements: ['ui-view', 'ui-panel'].every((tag) => customElements.get(tag) !== undefined),
-    levels: ['--v-level-notice', '--v-level-warning', '--v-level-critical'].every((t) => t in THEME_TOKENS),
-    stable: Object.keys(STABLE).length > 0,
-    stream: typeof views.apply === 'function' && asked.length === 0,
-  };
-  return { mounted, valid, overLimit, visited, blocks };
+  const choice = uiForCall({
+    connector: 'tracker',
+    tool: 'list',
+    listedTool: { name: 'list', _meta: { ui: { resourceUri: 'ui://tracker/list' } } },
+    choices: {},
+    registry: uiRegistry([]),
+  });
+  return { mounted, errorsBack, valid, overLimit, visited, native: choice?.source };
 }

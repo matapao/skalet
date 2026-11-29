@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'vitest';
 import { getToolUiResourceUri, McpUiToolMetaSchema } from '@modelcontextprotocol/ext-apps/app-bridge';
-import { toolResourceUri, toolVisibleTo } from '../src/apps.js';
+import { toolResourceUri, toolVisibleTo } from '../src/mcp-apps.js';
 
 // The SDK reads a tool's MCP Apps metadata itself, so it ships no app runtime; it must read it as the spec's own code does.
 const metas: unknown[] = [

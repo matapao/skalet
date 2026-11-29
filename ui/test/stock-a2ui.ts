@@ -1,11 +1,13 @@
-// A stock A2UI processor, as any window that renders A2UI has one, for checking what the UI sends against A2UI itself.
+// A stock A2UI processor, as any window that renders A2UI has one, for checking messages against A2UI itself.
 import { MessageProcessor, STRICT_VALIDATION } from '@a2ui/web_core/v0_9';
 import { basicCatalog, ColumnApi } from '@a2ui/web_core/v0_9/basic_catalog';
 import type { SurfaceState } from '../src/surface-stream.js';
-import { UI_CATALOG } from '../src/catalog-id.js';
 
-/** A stock A2UI processor that validates strictly, with the basic catalog and, under the UI's catalog id, each other
- *  component the surfaces name, taking any props (what each takes is its own test's). */
+/** A catalog of a host's own, by id, as a host registers one the A2UI way. */
+export const HOST_CATALOG = 'urn:test:host-catalog';
+
+/** A stock A2UI processor that validates strictly, with the basic catalog and, under a host's catalog id, each other
+ *  component named, taking any props (what each takes is its own test's). */
 export function stockProcessor(names: Iterable<string>) {
   const common = ColumnApi.schema.pick({ weight: true, accessibility: true }).passthrough();
   // a placeholder element for each: this processor only validates and keeps state, and draws nothing
@@ -18,7 +20,7 @@ export function stockProcessor(names: Iterable<string>) {
       element: class {} as unknown as CustomElementConstructor,
     }));
   const uiKit = basicCatalog.derive({
-    catalogId: UI_CATALOG,
+    catalogId: HOST_CATALOG,
     components: [...basicCatalog.components.keys(), ...own],
   });
   return new MessageProcessor([uiKit, basicCatalog], undefined, { validationConfig: STRICT_VALIDATION });

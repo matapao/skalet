@@ -1,16 +1,19 @@
 // A surface as a stream of A2UI messages: what changed between two of its states, and a state from the messages that
-// made it. The server sends only what changed; a window keeps each surface's state from what it was sent. Shared by
-// both, so nothing else here (no Node built-ins).
+// made it, as A2UI applies them. A session keeps each surface the agent made, so a window that opens late, or loses
+// what it held, is sent the whole of it again. Shared by the server and the renderer, so nothing else here (no Node
+// built-ins).
 import { A2UI_VERSION, componentsOf, dataModelOf, surfaceOf } from './catalog-id.js';
 
 /** One A2UI message, as JSON. */
 export type A2uiMessage = Record<string, unknown>;
-/** A surface as a window holds it: its id, its catalog, its components and the data they read. */
+/** A surface as a window holds it: its id, its catalog, its components and the data they read; and what else its
+ *  creation said (A2UI's theme and sendDataModel), kept as it was sent. */
 export type SurfaceState = {
   surfaceId: string;
   catalogId: string;
   components: A2uiMessage[];
   data?: Record<string, unknown>;
+  created?: A2uiMessage;
 };
 /** A write to a data model: the value at a JSON Pointer, or no value to remove it. */
 type Write = { path: string; value?: unknown };
@@ -41,27 +44,38 @@ export function stateOf(surface: readonly A2uiMessage[]): SurfaceState | undefin
   const created = surface[0]?.createSurface as { surfaceId?: unknown; catalogId?: unknown } | undefined;
   if (typeof created?.surfaceId !== 'string' || typeof created.catalogId !== 'string') return undefined;
   const data = dataModelOf(surface);
+  const more = creationOf(created);
   return {
     surfaceId: created.surfaceId,
     catalogId: created.catalogId,
     components: componentsOf(surface) ?? [],
     ...(data === undefined ? {} : { data }),
+    ...(more ? { created: more } : {}),
   };
 }
 
+/** What a creation says besides its surface and catalog (A2UI's theme, sendDataModel), or undefined for nothing. */
+function creationOf(created: A2uiMessage): A2uiMessage | undefined {
+  const more: A2uiMessage = { ...created };
+  delete more.surfaceId;
+  delete more.catalogId;
+  return Object.keys(more).length ? structuredClone(more) : undefined;
+}
+
 /** The messages that make a state from nothing. */
-export const messagesOf = (s: SurfaceState): A2uiMessage[] =>
-  s.data === undefined
-    ? surfaceOf(s.surfaceId, s.catalogId, s.components)
-    : surfaceOf(s.surfaceId, s.catalogId, s.components, s.data);
+export const messagesOf = (s: SurfaceState): A2uiMessage[] => {
+  const made =
+    s.data === undefined
+      ? surfaceOf(s.surfaceId, s.catalogId, s.components)
+      : surfaceOf(s.surfaceId, s.catalogId, s.components, s.data);
+  if (s.created) made[0] = { ...made[0], createSurface: { ...made[0].createSurface, ...s.created } };
+  return made;
+};
 
 /** The message that deletes a surface. A2UI deletes only a surface the window was sent. */
 export const surfaceGone = (surfaceId: string): A2uiMessage[] => [
   { version: A2UI_VERSION, deleteSurface: { surfaceId } },
 ];
-
-/** A state under another surface id (one of a view's surfaces, sent under an id of its own). */
-export const renamed = (s: SurfaceState, surfaceId: string): SurfaceState => ({ ...s, surfaceId });
 
 /** The writes that turn one data model into the next, at the deepest places that changed. A value that becomes null, or
  *  a list that shrinks, is written with what holds it, since A2UI removes a value written as null and keeps a list's
@@ -95,7 +109,11 @@ export function surfaceDelta(before: SurfaceState | undefined, next: SurfaceStat
   if (before.surfaceId !== next.surfaceId)
     throw new Error(`surfaceDelta: ${before.surfaceId} is not ${next.surfaceId}`);
   const ids = new Set(next.components.map((c) => c.id));
-  if (before.catalogId !== next.catalogId || before.components.some((c) => !ids.has(c.id)))
+  if (
+    before.catalogId !== next.catalogId ||
+    !sameJson(before.created, next.created) ||
+    before.components.some((c) => !ids.has(c.id))
+  )
     return [...surfaceGone(next.surfaceId), ...messagesOf(next)];
   const had = new Map(before.components.map((c) => [c.id, c]));
   const changed = next.components.filter((c) => !sameJson(had.get(c.id), c));
@@ -147,7 +165,14 @@ export function applyMessages(
     const made = m.createSurface as { surfaceId: string; catalogId: string } | undefined;
     if (made) {
       id ??= made.surfaceId;
-      if (made.surfaceId === id) s = { surfaceId: made.surfaceId, catalogId: made.catalogId, components: [] };
+      const more = creationOf(made);
+      if (made.surfaceId === id)
+        s = {
+          surfaceId: made.surfaceId,
+          catalogId: made.catalogId,
+          components: [],
+          ...(more ? { created: more } : {}),
+        };
       continue;
     }
     const gone = m.deleteSurface as { surfaceId: string } | undefined;
@@ -182,22 +207,27 @@ export function applyMessages(
   return s;
 }
 
-/** The surface id a view's compact surface goes under in a stream (its wide one goes under the view's name). */
-export const compactSurfaceId = (view: string) => `${view}~compact`;
-/** What a window is sent of one view in a stream: the messages for each of its two surfaces since the last update, the
- *  wide one under the view's name and the compact one under compactSurfaceId, numbered from 1 each time the view is made;
- *  a gap in rev means updates were missed, and the window asks for them again (a resync event). reset: the whole of
- *  both, from nothing (for a window that opened late, or asked again), applied once what the window holds of them is
- *  dropped. gone: the view left the window, and both surfaces are deleted. seq and probes, as a showing has them: what
- *  to read back after drawing. ask: the ask, for a host that draws asks its own way. */
-export type SurfaceUpdate<Probe = unknown, Ask = unknown> = {
-  view: string;
-  rev: number;
-  wide: A2uiMessage[];
-  compact: A2uiMessage[];
-  reset?: true;
-  gone?: true;
-  seq?: number;
-  probes?: { wide: Probe[]; compact: Probe[] };
-  ask?: Ask;
-};
+/** The surface each message is for, or undefined for a message that names none. */
+export function surfaceIdOf(m: A2uiMessage): string | undefined {
+  for (const key of ['createSurface', 'updateComponents', 'updateDataModel', 'deleteSurface']) {
+    const body = m[key] as { surfaceId?: unknown } | undefined;
+    if (typeof body?.surfaceId === 'string') return body.surfaceId;
+  }
+  return undefined;
+}
+
+/** Every surface after messages for any of them, as a window applies them: a surface deleted is gone from the map. */
+export function surfacesAfter(
+  surfaces: ReadonlyMap<string, SurfaceState>,
+  messages: readonly A2uiMessage[],
+): Map<string, SurfaceState> {
+  const next = new Map(surfaces);
+  for (const m of messages) {
+    const id = surfaceIdOf(m);
+    if (id === undefined) continue;
+    const after = applyMessages(next.get(id), [m], id);
+    if (after) next.set(id, after);
+    else next.delete(id);
+  }
+  return next;
+}

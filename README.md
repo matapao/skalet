@@ -62,8 +62,11 @@ Skalet's binary run as a child: `skalet spaces --manifest skalet.json`, behind i
 two packages as `skalet/core` and `skalet/ui`, each also usable alone. `@skalet/core` (`core/`) is an agent harness
 gateway, the gateway for the runtimes: a published graph of cells and tools over MCP, with grants, delegation, an audit log and an approval inbox,
 so nothing leaves the host unless a person approved it; it starts each run of a runtime in a sandbox of its own.
-`@skalet/ui` (`ui/`) turns tool results into interactive panes in a browser or a desktop window and takes input from
-them; the host keeps the runtime, the credentials and the conversation.
+`@skalet/ui` (`ui/`) is protocol support for agents that drive an app's UI, and draws nothing of its own: an agent
+writes A2UI surfaces over MCP and hears what the person does in them, and a connector's MCP Apps are hosted in the
+app's window. For each connector the app chooses the provider's own app, one it registered with `@skalet/ui`, or none.
+The app keeps its data model, its flow and its look; the host keeps the runtime, the credentials and the
+conversation.
 
 **Runtimes** are what are commonly called agent harnesses: the programs on the device that turn a model into an agent,
 driving it and its tools, keeping its sessions and holding its protocol clients. Skalet finds them, shows whether

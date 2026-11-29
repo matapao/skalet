@@ -15,10 +15,10 @@ export default defineConfig({
       provider: 'v8',
       include: ['out/src/**/*.js'],
       reporter: ['text-summary'],
-      // `pnpm test:coverage`: the floors, at what the suite measured when they were set (lines 68.9, branches 64.1 and
-      // functions 69.4), rounded down, below the standard's 80, 70 and 75: what the renderer does in Chromium is outside
-      // what V8 counts in Node.
-      thresholds: { lines: 68, branches: 64, functions: 69 },
+      // `pnpm test:coverage`: the floors, at what the suite measured when they were set, rounded down: what
+      // mountSurface and the in-frame half of app-submission do in Chromium (renderer.test.ts, app-submission.test.ts) is
+      // outside what V8 counts in Node.
+      thresholds: { lines: 78, branches: 79, functions: 85 },
     },
   },
 });

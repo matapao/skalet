@@ -1,8 +1,7 @@
 // Install exactly what downstream apps receive, outside this repository and its dependency overrides.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
@@ -26,12 +25,8 @@ await withPackedSdk('test:package', async ({ dir, archive, pnpm }) => {
     }),
   );
   copyFileSync(lockfile, join(dir, 'pnpm-lock.yaml'));
-  // A browser consumer, installed as the SDK itself is: a version a week old at least, and pdf.js's native canvas for
-  // Node left out, as the window never renders a PDF in Node.
-  writeFileSync(
-    join(dir, 'pnpm-workspace.yaml'),
-    "minimumReleaseAge: 10080\nignoredOptionalDependencies:\n  - '@napi-rs/canvas'\n",
-  );
+  // A browser consumer, installed as the SDK itself is: a version a week old at least.
+  writeFileSync(join(dir, 'pnpm-workspace.yaml'), 'minimumReleaseAge: 10080\n');
   pnpm(
     dir,
     'install',
@@ -72,29 +67,24 @@ await withPackedSdk('test:package', async ({ dir, archive, pnpm }) => {
   try {
     const page = await browser.newPage();
     const javascript = outputFiles.find((file) => file.path.endsWith('.js'));
-    const stylesheet = outputFiles.find((file) => file.path.endsWith('.css'));
     assert.ok(javascript);
-    assert.ok(stylesheet?.text.includes('.xterm'), 'The terminal entry includes its stylesheet');
-    // the server's unzipping (workbooks and Word documents) resolves where the SDK is installed, and no browser entry takes it in
-    assert.ok(
-      createRequire(realpathSync(join(dir, 'node_modules', manifest.name, 'package.json'))).resolve('fflate'),
-      "The SDK's unzipping resolves",
-    );
-    assert.ok(!javascript.text.includes('fflate'), "The browser entries leave out the server's unzipping");
-    await page.addStyleTag({ content: stylesheet.text });
+    // the server's Node built-ins and MCP server stay out of the browser entries
+    for (const server of ['node:http', 'node:crypto', '@modelcontextprotocol/server'])
+      assert.ok(!javascript.text.includes(server), `The browser entries leave out ${server}`);
     await page.addScriptTag({ content: javascript.text });
     assert.deepEqual(await page.evaluate(() => globalThis.consumer.check()), {
       mounted: true,
+      errorsBack: true,
       valid: true,
       overLimit: false,
       visited: 1,
-      blocks: { elements: true, levels: true, stable: true, stream: true },
+      native: 'native',
     });
   } finally {
     await browser.close();
   }
   if (updateLockfile) copyFileSync(join(dir, 'pnpm-lock.yaml'), lockfile);
   console.log(
-    'The packed SDK passed strict browser type checking, mounted a workspace, defined its elements and enforced collection bounds.',
+    'The packed SDK passed strict browser type checking, drew an A2UI surface, gave back its errors as A2UI messages and enforced collection bounds.',
   );
 });

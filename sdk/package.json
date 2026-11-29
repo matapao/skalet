@@ -1,7 +1,7 @@
 {
   "name": "skalet",
   "version": "0.1.0",
-  "description": "Skalet's SDK: what an app's service learns from the Skalet that runs it, with Skalet's core and UI as skalet/core and skalet/ui",
+  "description": "Skalet's SDK: what an app's service learns from the Skalet that runs it, with Skalet's core as skalet/core and its UI protocols (MCP, MCP Apps, A2UI) as skalet/ui",
   "license": "MIT",
   "repository": {
     "type": "git",
@@ -49,18 +49,6 @@
     "./ui/app-submission": {
       "types": "./dist/src/ui-app-submission.d.ts",
       "default": "./dist/src/ui-app-submission.js"
-    },
-    "./ui/renderer/terminal": {
-      "types": "./dist/src/ui-renderer-terminal.d.ts",
-      "default": "./dist/src/ui-renderer-terminal.js"
-    },
-    "./ui/renderer/browser": {
-      "types": "./dist/src/ui-renderer-browser.d.ts",
-      "default": "./dist/src/ui-renderer-browser.js"
-    },
-    "./ui/playwright": {
-      "types": "./dist/src/ui-playwright.d.ts",
-      "default": "./dist/src/ui-playwright.js"
     }
   },
   "scripts": {

@@ -5,7 +5,7 @@ import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { JSONRPCMessageSchema, JSONRPCResponseSchema } from '@modelcontextprotocol/core';
 import { LATEST_PROTOCOL_VERSION, McpUiInitializeRequestSchema } from '@modelcontextprotocol/ext-apps/app-bridge';
-import { APPS_PROTOCOL, appRpcOf, isDisplayMode, isInitializeParams, isResponseTo } from '../src/renderer/app-rpc.js';
+import { APPS_PROTOCOL, appRpcOf, isDisplayMode, isInitializeParams, isResponseTo } from '../src/app-rpc.js';
 
 const json = (value: unknown) => JSON.parse(JSON.stringify(value));
 const each = <T>(lists: T[][]): T[][] =>

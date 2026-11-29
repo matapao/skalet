@@ -1,82 +1,53 @@
 // Each sandboxed MCP App has its own display bridge: a mount, one for each document that initializes in the frame. The
 // window answers what is the display's own (ui/initialize, ping, ui/request-display-mode, the frame's size) as MCP Apps'
-// AppBridge answers it, and carries every message to the host, which keeps the connector connection and answers the
-// rest through send(). An app hears what changes in its host context (the theme, the window's language, its frame's
-// width, the type sizes), and is asked to tear down (ui/resource-teardown) before its frame goes. Plain JSON-RPC 2.0
-// (app-rpc.ts): no MCP SDK in the browser.
-import type { ShellEvent } from '../shell.js';
-import { FRAMES_LEAVING, viewOf } from './dom.js';
-import { appFontVariables } from './metrics.js';
+// AppBridge answers it, and carries every other message to the host, which keeps the connector connection and answers
+// it (server/apps.ts) through send(). An app hears what changes in its host context (the theme, the window's language,
+// its frame's width, the host's style variables), and is asked to tear down (ui/resource-teardown) before its frame
+// goes. The frames are the host's own: an iframe it makes for each app, sandboxed without same-origin rights (so its
+// documents have an opaque origin), marked data-app-frame (its id) and data-app-resource (its ui:// address). Plain
+// JSON-RPC 2.0 (app-rpc.ts): no MCP SDK in the browser.
+import { APP_FRAME, APP_RESOURCE, FRAMES_LEAVING } from './frames.js';
+import { appRpcOf, isResponseTo, type AppRpc, type RpcId } from '../app-rpc.js';
 import {
-  APPS_PROTOCOL,
-  LEGACY_APPS_PROTOCOL,
-  appRpcOf,
-  isDisplayMode,
-  isInitializeParams,
-  isResponseTo,
-  type AppRpc,
-  type RpcId,
-} from './app-rpc.js';
+  contextChanges,
+  DISPLAY_METHODS,
+  displayAnswer,
+  HOST_CONTEXT_CHANGED,
+  hostContextOf,
+  INITIALIZE,
+  initializeParams,
+  LOCAL_REQUESTS,
+  localeOf,
+  protocolFor,
+  TEARDOWN,
+  type HostContext,
+} from '../app-display.js';
 
-const hostInfo = { name: 'ui', version: '0.3.0' };
-const hostCapabilities = {
-  serverTools: {},
-  serverResources: {},
-  logging: {},
-  updateModelContext: { text: {} },
-  message: { text: {} },
-  openLinks: {},
-};
-const INITIALIZE = 'ui/initialize',
-  INITIALIZED = 'ui/notifications/initialized',
-  SIZE_CHANGED = 'ui/notifications/size-changed';
-const PING = 'ping',
-  DISPLAY_MODE = 'ui/request-display-mode',
-  HOST_CONTEXT_CHANGED = 'ui/notifications/host-context-changed';
-const TEARDOWN = 'ui/resource-teardown';
-const localRequests = new Set([PING, DISPLAY_MODE]);
-const displayMethods = new Set([INITIALIZE, INITIALIZED, SIZE_CHANGED, ...localRequests]);
-/** The tallest an app's frame is drawn, in CSS pixels: what its host context says, and the most its size-changed sets. */
-const MAX_HEIGHT = 2000;
 /** How long an app has to answer its teardown before its frame goes anyway, in milliseconds. */
 const TEARDOWN_WAIT = 500;
-/** A size an app reports: none, or a finite number. */
-const isSize = (value: unknown) => value === undefined || (typeof value === 'number' && Number.isFinite(value));
 /** To an app's frame. Its document's origin is opaque ('null') and cannot be named as a target, so the target is "*":
  *  the message goes to this frame's own Window and nowhere else, and its contents are not logged. */
 const postToApp = (frame: HTMLIFrameElement, message: unknown) => {
   // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- an app frame's origin is opaque ('null'), which cannot be named; the message goes to this frame's own window only
   frame.contentWindow?.postMessage(message, '*');
 };
-/** The window's language as an app hears it: a BCP 47 tag, in its canonical form; undefined for none, or for what is
- *  not a tag. */
-function localeOf(tag: unknown): string | undefined {
-  if (typeof tag !== 'string' || !tag) return undefined;
-  try {
-    return Intl.getCanonicalLocales(tag)[0];
-  } catch {
-    return undefined;
-  }
-}
 
-/** What an app is told of its host, as MCP Apps' McpUiHostContext has it. */
-type HostContext = {
-  styles?: { variables: Record<string, string> };
-  theme: 'light' | 'dark';
-  displayMode: 'inline';
-  availableDisplayModes: ['inline'];
-  containerDimensions: { width: number; maxHeight: number };
+/** One message of an app's for the host: the frame it came from (its data-app-frame), its ui:// resource, the mount of
+ *  the document that sent it (a frame's next document has another), and the message. */
+export type AppFrameMessage = { frame: string; resource: string; mount: string; msg: AppRpc };
+export type AppFramesOptions = {
+  /** The window's language, a BCP 47 tag ('nb-NO'); without one, the browser's. */
   locale?: string;
-  timeZone: string;
-  platform: 'desktop';
+  /** The host's style variables an app may take up (MCP Apps' host context styles.variables). */
+  styles?: Record<string, string>;
 };
 
-/** The app frames in root, as their MCP Apps bridge. locale: the window's language, a BCP 47 tag ('nb-NO'); without
- *  one, the browser's. */
+/** The app frames in root, as their MCP Apps bridge. The theme is root's data-theme ('light' or 'dark'), else the
+ *  system's. */
 export function connectAppFrames(
   root: HTMLElement,
-  emit: (event: ShellEvent) => void,
-  options: { locale?: string } = {},
+  emit: (message: AppFrameMessage) => void,
+  options: AppFramesOptions = {},
 ) {
   const mounts = new Map<HTMLIFrameElement, ReturnType<typeof mountOf>>();
   const view = root.ownerDocument.defaultView;
@@ -84,12 +55,14 @@ export function connectAppFrames(
   // else the browser's). Its frame's width is the frame's own.
   const darkScheme = view?.matchMedia('(prefers-color-scheme: dark)');
   let locale = localeOf(options.locale),
+    styles = { ...options.styles },
     teardowns = 0;
   const themeNow = (): HostContext['theme'] => {
     const dark = root.dataset.theme ? root.dataset.theme === 'dark' : !!darkScheme?.matches;
     return dark ? 'dark' : 'light';
   };
-  const localeNow = () => locale ?? view?.navigator.language;
+  const localeNow = () => locale ?? localeOf(view?.navigator.language);
+  const now = (frame: HTMLIFrameElement) => ({ theme: themeNow(), locale: localeNow(), width: frame.clientWidth });
   // A mount is the document's that initialized it. Each document in a frame ends its loading with a load event: how many
   // a frame has had, and the last that was a mounted document's own. A document that asks before it loads has its load
   // next; one that loads first has had it. A later load is another document's (a link the person followed, a reload),
@@ -104,7 +77,7 @@ export function connectAppFrames(
   };
   const onLoad = (event: Event) => {
     const frame = event.target as HTMLIFrameElement;
-    if (frame.localName !== 'iframe' || frame.dataset.appPanel === undefined) return;
+    if (frame.localName !== 'iframe' || !frame.hasAttribute(APP_FRAME)) return;
     const frameSeen = seenOf(frame),
       current = mounts.get(frame);
     frameSeen.loads++;
@@ -121,20 +94,14 @@ export function connectAppFrames(
       loadedFirst = frameSeen.loads > frameSeen.claimed;
     const ownLoad = loadedFirst ? frameSeen.loads : frameSeen.loads + 1;
     if (loadedFirst) frameSeen.claimed = ownLoad;
-    const fonts = appFontVariables(root);
     // What the app was told last: at initialize, then as it changes.
-    const hostContext: HostContext = {
-      ...(Object.keys(fonts).length ? { styles: { variables: fonts } } : {}),
-      theme: themeNow(),
-      displayMode: 'inline',
-      availableDisplayModes: ['inline'],
-      containerDimensions: { width: frame.clientWidth, maxHeight: MAX_HEIGHT },
-      locale: localeNow(),
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-      platform: 'desktop',
-    };
+    const hostContext: HostContext = hostContextOf(
+      now(frame),
+      styles,
+      Intl.DateTimeFormat().resolvedOptions().timeZone,
+    );
     // Retain compatibility with deployed apps using the older inline display protocol.
-    const protocolVersion = requestedVersion === LEGACY_APPS_PROTOCOL ? LEGACY_APPS_PROTOCOL : APPS_PROTOCOL;
+    const protocolVersion = protocolFor(requestedVersion);
     const active = () => root.contains(frame) && mounts.get(frame)?.token === token;
     const post = (message: unknown) => {
       if (active()) postToApp(frame, message);
@@ -153,34 +120,23 @@ export function connectAppFrames(
         widths.unobserve(frame);
       },
       /** A display method: answered as AppBridge answers it. */
-      receive({ id, method, params = {} }: AppRpc) {
-        if (id === undefined) {
-          const { width, height } = params;
-          if (method !== SIZE_CHANGED || !isSize(width) || !isSize(height)) return; // other notifications ask nothing of the display
-          if (active() && typeof height === 'number' && height > 0)
-            frame.style.height = `${Math.min(MAX_HEIGHT, Math.max(80, height))}px`;
-        } else if (method === INITIALIZE) reply(id, { protocolVersion, hostCapabilities, hostInfo, hostContext });
-        else if (method === PING) reply(id, {});
-        else if (method === DISPLAY_MODE) {
-          if (isDisplayMode(params.mode))
-            reply(id, { mode: hostContext.displayMode }); // inline is the only mode here
-          else fail(id, -32602, 'Invalid params for ui/request-display-mode: mode: Invalid input');
-        } else fail(id, -32601, 'Method not found'); // a notification's method, sent as a request
+      receive(rpc: AppRpc) {
+        const answer = displayAnswer(rpc, hostContext, protocolVersion);
+        if (!answer) return;
+        if ('height' in answer) {
+          if (active()) frame.style.height = `${answer.height}px`;
+        } else if (rpc.id !== undefined) {
+          if ('result' in answer) reply(rpc.id, answer.result);
+          else fail(rpc.id, answer.error.code, answer.error.message);
+        }
       },
-      setFonts: (variables: Record<string, string>) =>
+      setStyles: (variables: Record<string, string>) =>
         post({ jsonrpc: '2.0', method: HOST_CONTEXT_CHANGED, params: { styles: { variables } } }),
       /** What has changed in its host context since it was told: those fields alone, in one notification. A frame out of
        *  sight has no width to tell; it tells its width again once it is back. */
       retell() {
-        const changed: Partial<HostContext> = {};
-        const theme = themeNow(),
-          language = localeNow(),
-          width = frame.clientWidth;
-        if (theme !== hostContext.theme) changed.theme = theme;
-        if (language !== hostContext.locale) changed.locale = language;
-        if (width > 0 && width !== hostContext.containerDimensions.width)
-          changed.containerDimensions = { width, maxHeight: MAX_HEIGHT };
-        if (!Object.keys(changed).length) return;
+        const changed = contextChanges(hostContext, now(frame));
+        if (!changed) return;
         Object.assign(hostContext, changed);
         post({ jsonrpc: '2.0', method: HOST_CONTEXT_CHANGED, params: changed });
       },
@@ -250,24 +206,18 @@ export function connectAppFrames(
     receive(event: MessageEvent) {
       // An app's frame has no same-origin rights, so its documents have an opaque origin; a message from any other is not an app's.
       if (event.origin !== 'null' || event.data?.jsonrpc !== '2.0') return;
-      const frame = [...root.querySelectorAll<HTMLIFrameElement>('iframe[data-app-panel]')].find(
+      const frame = [...root.querySelectorAll<HTMLIFrameElement>(`iframe[${APP_FRAME}]`)].find(
         (candidate) => candidate.contentWindow === event.source,
       );
-      const resource = frame?.dataset.appResource;
+      const resource = frame?.getAttribute(APP_RESOURCE);
       if (!frame || !resource) return;
       if (mounts.get(frame)?.answered(event.data)) return; // its answer to the window's own request, which is the window's alone
       const rpc = appRpcOf(event.data);
       if (!rpc) return;
       if (rpc.method === INITIALIZE && rpc.id !== undefined) {
         // Early embedded views may omit appInfo or capabilities when asking only for host context.
-        const params = {
-          protocolVersion: APPS_PROTOCOL,
-          appInfo: { name: 'app', version: 'unknown' },
-          appCapabilities: {},
-          ...rpc.params,
-        };
-        rpc.params = params;
-        if (!isInitializeParams(params)) {
+        const params = initializeParams(rpc.params);
+        if (!params) {
           postToApp(frame, {
             jsonrpc: '2.0',
             id: rpc.id,
@@ -275,25 +225,21 @@ export function connectAppFrames(
           });
           return;
         }
+        rpc.params = params;
         mounts.get(frame)?.close();
         mounts.set(frame, mountOf(frame, params.protocolVersion));
         removals.observe(root, { childList: true, subtree: true }); // a frame taken out of the window takes its mount along
       }
       const current = mounts.get(frame);
       if (!current) return;
-      if (displayMethods.has(rpc.method)) current.receive(rpc);
-      if (localRequests.has(rpc.method)) return;
-      emit({
-        type: 'app',
-        view: viewOf(frame) ?? '',
-        panel: frame.dataset.appPanel ?? '',
-        resource,
-        mount: current.token,
-        msg: rpc,
-      });
+      if (DISPLAY_METHODS.has(rpc.method)) current.receive(rpc);
+      if (LOCAL_REQUESTS.has(rpc.method)) return;
+      emit({ frame: frame.getAttribute(APP_FRAME) ?? '', resource, mount: current.token, msg: rpc });
     },
-    setFonts(variables: Record<string, string>) {
-      for (const current of mounts.values()) current.setFonts(variables);
+    /** The host's style variables changed: each app hears them. */
+    setStyles(variables: Record<string, string>) {
+      styles = { ...variables };
+      for (const current of mounts.values()) current.setStyles(styles);
     },
     /** The shell's theme changed: each app hears its new one. */
     themeChanged: retellAll,
@@ -308,13 +254,13 @@ export function connectAppFrames(
       const waits = tearDownIn(within);
       return waits.length ? Promise.all(waits) : undefined;
     },
-    send(view: string, panel: string, message: unknown) {
-      if (!message || typeof message !== 'object' || !('uiMount' in message) || typeof message.uiMount !== 'string')
-        return;
-      const { uiMount, ...rpc } = message;
+    /** The host's answer, or its notification, to the document of that mount in that frame; nothing when that document
+     *  has gone (a frame's next document has a mount of its own). */
+    send(frameId: string, mount: string, message: unknown) {
+      if (!message || typeof message !== 'object') return;
       for (const [frame, current] of mounts) {
-        if (current.token === uiMount && frame.dataset.appPanel === panel && viewOf(frame) === view) {
-          current.post(rpc);
+        if (current.token === mount && frame.getAttribute(APP_FRAME) === frameId) {
+          current.post(message);
           return;
         }
       }

@@ -1,9 +1,9 @@
 {
   "name": "@skalet/ui",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "license": "MIT",
   "type": "module",
-  "description": "UI SDK for browser and Electron. Render task data and expose views, inputs and interactions to an app-owned MCP client.",
+  "description": "Protocol support for agents that drive an app's UI: A2UI surfaces, MCP Apps and an MCP provider, with a per-connector choice of the provider's own app or one registered here. Draws nothing of its own.",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/matapao/skalet.git",
@@ -11,37 +11,24 @@
   },
   "exports": {
     ".": {
-      "types": "./dist/renderer/index.d.ts",
-      "default": "./dist/renderer/index.js"
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
     },
     "./renderer": {
       "types": "./dist/renderer/index.d.ts",
       "default": "./dist/renderer/index.js"
     },
     "./server": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "types": "./dist/server/index.d.ts",
+      "default": "./dist/server/index.js"
     },
     "./app-submission": {
       "types": "./dist/app-submission.d.ts",
       "default": "./dist/app-submission.js"
-    },
-    "./renderer/terminal": {
-      "types": "./dist/renderer/terminal.d.ts",
-      "default": "./dist/renderer/terminal.js"
-    },
-    "./renderer/browser": {
-      "types": "./dist/renderer/browser.d.ts",
-      "default": "./dist/renderer/browser.js"
-    },
-    "./playwright": {
-      "types": "./dist/drivers/playwright.d.ts",
-      "default": "./dist/drivers/playwright.js"
     }
   },
   "files": [
     "dist",
-    "types",
     "patches"
   ],
   "publishConfig": {
@@ -50,19 +37,15 @@
   },
   "scripts": {
     "browsers": "playwright install chromium",
-    "browsers:linux": "playwright install --with-deps chromium",
     "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p .",
     "prepack": "pnpm run build",
     "build:test": "pnpm run build && node -e \"require('node:fs').rmSync('out', { recursive: true, force: true })\" && tsc -p tsconfig.test.json && esbuild out/test/fixtures/app.js --bundle --format=esm --log-level=warning --outfile=out/test/fixtures/app.bundle.js",
     "typecheck": "pnpm run build && tsc -p tsconfig.test.json --noEmit",
-    "lint": "pnpm run build && pnpm --dir .. exec oxlint --type-aware --deny-warnings --report-unused-disable-directives ui/src ui/test ui/scripts ui/examples ui/types ui/vitest.config.ts && pnpm --dir .. exec knip --workspace ui",
+    "lint": "pnpm run build && pnpm --dir .. exec oxlint --type-aware --deny-warnings --report-unused-disable-directives ui/src ui/test ui/scripts ui/examples ui/vitest.config.ts && pnpm --dir .. exec knip --workspace ui",
     "test": "pnpm run build:test && vitest run",
     "test:coverage": "pnpm run build:test && vitest run --coverage",
     "test:package": "node scripts/test-package.mjs",
     "check:package": "node scripts/check-package.mjs"
-  },
-  "peerDependencies": {
-    "playwright": ">=1.40"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "0.18.5",
@@ -82,27 +65,10 @@
   "dependencies": {
     "@a2ui/lit": "0.15.0",
     "@a2ui/web_core": "0.15.0",
-    "@lydell/node-pty": "1.1.0",
     "@modelcontextprotocol/node": "2.1.2",
     "@modelcontextprotocol/server": "2.4.0",
-    "@xterm/addon-fit": "0.11.0",
-    "@xterm/addon-serialize": "0.14.0",
-    "@xterm/headless": "6.0.0",
-    "@xterm/xterm": "6.0.0",
-    "axe-core": "4.14.0",
-    "chart.js": "4.6.1",
-    "echarts": "6.1.0",
-    "fflate": "0.8.3",
     "lit": "3.3.3",
-    "monaco-editor": "0.58.0-dev-20261109",
-    "pdfjs-dist": "6.5.438",
-    "three": "0.187.0",
     "zod": "4.6.7"
-  },
-  "peerDependenciesMeta": {
-    "playwright": {
-      "optional": true
-    }
   },
   "engines": {
     "node": ">=22",

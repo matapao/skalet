@@ -221,7 +221,7 @@ jobs:
           node-version-file: .nvmrc
       # The repository's tools lint the UI: its lint runs the root's oxlint.
       - run: pnpm install --frozen-lockfile
-      - name: Typecheck, lint and test in Node and Chromium, with the coverage floors; the packed SDK in a consumer
+      - name: Typecheck, lint and test in Node and Chromium (the renderer), with the coverage floors; the packed SDK in a consumer
         working-directory: ui
         run: |
           pnpm install --frozen-lockfile
@@ -301,34 +301,6 @@ jobs:
           pnpm lint
           pnpm test:coverage
           pnpm build
-
-  # Linux: terminals (node-pty), shells and file watching differ there. Not yet required: it tells, and turns required
-  # (into the Checks job's needs) once it has passed.
-  ui-linux:
-    name: UI on Linux (not yet required)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    continue-on-error: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - run: sudo apt-get update && sudo apt-get install -y zsh
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - run: pnpm install --frozen-lockfile
-      - name: Typecheck, lint and test; the packed SDK; the provider
-        working-directory: ui
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm browsers:linux
-          pnpm typecheck
-          pnpm lint
-          pnpm test
-          pnpm test:package
-          node --test scripts/test-runtime.mjs
 
   checks:
     name: Checks

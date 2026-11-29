@@ -1,10 +1,10 @@
 // Dependency lockfiles belong to the host, so some hosts load stock Zod 3 through A2UI, whose bounded arrays check
-// every member before their bound (GHSA-mrhx-c7xc-m3w5; this workspace patches its own copy, patches/). The UI's own
-// drawing needs no more than surface-limits.ts: every surface is bounded before A2UI parses it, and neither A2UI's
-// schemas nor the UI's components bound an array. A host that extends the shared catalog with bounded schemas of its
-// own does, and the renderer backports the gate to the array parser of A2UI's Zod when it starts (mountShell,
-// mountWorkspace, and every draw), not when it is imported: importing the renderer leaves the host's Zod as it is.
-// A2UI 0.15 represents JSON collections as arrays and never constructs a Zod Set schema.
+// every member before their bound (GHSA-mrhx-c7xc-m3w5; this workspace patches its own copy, patches/). Drawing A2UI's
+// basic catalog needs no more than surface-limits.ts: every batch of messages is bounded before A2UI parses it, and
+// A2UI's own schemas bound no array. A catalog a host registers with bounded schemas of its own does, and the renderer
+// backports the gate to the array parser of A2UI's Zod when a surface is mounted (mountSurface), not when it is
+// imported: importing the renderer leaves the host's Zod as it is. A2UI 0.15 represents JSON collections as arrays and
+// never constructs a Zod Set schema.
 import { DynamicStringSchema } from '@a2ui/web_core/v0_9';
 import { addIssueToContext, INVALID, type ParseContext, type ParseInput, type ParseReturnType } from 'zod/v3';
 

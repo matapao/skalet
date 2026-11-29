@@ -1,53 +1,47 @@
 // Run the public provider on the consumer's Node, including versions older than our build tools.
 import assert from 'node:assert/strict';
-import { existsSync } from 'node:fs';
 import test from 'node:test';
-import { memoryResults, startUi } from '@skalet/ui/server';
+import { BASIC_CATALOG, surfaceOf } from '@skalet/ui';
+import { startUi } from '@skalet/ui/server';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 
-test('a host can show a tool result and read its layout over MCP', async (t) => {
-  const provider = await startUi();
-  const clients = [];
-  let task;
+test("an agent sends a surface over MCP, and reads the person's action back", async (t) => {
+  const provider = await startUi({ mcpTokenIn: 'header' });
+  const client = new Client({ name: 'runtime-check', version: '1' });
   t.after(async () => {
     try {
-      await Promise.all(clients.map((client) => client.close()));
+      await client.close();
     } finally {
       await provider.close();
     }
-    assert.equal(existsSync(task.dir), false, "the session's temporary folder goes with it");
   });
-  async function connect(endpoint) {
-    const client = new Client({ name: 'runtime-check', version: '1' });
-    clients.push(client);
-    await client.connect(
-      new StreamableHTTPClientTransport(new URL(endpoint.url), {
-        requestInit: { headers: endpoint.headers },
-      }),
-    );
-    return client;
-  }
-
-  const results = memoryResults();
-  const views = [];
-  task = provider.open({ results }, { onView: (view) => views.push(view) });
-  assert.ok(existsSync(task.dir));
-  const row = results.add({ server: 'inventory', tool: 'list', value: [{ quantity: 7 }] });
-  task.result(row.id);
-  const ui = await connect(task.mcpServer);
-  const shown = await ui.callTool({
-    name: 'show_view',
-    arguments: { name: 'inventory', title: 'Inventory', panels: [{ card: 'table', from: row.id }] },
-  });
-  assert.ok(!shown.isError, JSON.stringify(shown.content));
-  assert.equal(views.at(-1)?.name, 'inventory');
-
-  const coordinator = await connect(task.layoutMcpServer);
-  assert.deepEqual(
-    (await coordinator.listTools()).tools.map((tool) => tool.name),
-    ['read_layout'],
+  const changes = [];
+  const session = provider.open({ onSurface: (change) => changes.push(change) });
+  await client.connect(
+    new StreamableHTTPClientTransport(new URL(session.mcpServer.url), {
+      requestInit: { headers: session.mcpServer.headers },
+    }),
   );
-  const layout = await coordinator.callTool({ name: 'read_layout', arguments: {} });
-  assert.ok(!layout.isError, JSON.stringify(layout.content));
-  assert.equal(JSON.parse(layout.content[0].text).paneCount, 1);
+  const sent = await client.callTool({
+    name: 'a2ui_send',
+    arguments: { messages: surfaceOf('hello', BASIC_CATALOG, [{ id: 'root', component: 'Text', text: 'Hi' }]) },
+  });
+  assert.ok(!sent.isError, JSON.stringify(sent.content));
+  assert.deepEqual(
+    changes.at(-1)?.surfaces.map((s) => s.surfaceId),
+    ['hello'],
+  );
+  const action = {
+    version: 'v0.9',
+    action: {
+      name: 'ok',
+      surfaceId: 'hello',
+      sourceComponentId: 'root',
+      timestamp: new Date(0).toISOString(),
+      context: {},
+    },
+  };
+  assert.equal(session.deliver(action), undefined);
+  const read = await client.callTool({ name: 'a2ui_read', arguments: {} });
+  assert.deepEqual(JSON.parse(read.content[0].text), { messages: [action], dropped: 0 });
 });

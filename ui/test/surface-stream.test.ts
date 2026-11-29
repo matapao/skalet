@@ -1,24 +1,21 @@
-// A view as a stream of A2UI messages: each showing sends only what changed (the components that changed, the data at
+// A surface as a stream of A2UI messages: each change sends only what changed (the components that changed, the data at
 // the places that changed), and a stock A2UI processor, validating strictly, makes from that stream exactly the surface
-// of the last showing. A surface that drops a component is made again, since A2UI deletes no component. All synthetic.
+// of the last state. A surface that drops a component is made again, since A2UI deletes no component. All synthetic.
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
 import fc from 'fast-check';
-import { startUi, memoryResults, type Shown } from '../src/index.js';
 import {
   applyMessages,
   dataWrites,
-  renamed,
+  messagesOf,
   sameJson,
   stateOf,
   surfaceDelta,
+  surfaceIdOf,
+  surfacesAfter,
   type SurfaceState,
 } from '../src/surface-stream.js';
-import { UI_CATALOG } from '../src/catalog-id.js';
-import { mcpClient } from './helpers.js';
+import { BASIC_CATALOG, surfaceOf } from '../src/catalog-id.js';
 import { byId, heldOf, stockProcessor } from './stock-a2ui.js';
 
 function state(s: SurfaceState | undefined): SurfaceState {
@@ -76,7 +73,7 @@ test('applying the writes of a change to the model before gives the model after,
     fc.property(model, model, (before, next) => {
       const at = {
         surfaceId: 's',
-        catalogId: UI_CATALOG,
+        catalogId: BASIC_CATALOG,
         components: [{ id: 'root', component: 'Column', children: [] }],
       };
       const after = applyMessages(
@@ -92,7 +89,7 @@ test('applying the writes of a change to the model before gives the model after,
 test('a surface that drops a component, or changes its catalog, is deleted and made again; one that changes nothing sends nothing', () => {
   const at: SurfaceState = {
     surfaceId: 'v',
-    catalogId: UI_CATALOG,
+    catalogId: BASIC_CATALOG,
     components: [
       { id: 'root', component: 'Column', children: ['a', 'b'] },
       { id: 'a', component: 'Text', text: 'A' },
@@ -118,91 +115,100 @@ test('a surface that drops a component, or changes its catalog, is deleted and m
   assert.equal(surfaceDelta(at, { ...at, catalogId: 'other' })[0].deleteSurface !== undefined, true);
 });
 
-test('a view shown, sorted, grown, given a panel and losing it, as a stream: a stock processor validating strictly makes each showing exactly', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'surface-stream-'));
-  const results = memoryResults(dir);
-  const customers = results.add({
-    server: 'crm',
-    tool: 'list_customers',
-    value: [
-      { customer: 'Havgap Media', city: 'Bergen', amount: 31050 },
-      { customer: 'Brattli Verksted', city: 'Voss', amount: 19800 },
-    ],
-  }).id;
-  const more = results.add({
-    server: 'crm',
-    tool: 'list_customers',
-    value: [
-      { customer: 'Havgap Media', city: 'Bergen', amount: 31050 },
-      { customer: 'Brattli Verksted', city: 'Voss', amount: 19800 },
-      { customer: 'Fjord Bakeri', city: 'Odda', amount: 4200 },
-    ],
-  }).id;
-  const uiKit = await startUi({ waitMs: 300 });
-  const shown: Shown[] = [];
-  const ui = uiKit.open({ results, dir }, { onView: (v) => shown.push(v) });
-  const { mcp, json } = await mcpClient(ui.url);
-  try {
-    const table = { id: 'cust', card: 'table', from: customers, title: 'Customers' };
-    await json('show_view', { name: 'crm', title: 'Customers', panels: [table] });
-    await json('act_in_view', { view: 'crm', action: 'sort', panel: 'cust', field: 'amount', dir: 'asc' });
-    await json('show_view', { name: 'crm', title: 'Customers', panels: [{ ...table, from: more }] });
-    await json('show_view', {
-      name: 'crm',
-      title: 'Customers',
-      panels: [
-        { ...table, from: more },
-        { id: 'n', card: 'kpi', from: more, value: 'sum(amount)', title: 'Total' },
-      ],
-      suggestions: [{ label: 'Who owes most?', prompt: 'Who owes most?' }],
-    });
-    await json('show_view', { name: 'crm', title: 'Customers', panels: [{ ...table, from: more }] });
-    const showings = shown.filter((v) => v.name === 'crm');
-    assert.ok(showings.length >= 5, `${showings.length} showings`);
-    for (const which of ['wide', 'compact'] as const) {
-      const id = which === 'wide' ? 'crm' : 'crm~compact';
-      const states = showings.map((v) => renamed(state(stateOf(v[which])), id));
-      const processor = stockProcessor(states.flatMap((s) => s.components.map((c) => String(c.component))));
-      let before: SurfaceState | undefined,
-        sent = 0,
-        whole = 0;
-      const kinds: string[][] = [];
-      for (const next of states) {
-        const messages = surfaceDelta(before, next);
-        kinds.push(messages.map((m) => Object.keys(m).find((k) => k !== 'version')!));
-        sent += JSON.stringify(messages).length;
-        whole += JSON.stringify(next).length;
-        processor.processMessages(messages); // throws on anything strict A2UI refuses
-        const held = heldOf(processor, id)!;
-        assert.deepEqual(
-          held.components,
-          Object.fromEntries(next.components.map((c) => [c.id, c])),
-          `${which}: the components of the showing`,
-        );
-        assert.ok(sameJson(held.data, next.data ?? {}), `${which}: the data of the showing`);
-        assert.deepEqual(
-          byId(applyMessages(before, messages, id)),
-          byId(next),
-          `${which}: a window's own state follows the stream (${kinds.length})`,
-        );
-        before = next;
-      }
-      assert.deepEqual(kinds[0], ['createSurface', 'updateComponents', 'updateDataModel'], `${which}: made once`);
-      assert.ok(
-        !kinds[1].includes('createSurface') && kinds[1].includes('updateDataModel'),
-        `${which}: a sort sends data, not a new surface: ${kinds[1].join(', ')}`,
-      );
-      assert.ok(!kinds[2].includes('createSurface'), `${which}: a row more is data: ${kinds[2].join(', ')}`);
-      assert.ok(
-        !kinds[3].includes('createSurface'),
-        `${which}: a panel added is components added: ${kinds[3].join(', ')}`,
-      );
-      assert.equal(kinds[4][0], 'deleteSurface', `${which}: a panel gone makes the surface again`);
-      assert.ok(sent < whole, `${which}: the stream is smaller than the showings: ${sent} of ${whole}`);
-    }
-  } finally {
-    await mcp.close();
-    ui.close();
-    await uiKit.close();
+test('a list of customers made, sorted, grown, given a total and losing it, as a stream: a stock processor validating strictly makes each state exactly', () => {
+  const rows = [
+    { customer: 'Havgap Media', city: 'Bergen', amount: 31050 },
+    { customer: 'Brattli Verksted', city: 'Voss', amount: 19800 },
+  ];
+  const list = [
+    { id: 'root', component: 'Column', children: ['title', 'rows'] },
+    { id: 'title', component: 'Text', text: 'Customers', variant: 'h2' },
+    { id: 'rows', component: 'List', children: { componentId: 'row', path: '/rows' } },
+    { id: 'row', component: 'Text', text: { path: 'customer' } },
+  ];
+  const withTotal = [
+    { id: 'root', component: 'Column', children: ['title', 'rows', 'total'] },
+    ...list.slice(1),
+    { id: 'total', component: 'Text', text: { path: '/total' } },
+  ];
+  const at = (components: Record<string, unknown>[], data: Record<string, unknown>): SurfaceState =>
+    state(stateOf(surfaceOf('crm', BASIC_CATALOG, components, data)));
+  const sorted = [...rows].sort((a, b) => a.amount - b.amount);
+  const grown = [...sorted, { customer: 'Fjord Bakeri', city: 'Odda', amount: 4200 }];
+  const states = [
+    at(list, { rows }),
+    at(list, { rows: sorted }),
+    at(list, { rows: grown }),
+    at(withTotal, { rows: grown, total: '55 050' }),
+    at(list, { rows: grown }),
+  ];
+  const processor = stockProcessor([]);
+  let before: SurfaceState | undefined,
+    sent = 0,
+    whole = 0;
+  const kinds: string[][] = [];
+  for (const next of states) {
+    const messages = surfaceDelta(before, next);
+    kinds.push(messages.map((m) => Object.keys(m).find((k) => k !== 'version')!));
+    sent += JSON.stringify(messages).length;
+    whole += JSON.stringify(messagesOf(next)).length;
+    processor.processMessages(structuredClone(messages) as never); // throws on anything strict A2UI refuses (and writes into what it is given)
+    const held = heldOf(processor, 'crm')!;
+    assert.deepEqual(held.components, Object.fromEntries(next.components.map((c) => [c.id, c])), 'the components');
+    assert.ok(sameJson(held.data, next.data ?? {}), 'the data');
+    assert.deepEqual(byId(applyMessages(before, messages, 'crm')), byId(next), `the state follows (${kinds.length})`);
+    before = next;
   }
+  assert.deepEqual(kinds[0], ['createSurface', 'updateComponents', 'updateDataModel'], 'made once');
+  assert.ok(
+    kinds[1]?.every((k) => k === 'updateDataModel'),
+    `a sort is data: ${kinds[1]?.join(', ')}`,
+  );
+  assert.ok(!kinds[2].includes('createSurface'), `a row more is data: ${kinds[2].join(', ')}`);
+  assert.ok(!kinds[3].includes('createSurface'), `a total added is components added: ${kinds[3].join(', ')}`);
+  assert.equal(kinds[4][0], 'deleteSurface', 'a component gone makes the surface again');
+  assert.ok(sent < whole, `the stream is smaller than the states: ${sent} of ${whole}`);
+});
+
+test("a surface's creation keeps what else it said (its theme, sendDataModel): a state made again says it too, and a change of it makes the surface again", () => {
+  const made = [
+    {
+      version: 'v0.9',
+      createSurface: {
+        surfaceId: 's',
+        catalogId: BASIC_CATALOG,
+        theme: { primaryColor: '#123456' },
+        sendDataModel: true,
+      },
+    },
+    {
+      version: 'v0.9',
+      updateComponents: { surfaceId: 's', components: [{ id: 'root', component: 'Text', text: 'hi' }] },
+    },
+  ];
+  const s = state(applyMessages(undefined, made));
+  assert.deepEqual(s.created, { theme: { primaryColor: '#123456' }, sendDataModel: true });
+  assert.deepEqual(messagesOf(s)[0], made[0]);
+  assert.deepEqual(stateOf(made), s);
+  const kinds = surfaceDelta(s, { ...s, created: { sendDataModel: false } }).map((m) => Object.keys(m)[1]);
+  assert.deepEqual(kinds, ['deleteSurface', 'createSurface', 'updateComponents']);
+  assert.equal(stateOf([{ version: 'v0.9', updateComponents: { surfaceId: 's', components: [] } }]), undefined);
+});
+
+test('messages for many surfaces apply each to its own; a surface deleted leaves the map; a message naming none is passed over', () => {
+  const two = [
+    ...surfaceOf('a', BASIC_CATALOG, [{ id: 'root', component: 'Text', text: 'A' }]),
+    ...surfaceOf('b', BASIC_CATALOG, [{ id: 'root', component: 'Text', text: 'B' }], { n: 1 }),
+  ];
+  const after = surfacesAfter(new Map(), [...two, { version: 'v0.9', note: 'none' }]);
+  assert.deepEqual([...after.keys()], ['a', 'b']);
+  assert.deepEqual(after.get('b')?.data, { n: 1 });
+  const fewer = surfacesAfter(after, [
+    { version: 'v0.9', deleteSurface: { surfaceId: 'a' } },
+    { version: 'v0.9', updateDataModel: { surfaceId: 'b', path: '/n', value: 2 } },
+  ]);
+  assert.deepEqual([...fewer.keys()], ['b']);
+  assert.deepEqual(fewer.get('b')?.data, { n: 2 });
+  assert.deepEqual([...after.keys()], ['a', 'b'], 'the map given is left as it was');
+  assert.equal(surfaceIdOf({ version: 'v0.9' }), undefined);
 });

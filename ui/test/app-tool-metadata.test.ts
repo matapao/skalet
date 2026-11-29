@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { canSubmitApp } from '../src/apps.js';
+import { canSubmitApp } from '../src/mcp-apps.js';
 import { resourceOf, toolResourceUri, toolVisibleTo } from '../src/index.js';
 
 const uri = 'ui://connector/form';

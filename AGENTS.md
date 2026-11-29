@@ -4,8 +4,8 @@ Skalet is a host for web apps. It is one Go binary (Go 1.27, standard library on
 TypeScript in `web/`, built with esbuild and embedded; the Electron shell in `desktop/`; the sidebar's engine in
 `engine/`, a Node service with Skalet's core inside, bundled and embedded; `sdk/` (`skalet`), the SDK apps build with,
 which brings in two libraries, each also usable alone: `core/` (`@skalet/core`: an agent runtime's MCP gateway, with grants, delegation, an audit log in SQLite
-and an approval inbox for what leaves the host) and `ui/` (`@skalet/ui`: UI sessions, an MCP provider and a page host
-for a Node backend or an Electron main process, and a renderer on A2UI's Lit renderer for a browser or a window).
+and an approval inbox for what leaves the host) and `ui/` (`@skalet/ui`: protocol support only, for agents that drive
+an app's UI: A2UI, MCP Apps and an MCP provider, with nothing drawn of its own).
 `desktop/`, `engine/`, `core/`, `ui/` and `sdk/` are pnpm projects of their own. The tooling runs on Node 26 and pnpm 12. No
 framework. This file is for the people and coding agents who change Skalet.
 
@@ -29,10 +29,10 @@ framework. This file is for the people and coding agents who change Skalet.
   In `engine/`: `pnpm typecheck`, `pnpm lint` and `pnpm test` (its bundle's tests wait for `pnpm build`). In `core/`:
   `pnpm typecheck`, `pnpm lint`, `pnpm test` (node:test on `dist/`) and `pnpm check:package` (publint, attw). In `ui/`:
   `pnpm typecheck`, `pnpm lint`, `pnpm test` (Vitest in Node and Chromium; files in random order, its seed printed,
-  `--sequence.seed=<seed>` to rerun; the tests in a file share a session and keep their order), `pnpm test:package`
-  (the packed SDK in a browser consumer), `pnpm check:package`, and `node --test scripts/test-runtime.mjs` after a
-  build, on Node 22.0.0 and 24 (`engines.node`). Their floors: the core's 80/70/75; the UI's lines 68, branches 64,
-  functions 69 as measured (`vitest.config.ts`): raise them, never lower them. In `sdk/`: `pnpm typecheck`,
+  `--sequence.seed=<seed>` to rerun; the tests in a file keep their order), `pnpm test:package` (the packed SDK in a
+  browser consumer), `pnpm check:package`, and `node --test scripts/test-runtime.mjs` after a build, on Node 22.0.0
+  and 24 (`engines.node`). Their floors: the core's 80/70/75; the UI's lines 78, branches 79, functions 85 as measured
+  (`vitest.config.ts`): raise them, never lower them. In `sdk/`: `pnpm typecheck`,
   `pnpm lint`, `pnpm test` (Node runs its TypeScript as it is) and `pnpm build`; `test/sdk.test.ts` runs an app on it in
   a real Skalet.
 - Tests are deterministic. They run in random order with the seed printed; rerun one with
@@ -71,7 +71,7 @@ framework. This file is for the people and coding agents who change Skalet.
 | `web/spaces`, `web/net`                  | `/.skalet/spaces.js`, the browser SDK with its solo space; `/.skalet/net.js`                                   |
 | `desktop/`                               | the Electron shell                                                                                             |
 | `core/`                                  | `@skalet/core`: `createApp`, runs, calls, the inbox and store (`src/`); `runtime/`: Claude Code and Codex runs |
-| `ui/`                                    | `@skalet/ui`: the provider, sessions and page host (`src/`), card kinds, views, the renderer; `examples/`      |
+| `ui/`                                    | `@skalet/ui`: A2UI, MCP Apps, the per-connector choice (`src/`); `renderer/`, `server/`; `examples/`           |
 | `sdk/`                                   | `skalet`: `skaletApp()` (`src/app.ts`), and `skalet/core/…` and `skalet/ui/…`, each a subpath of theirs        |
 | `skills/`                                | what agents read to build on Skalet (`spaces/`), embedded and served by the MCP door                           |
 | `examples/`                              | small apps the tests install                                                                                   |
@@ -139,12 +139,18 @@ The core keeps these invariants, each with its test:
 6. An agent SDK updated: `agentVersions` in `limits.ts` becomes its agent's version; each feature Codex's
    `codex features list` turns on is read in its source and decided on in `codex-features.ts`.
 
-The UI keeps Node built-ins and Electron out of its browser entry, and runs its provider in the host's backend or
-main process: the host owns the runtime, credentials, model, execution policy, device permissions and cancellation.
-`mountShell` is a component a host mounts in its own window. Prettier leaves lit's `html` and `css` templates alone
-(their whitespace is text). A2UI's Zod advisory GHSA-mrhx-c7xc-m3w5 is covered by `ui/patches/` and the renderer's
-guard (`withinSurfaceLimits`, `guardA2uiArrays`); accepted advisories, with reasons and expiry, are in
-`ui/osv-scanner.toml`.
+The UI is protocol support only: MCP, MCP Apps and A2UI, as their specifications define them, and no UI element of
+its own (no shell, views, cards or theme). An agent drives an app's window through it in a standard way, and the app
+owns its data model, its flow and its look. `startUi` serves each session's agent A2UI over MCP (`a2ui_capabilities`,
+`a2ui_send`, `a2ui_read`, `a2ui_surfaces`); `mountSurface` draws those surfaces with A2UI's own Lit renderer, the
+basic catalog after the host's own catalogs; `connectAppFrames` and `fromApp` host a connector's MCP Apps over the
+host's own connection. For each connector the app chooses which UI its calls show (`uiForCall`): the provider's own
+MCP App (`'native'`, the default), one it registered with skalet/ui (`{ registered: id }`, an MCP App it ships or an
+A2UI surface), or none (`'off'`); the choices are the app's data. The UI keeps Node built-ins and Electron out of its
+browser entries, and runs its provider in the host's backend or main process: the host owns the runtime,
+credentials, model, execution policy, device permissions and cancellation. A2UI's Zod advisory GHSA-mrhx-c7xc-m3w5 is
+covered by `ui/patches/` and the bounds before A2UI parses anything (`withinSurfaceLimits`, `guardA2uiArrays`);
+accepted advisories, with reasons and expiry, are in `ui/osv-scanner.toml`.
 
 Extending Spaces: most additions are plug-ins, and the scenarios in `test/scenarios/` are the bar every lane and
 transport passes.
