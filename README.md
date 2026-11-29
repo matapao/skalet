@@ -3,7 +3,7 @@
 [![Checks](https://github.com/matapao/skalet/actions/workflows/checks.yml/badge.svg)](https://github.com/matapao/skalet/actions/workflows/checks.yml)
 [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/matapao/skalet/badge)](https://scorecard.dev/viewer/?uri=github.com/matapao/skalet)
 
-Skalet is a host for apps: you install apps into a Skalet and use them in its desktop app. A Skalet runs on your own
+Skalet is a host for web apps: you install apps into a Skalet and use them in its desktop app. A Skalet runs on your own
 computer, where the desktop app starts it, or on another one, without a screen of its own. Guests reach the apps you
 share in a browser. It is one Go binary with no dependencies beyond Go's standard library. Node is needed only for apps
 that are Node services, and for the sidebar's engine.
