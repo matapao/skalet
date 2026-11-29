@@ -21,6 +21,6 @@ func openBrowser(ctx context.Context, target string) {
 		opener = []string{"rundll32.exe", "url.dll,FileProtocolHandler"}
 	}
 	// The program is one of the three fixed openers; target is Skalet's own loopback address.
-	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- fixed openers, Skalet's own address
 	_ = exec.CommandContext(context.WithoutCancel(ctx), opener[0], append(opener[1:], target)...).Start() // #nosec G204 -- fixed programs, our own address
 }

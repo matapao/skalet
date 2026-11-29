@@ -28,6 +28,7 @@ func FindNode(ctx context.Context) (Node, bool) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
 	// #nosec G204 -- the Node the owner's system or shell names
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- the Node the owner's system or shell names, asked its version
 	cmd := exec.CommandContext(ctx, node.Program, "-p", "process.versions.node")
 	cmd.Env = append(os.Environ(), node.Env()...)
 	out, err := cmd.Output()

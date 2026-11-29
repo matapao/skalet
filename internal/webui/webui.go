@@ -73,5 +73,6 @@ func Serve(w http.ResponseWriter, r *http.Request, name string) {
 		return
 	}
 	// Not XSS: embedded files with their own content type, nosniff and a CSP.
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- the request only picks which embedded file to send
 	_, _ = w.Write(file.Bytes) // #nosec G705 -- the request only picks which embedded file to send
 }

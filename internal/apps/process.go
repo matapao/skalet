@@ -19,6 +19,7 @@ type process struct {
 func spawn(ctx context.Context, program string, args []string, dir string, env []string, log io.Writer) (*process, error) {
 	// The program is the app's own, as its manifest names it; installing an app is installing software. Stop ends
 	// it, never the context: a run outlives the request that started it.
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- the installed app's own program: installing an app is installing software
 	cmd := exec.CommandContext(context.WithoutCancel(ctx), program, args...) // #nosec G204 G702 -- the installed app's program
 	cmd.Dir = dir
 	cmd.Env = env

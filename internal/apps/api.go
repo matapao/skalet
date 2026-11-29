@@ -66,6 +66,7 @@ func Routes(l *launcher.Launcher, m *Manager) {
 		}
 		w.Header().Set("content-type", "text/plain; charset=utf-8")
 		w.Header().Set("cache-control", "no-store")
+		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- plain text with nosniff, never HTML
 		_, _ = w.Write(data) // #nosec G705 -- plain text with nosniff
 	})
 	l.Handle("GET /api/apps/{id}/icon", func(w http.ResponseWriter, r *http.Request) {

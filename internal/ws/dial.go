@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// Dial opens a WebSocket to a ws:// address, offering protocols in order and sending origin ("" sends none). It is
+// Dial opens a WebSocket to a plain (ws scheme) address, offering protocols in order and sending origin ("" sends none). It is
 // the client side, for tests and for one Skalet reaching another: plain ws only, as Skalet's fronts speak it.
 func Dial(ctx context.Context, address, origin string, protocols []string, readLimit int64) (*Conn, error) {
 	return DialHeader(ctx, address, origin, protocols, readLimit, nil)
@@ -25,6 +25,7 @@ func Dial(ctx context.Context, address, origin string, protocols []string, readL
 func DialHeader(ctx context.Context, address, origin string, protocols []string, readLimit int64, header http.Header) (*Conn, error) {
 	target, err := url.Parse(address)
 	if err != nil || target.Scheme != "ws" {
+		// nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- Skalet's fronts speak plain HTTP on loopback and the LAN; this client speaks to them
 		return nil, errors.New("dial a ws:// address")
 	}
 	conn, err := (&net.Dialer{Timeout: 5 * time.Second}).DialContext(ctx, "tcp", target.Host)

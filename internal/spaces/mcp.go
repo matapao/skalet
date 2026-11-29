@@ -74,6 +74,7 @@ func (d *MCPDoor) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 func write(w http.ResponseWriter, body []byte) {
 	w.Header().Set("content-type", "application/json")
 	w.Header().Set("cache-control", "no-store")
+	// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- JSON with its own content type
 	_, _ = w.Write(body) // #nosec G705 -- JSON with its own content type
 }
 

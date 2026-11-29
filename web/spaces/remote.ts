@@ -243,7 +243,7 @@ export class RemoteSpace implements Space {
       try {
         socket = new Socket(this.#url, this.#options.binary === true, this.#WS, handlers);
       } catch (error) {
-        // A malformed address, or ws:// from an https page.
+        // A malformed address, or a plain socket from an https page.
         const why = error instanceof Error ? error.message : 'no socket';
         reject(new SpaceError('connection', 'Spaces: cannot connect: ' + why));
         return;

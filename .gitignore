@@ -16,7 +16,7 @@ bin/
 .skalet/
 service.json
 auth.json
-runtimes/
+/runtimes/
 
 # The desktop app's builds.
 desktop/dist/

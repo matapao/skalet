@@ -6,6 +6,7 @@ import type { Write } from './tables.js';
 // surrogate code points, separators, what Unicode says shows nothing at all (variation selectors, which can carry a
 // byte each after any character, and fillers), and the symbols drawn blank: the empty braille cell and the null notehead.
 const INVISIBLE = '[\\p{C}\\p{Z}\\p{Default_Ignorable_Code_Point}\\u2800\\u{1D159}]';
+// nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- built from constants only: the characters that show, two literals below
 const invisibleBut = (shown: string) => new RegExp(`(?![${shown}])${INVISIBLE}`, 'gu');
 // In the packet's content, laid out in lines, the plain space, tab, newline and carriage return show; in a file's name
 // or media type, on one line, only the plain space does.

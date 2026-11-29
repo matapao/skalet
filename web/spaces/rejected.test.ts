@@ -55,6 +55,7 @@ test('a space without rules has nowhere to send an act: it is forbidden', async 
 
 test('Skalet rejects an act at or below the member’s ack as stale', async (t) => {
   const { server, opened } = setup(t, { rules: 'shared-state-v1' });
+  // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- a test, against a stand-in server
   const ws = new server.WebSocket('ws://app.test/.skalet/spaces', ['skalet.spaces.v1.json']);
   const got: Record<string, unknown>[] = [];
   ws.onmessage = (event) => got.push(JSON.parse(event.data as string) as Record<string, unknown>);

@@ -23,6 +23,7 @@ export type Start =
   | { existing: true; skalet: string; launcher: string; pid: number };
 
 function matcher(pattern: string) {
+  // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- PATTERNS only, the schema's own constants
   const expression = new RegExp(pattern, 'u');
   return (value: unknown): value is string => typeof value === 'string' && expression.test(value);
 }

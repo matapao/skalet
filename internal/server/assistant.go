@@ -158,6 +158,7 @@ func (s *Server) assistantTurn(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
+			// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- server-sent events, text/event-stream with nosniff, never HTML
 			_, _ = w.Write(event.raw)
 			flush()
 			if event.name == "done" {

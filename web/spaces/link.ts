@@ -40,6 +40,7 @@ function origin(link: string): { protocol: string; host: string } {
 
 export function socketUrl(link: string): string {
   const o = origin(link);
+  // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- the page's own scheme: wss from an https page, plain only from a plain page (Skalet's fronts on loopback and the LAN)
   return (o.protocol === 'https:' ? 'wss://' : 'ws://') + o.host + PATH;
 }
 

@@ -129,10 +129,12 @@ func (h *Runtimes) command(ctx context.Context, program string, args, env []stri
 		if !ok {
 			return nil, errors.New(filepath.Base(program) + " here is npm's, which runs on Node, and this device has none")
 		}
+		// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- the runtime's own program, on the apps' Node
 		cmd := exec.CommandContext(ctx, node, append([]string{real}, args...)...) // #nosec G204 -- the runtime's own program, on the apps' Node
 		cmd.Env = slices.Concat(env, nodeEnv)
 		return cmd, nil
 	}
+	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- the runtime's own program, where its installers put it or the owner showed it
 	cmd := exec.CommandContext(ctx, real, args...) // #nosec G204 -- the runtime's own program, where its installers put it or the owner showed it
 	cmd.Env = env
 	return cmd, nil

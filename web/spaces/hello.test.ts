@@ -27,6 +27,7 @@ test('the hello carries the link’s invite, the features and the client; its re
   const { server, opened, join } = setup(t, { rules: 'shared-state-v1' });
   const space = await join({ name: 'Kari' });
   const socket = newest(server.sockets);
+  // nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- a test: the address a plain HTTP page connects to
   assert.equal(socket.url, 'ws://app.test/.skalet/spaces');
   assert.equal(socket.protocol, 'skalet.spaces.v1.json');
   assert.deepEqual(texts(socket.sent)[0], {

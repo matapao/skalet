@@ -127,6 +127,7 @@ test('the parent takes a handshake only from its frame’s window, and a frame t
   };
   const end = spaces.bridge(w.element, host);
   t.after(end);
+  // nosemgrep: javascript.browser.security.wildcard-postmessage-configuration.wildcard-postmessage-configuration -- a test: a stranger's frame posting to anyone, which the bridge must refuse
   w.parentFor(stranger).postMessage({ 'skalet.spaces': 'hello', version: 1, doc: 'x' }, '*', [port2]);
   const framed = await joining;
   await wait(20);
