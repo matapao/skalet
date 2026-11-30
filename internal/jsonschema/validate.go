@@ -93,15 +93,49 @@ func Equal(a, b any) bool {
 	return a == b
 }
 
-// Validate checks a value decoded by Decode and returns the first failure as a *Failure.
+// The limits of checking one value, each with its reason. The SDK's validator (sdk/src/schema.ts) counts the same way,
+// to the same limits.
+const (
+	// validationSteps bounds the schemas applied to a value and its parts, each one a step. A tool's input, within
+	// apps.ToolInputMax, holds at most about half a million values, each checked by a schema or a few; anyOf and oneOf
+	// within each other can multiply that without end, and a schema that needs more steps than this is one no input is
+	// held to.
+	validationSteps = 1 << 22
+	// validationDepth bounds how deep schemas apply within each other at once: a reference, an option of anyOf or oneOf,
+	// a property's or an item's schema each one deeper. A tool's input nested a few hundred deep is no agent's, and the
+	// stack stays small.
+	validationDepth = 1024
+)
+
+// walk is one value's check as it goes: the steps taken, how deep it is now, and whether it went past either limit.
+type walk struct {
+	steps, depth int
+	over         bool
+}
+
+// Validate checks a value decoded by Decode and returns the first failure as a *Failure. A check that goes past its
+// limits fails whole, whatever it found before.
 func (s *Schema) Validate(value any) error {
-	if err := s.validate(value, nil); err != nil {
+	w := walk{}
+	err := s.validate(&w, value, nil)
+	if w.over {
+		return fails(nil, "too complex to check: more than %d schemas applied, or %d within each other",
+			validationSteps, validationDepth)
+	}
+	if err != nil {
 		return err
 	}
 	return nil
 }
 
-func (s *Schema) validate(value any, path []string) *Failure {
+func (s *Schema) validate(w *walk, value any, path []string) *Failure {
+	w.steps++
+	if w.over || w.steps > validationSteps || w.depth >= validationDepth {
+		w.over = true
+		return fails(path, "too complex to check")
+	}
+	w.depth++
+	defer func() { w.depth-- }()
 	if s.none {
 		return fails(path, "not allowed")
 	}
@@ -113,7 +147,7 @@ func (s *Schema) validate(value any, path []string) *Failure {
 		if target == nil {
 			return fails(path, "unknown reference %s", s.ref)
 		}
-		if err := target.validate(value, path); err != nil {
+		if err := target.validate(w, value, path); err != nil {
 			return err
 		}
 	}
@@ -122,17 +156,17 @@ func (s *Schema) validate(value any, path []string) *Failure {
 	}
 	switch v := value.(type) {
 	case string:
-		return s.validateString(v, path)
+		return s.validateString(w, v, path)
 	case json.Number:
-		return s.validateNumber(v, path)
+		return s.validateNumber(w, v, path)
 	case []any:
-		return s.validateArray(v, path)
+		return s.validateArray(w, v, path)
 	case map[string]any:
-		if err := s.validateObject(v, path); err != nil {
+		if err := s.validateObject(w, v, path); err != nil {
 			return err
 		}
 	}
-	return s.validateCombinations(value, path)
+	return s.validateCombinations(w, value, path)
 }
 
 func (s *Schema) validateKind(value any, path []string) *Failure {
@@ -161,7 +195,7 @@ func (s *Schema) validateKind(value any, path []string) *Failure {
 	return nil
 }
 
-func (s *Schema) validateString(v string, path []string) *Failure {
+func (s *Schema) validateString(w *walk, v string, path []string) *Failure {
 	if s.trim {
 		v = Trim(v)
 	}
@@ -176,10 +210,10 @@ func (s *Schema) validateString(v string, path []string) *Failure {
 	if s.pattern != nil && !s.pattern.MatchString(v) {
 		return fails(path, "invalid string: must match pattern %s", s.pattern)
 	}
-	return s.validateCombinations(v, path)
+	return s.validateCombinations(w, v, path)
 }
 
-func (s *Schema) validateNumber(v json.Number, path []string) *Failure {
+func (s *Schema) validateNumber(w *walk, v json.Number, path []string) *Failure {
 	f, err := v.Float64()
 	if err != nil {
 		return fails(path, "invalid number")
@@ -190,10 +224,10 @@ func (s *Schema) validateNumber(v json.Number, path []string) *Failure {
 	if (s.maximum != nil && f > *s.maximum) || (s.exclusiveMaximum != nil && f >= *s.exclusiveMaximum) {
 		return fails(path, "too big")
 	}
-	return s.validateCombinations(v, path)
+	return s.validateCombinations(w, v, path)
 }
 
-func (s *Schema) validateArray(v []any, path []string) *Failure {
+func (s *Schema) validateArray(w *walk, v []any, path []string) *Failure {
 	if s.minItems != nil && len(v) < *s.minItems {
 		return fails(path, "too small: expected at least %d items", *s.minItems)
 	}
@@ -202,15 +236,15 @@ func (s *Schema) validateArray(v []any, path []string) *Failure {
 	}
 	if s.items != nil {
 		for i, item := range v {
-			if err := s.items.validate(item, append(path, strconv.Itoa(i))); err != nil {
+			if err := s.items.validate(w, item, append(path, strconv.Itoa(i))); err != nil {
 				return err
 			}
 		}
 	}
-	return s.validateCombinations(v, path)
+	return s.validateCombinations(w, v, path)
 }
 
-func (s *Schema) validateObject(v map[string]any, path []string) *Failure {
+func (s *Schema) validateObject(w *walk, v map[string]any, path []string) *Failure {
 	if s.minProperties != nil && len(v) < *s.minProperties {
 		return fails(path, "too small: expected at least %d properties", *s.minProperties)
 	}
@@ -224,19 +258,19 @@ func (s *Schema) validateObject(v map[string]any, path []string) *Failure {
 	}
 	for _, key := range slices.Sorted(maps.Keys(v)) {
 		if s.propertyNames != nil {
-			if err := s.propertyNames.validate(key, append(path, key)); err != nil {
+			if err := s.propertyNames.validate(w, key, append(path, key)); err != nil {
 				return err
 			}
 		}
 		if child, ok := s.properties[key]; ok {
-			if err := child.validate(v[key], append(path, key)); err != nil {
+			if err := child.validate(w, v[key], append(path, key)); err != nil {
 				return err
 			}
 		} else if s.additional != nil {
 			if s.additional.none {
 				return fails(path, "unrecognized key: %q", key)
 			}
-			if err := s.additional.validate(v[key], append(path, key)); err != nil {
+			if err := s.additional.validate(w, v[key], append(path, key)); err != nil {
 				return err
 			}
 		}
@@ -246,11 +280,11 @@ func (s *Schema) validateObject(v map[string]any, path []string) *Failure {
 
 // validateCombinations runs anyOf and oneOf once the value's own checks pass. A string, number or array returns from
 // its own check through here; an object reaches it from validate.
-func (s *Schema) validateCombinations(value any, path []string) *Failure {
+func (s *Schema) validateCombinations(w *walk, value any, path []string) *Failure {
 	if len(s.anyOf) > 0 {
 		var first *Failure
 		for _, option := range s.anyOf {
-			err := option.validate(value, path)
+			err := option.validate(w, value, path)
 			if err == nil {
 				first = nil
 				break
@@ -267,7 +301,7 @@ func (s *Schema) validateCombinations(value any, path []string) *Failure {
 		matches := 0
 		var closest *Failure
 		for _, option := range s.oneOf {
-			if err := option.validate(value, path); err == nil {
+			if err := option.validate(w, value, path); err == nil {
 				matches++
 			} else if closest == nil || len(err.Path) > len(closest.Path) {
 				closest = err // the branch that got furthest explains the failure best

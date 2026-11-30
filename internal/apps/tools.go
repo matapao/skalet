@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"skalet.app/skalet/internal/jsonschema"
@@ -33,7 +34,63 @@ const (
 	toolTime = 60 * time.Second
 	// toolReasonChars bounds the reason a tool gives for refusing, passed on as written on one line.
 	toolReasonChars = 300
+	// toolVersionsKept bounds the installed versions whose compiled tool schemas are kept: more apps than a Skalet runs,
+	// each with its one installed version, so updates and removals never grow it past this.
+	toolVersionsKept = 256
 )
+
+// toolVersion is one installed version of an app: its manifest, one per install, and its folder, whose files an
+// install never changes once it is in place.
+type toolVersion struct {
+	manifest *manifest.Manifest
+	dir      string
+}
+
+// compiledTool is one of an installed version's tools: as declared, its input schema compiled, and its JSON as read.
+type compiledTool struct {
+	tool   manifest.Tool
+	schema *jsonschema.Schema
+	input  []byte
+}
+
+// toolSchemas keeps each installed version's tool schemas once read and compiled, so a call doesn't read and compile
+// its schema again.
+var toolSchemas = struct {
+	sync.Mutex
+	versions map[toolVersion]map[string]compiledTool
+}{versions: map[toolVersion]map[string]compiledTool{}}
+
+// tool is the installed version's tool by its name, its schema compiled once; false when it has none by that name.
+func (a *App) tool(name string) (manifest.Tool, *jsonschema.Schema, []byte, bool) {
+	version := toolVersion{manifest: a.Manifest, dir: a.Dir}
+	toolSchemas.Lock()
+	kept, ok := toolSchemas.versions[version][name]
+	toolSchemas.Unlock()
+	if ok {
+		return kept.tool, kept.schema, kept.input, true
+	}
+	tool, schema, input, ok := a.Manifest.Tool(os.DirFS(a.Dir), name)
+	if !ok {
+		return manifest.Tool{}, nil, nil, false // a name the app doesn't declare is kept nowhere
+	}
+	toolSchemas.Lock()
+	defer toolSchemas.Unlock()
+	tools := toolSchemas.versions[version]
+	if tools == nil {
+		for other := range toolSchemas.versions {
+			if other.dir == a.Dir {
+				delete(toolSchemas.versions, other) // an earlier install in the same folder
+			}
+		}
+		if len(toolSchemas.versions) >= toolVersionsKept {
+			clear(toolSchemas.versions)
+		}
+		tools = map[string]compiledTool{}
+		toolSchemas.versions[version] = tools
+	}
+	tools[name] = compiledTool{tool: tool, schema: schema, input: input}
+	return tool, schema, input, true
+}
 
 // OwnerAgent is the origin of a call from the owner's agents, through skalet mcp.
 const OwnerAgent = "owner-agent"
@@ -64,15 +121,14 @@ func (a *App) ToolsPath() string {
 	return a.Manifest.Tools.Path
 }
 
-// ToolViews are the app's tools, each with its input schema read from its own installed folder.
+// ToolViews are the app's tools, each with its input schema as read from its own installed folder.
 func (a *App) ToolViews() []ToolView {
 	list := []ToolView{}
 	if a.Manifest.Tools == nil {
 		return list
 	}
-	root := os.DirFS(a.Dir)
 	for _, declared := range a.Manifest.Tools.List {
-		if tool, _, input, ok := a.Manifest.Tool(root, declared.Name); ok {
+		if tool, _, input, ok := a.tool(declared.Name); ok {
 			list = append(list, ToolView{Name: tool.Name, Description: tool.Description, Input: input,
 				Annotations: tool.Annotations})
 		}
@@ -122,7 +178,7 @@ func (m *Manager) SetTools(id string, on bool) error {
 // CallTool calls one of the app's tools on its service, as origin: its input checked against the tool's schema
 // first, its service started if it wasn't running, and its answer, JSON, passed back as it came.
 func (a *App) CallTool(ctx context.Context, name string, input []byte, origin string) (json.RawMessage, error) {
-	tool, schema, _, ok := a.Manifest.Tool(os.DirFS(a.Dir), name)
+	tool, schema, _, ok := a.tool(name)
 	if !ok {
 		return nil, web.Fail(http.StatusNotFound, a.Manifest.Name+" has no tool "+name+".")
 	}

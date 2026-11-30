@@ -87,18 +87,22 @@ type state struct {
 	Apps      map[string]map[string]RuntimeChoice `json:"apps"`
 }
 
-// Store keeps the endpoints, their keys apart in the account folder, and the owner's choices.
+// Store keeps the endpoints, their keys apart in the account folder, and the owner's choices. An endpoint's address,
+// name and key are one configuration, changed together under mu and counted in revs; a check runs on a copy of one
+// revision (snapshot), and what it found is kept only while that revision still holds.
 type Store struct {
 	path    string
 	account paths.Account
 	checker *Checker
+	resolve resolver // how Env finds where a plain http endpoint's name leads now
 	mu      sync.Mutex
 	state   state
+	revs    map[string]uint64 // each endpoint's configuration's revision, by id: one more with each change
 }
 
 // Open reads state/inference.json at path, or starts with nothing where there is none yet; keys are read from account.
 func Open(path string, account paths.Account, checker *Checker) (*Store, error) {
-	s := &Store{path: path, account: account, checker: checker,
+	s := &Store{path: path, account: account, checker: checker, resolve: lookupIP, revs: map[string]uint64{},
 		state: state{Version: 1, Endpoints: []Endpoint{}, Apps: map[string]map[string]RuntimeChoice{}}}
 	data, err := os.ReadFile(path) // #nosec G304 -- state/inference.json in the data folder
 	if errors.Is(err, os.ErrNotExist) {
@@ -116,8 +120,18 @@ func Open(path string, account paths.Account, checker *Checker) (*Store, error) 
 	return s, nil
 }
 
-// save writes the state; s.mu is held.
-func (s *Store) save() error { return files.WriteJSON(s.path, s.state) }
+// save writes the state, once it is one Open reads again (schemas/inference.schema.json): a state it would refuse is
+// never written, and the change that made it is refused. s.mu is held.
+func (s *Store) save() error {
+	data, err := json.Marshal(s.state)
+	if err != nil {
+		return err
+	}
+	if _, err := schemas.Parse("inference", data); err != nil {
+		return web.Fail(http.StatusBadRequest, "Skalet couldn't read that back when it starts: "+err.Error())
+	}
+	return files.WriteJSON(s.path, s.state)
+}
 
 // key is an endpoint's key, or "" when it has none.
 func (s *Store) key(id string) string {
@@ -184,23 +198,32 @@ func (s *Store) Add(ctx context.Context, data []byte) (Endpoint, error) {
 	if err := checkScheme(ctx, base); err != nil {
 		return Endpoint{}, err
 	}
-	s.mu.Lock()
-	full := len(s.state.Endpoints) >= endpointsMax
-	s.mu.Unlock()
-	if full {
-		return Endpoint{}, web.Fail(http.StatusBadRequest, "Skalet keeps at most 32 endpoints.")
+	full := func() error {
+		if len(s.state.Endpoints) >= endpointsMax {
+			return web.Fail(http.StatusBadRequest, "Skalet keeps at most 32 endpoints.")
+		}
+		return nil
 	}
-	e := Endpoint{ID: newID(), Name: strings.TrimSpace(*in.Name), URL: base}
+	s.mu.Lock()
+	err = full() // before a check, which would be for nothing
+	s.mu.Unlock()
+	if err != nil {
+		return Endpoint{}, err
+	}
+	e := Endpoint{ID: newID(), Name: *in.Name, URL: base}
 	key := ""
 	if in.Key != nil {
 		key = *in.Key
 	}
-	if err := s.setKey(e.ID, key); err != nil {
-		return Endpoint{}, err
-	}
 	e = s.checked(ctx, e, key)
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	if err := full(); err != nil { // and as it is kept, after any other add that came first
+		return Endpoint{}, err
+	}
+	if err := s.setKey(e.ID, key); err != nil {
+		return Endpoint{}, err
+	}
 	s.state.Endpoints = append(s.state.Endpoints, e)
 	if err := s.save(); err != nil {
 		s.state.Endpoints = s.state.Endpoints[:len(s.state.Endpoints)-1]
@@ -234,6 +257,13 @@ func readInput(data []byte, adding bool) (EndpointInput, error) {
 	if in.Key != nil && len(*in.Key) > keyChars {
 		return in, web.Fail(http.StatusBadRequest, "A key is at most 4096 characters.")
 	}
+	if in.Name != nil {
+		name := strings.TrimSpace(*in.Name)
+		if name == "" {
+			return in, web.Fail(http.StatusBadRequest, "An endpoint's name is a word or a few, not only spaces.")
+		}
+		in.Name = &name
+	}
 	return in, nil
 }
 
@@ -246,76 +276,6 @@ func (s *Store) at(id string) (int, error) {
 	return i, nil
 }
 
-// Change renames an endpoint, moves it, or replaces or removes its key, and checks it again.
-func (s *Store) Change(ctx context.Context, id string, data []byte) (Endpoint, error) {
-	in, err := readInput(data, false)
-	if err != nil {
-		return Endpoint{}, err
-	}
-	s.mu.Lock()
-	i, err := s.at(id)
-	var e Endpoint
-	if err == nil {
-		e = s.state.Endpoints[i]
-	}
-	s.mu.Unlock()
-	if err != nil {
-		return Endpoint{}, err
-	}
-	if in.Name != nil {
-		e.Name = strings.TrimSpace(*in.Name)
-	}
-	if in.URL != nil {
-		if e.URL, err = endpointURL(*in.URL); err != nil {
-			return Endpoint{}, err
-		}
-		if err := checkScheme(ctx, e.URL); err != nil {
-			return Endpoint{}, err
-		}
-	}
-	if in.Key != nil {
-		if err := s.setKey(id, *in.Key); err != nil {
-			return Endpoint{}, err
-		}
-	}
-	return s.store(ctx, id, e)
-}
-
-// Recheck asks an endpoint again what it speaks and its models, as the owner asks.
-func (s *Store) Recheck(ctx context.Context, id string) (Endpoint, error) {
-	s.mu.Lock()
-	i, err := s.at(id)
-	var e Endpoint
-	if err == nil {
-		e = s.state.Endpoints[i]
-	}
-	s.mu.Unlock()
-	if err != nil {
-		return Endpoint{}, err
-	}
-	return s.store(ctx, id, e)
-}
-
-// store checks e and keeps it in place of endpoint id.
-func (s *Store) store(ctx context.Context, id string, e Endpoint) (Endpoint, error) {
-	key := s.key(id)
-	e = s.checked(ctx, e, key)
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	i, err := s.at(id)
-	if err != nil {
-		return Endpoint{}, err
-	}
-	before := s.state.Endpoints[i]
-	s.state.Endpoints[i] = e
-	if err := s.save(); err != nil {
-		s.state.Endpoints[i] = before
-		return Endpoint{}, err
-	}
-	e.Key = key != ""
-	return e, nil
-}
-
 // Remove removes an endpoint, its key, and every app's choice of its models.
 func (s *Store) Remove(id string) error {
 	s.mu.Lock()
@@ -324,10 +284,15 @@ func (s *Store) Remove(id string) error {
 	if err != nil {
 		return err
 	}
+	before := s.state
+	before.Endpoints, before.Apps = slices.Clone(s.state.Endpoints), maps.Clone(s.state.Apps)
+	for app, runtimes := range before.Apps {
+		before.Apps[app] = maps.Clone(runtimes)
+	}
 	s.state.Endpoints = slices.Delete(s.state.Endpoints, i, i+1)
 	for app, runtimes := range s.state.Apps {
 		for runtime, choice := range runtimes {
-			choice.Allowed = slices.DeleteFunc(choice.Allowed, func(c Choice) bool { return c.Endpoint == id })
+			choice.Allowed = slices.DeleteFunc(slices.Clone(choice.Allowed), func(c Choice) bool { return c.Endpoint == id })
 			if choice.Default != nil && choice.Default.Endpoint == id {
 				choice.Default = nil
 			}
@@ -342,8 +307,10 @@ func (s *Store) Remove(id string) error {
 		}
 	}
 	if err := s.save(); err != nil {
+		s.state = before
 		return err
 	}
+	delete(s.revs, id) // a check of it still running finds it gone
 	return s.setKey(id, "")
 }
 
@@ -401,7 +368,8 @@ func (s *Store) SetApp(id string, asks []string, data []byte) (map[string]Runtim
 			if at < 0 {
 				return nil, web.Fail(http.StatusBadRequest, "The default must be one of the allowed models.")
 			}
-			chosen = &allowed[at]
+			kept := allowed[at] // its own: never an item of the list, which a removal moves
+			chosen = &kept
 		}
 		if len(allowed) > 0 {
 			next[runtime] = RuntimeChoice{Allowed: allowed, Default: chosen}

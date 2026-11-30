@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import type { Browser, Frame, Page } from 'playwright';
+import { listenLoopback } from '../src/server/loopback.js';
 import { chromium } from './helpers.js';
 
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><title>host</title></head>
@@ -48,7 +49,13 @@ export async function testWindow(files: Record<string, string>): Promise<TestWin
     const at = new URL(req.url ?? '/', 'http://x').pathname;
     res.writeHead(files[at] ? 200 : 404, { 'Content-Type': 'text/html' }).end(files[at] ?? '');
   });
-  await Promise.all([site, frames].map((s) => new Promise<void>((resolve) => s.listen(0, '127.0.0.1', resolve))));
+  // a server that can't bind rejects the start, its error said, and neither is left open
+  const bound = await Promise.allSettled([site, frames].map(listenLoopback));
+  const refused = bound.find((b) => b.status === 'rejected');
+  if (refused) {
+    for (const s of [site, frames]) if (s.listening) s.close();
+    throw refused.reason;
+  }
   const port = (s: http.Server) => (s.address() as { port: number }).port;
   const browser = await chromium.launch();
   return {

@@ -9,7 +9,7 @@ import { toNodeHandler } from '@modelcontextprotocol/node';
 import { createMcpHandler, type McpServer } from '@modelcontextprotocol/server';
 import { BASIC_CATALOG } from '../catalog-id.js';
 import type { A2uiClientMessage, Checked } from '../a2ui-check.js';
-import type { A2uiMessage, SurfaceState } from '../surface-stream.js';
+import { unsafePath, type A2uiMessage, type SurfaceState } from '../surface-stream.js';
 import { MAX_HOST_PATHS, MAX_HOST_PATH_CHARS } from './limits.js';
 import { listenLoopback } from './loopback.js';
 import { SurfaceSession, type ReadMessages, type SentBy, type SessionHooks, type SurfaceChange } from './session.js';
@@ -78,10 +78,12 @@ export async function startUi(options: UiOptions = {}): Promise<Ui> {
   const hostPaths = [...(options.hostPaths ?? [])];
   if (
     hostPaths.length > MAX_HOST_PATHS ||
-    hostPaths.some((p) => typeof p !== 'string' || p.length > MAX_HOST_PATH_CHARS || !HOST_PATH.test(p))
+    hostPaths.some(
+      (p) => typeof p !== 'string' || p.length > MAX_HOST_PATH_CHARS || !HOST_PATH.test(p) || unsafePath(p),
+    )
   )
     throw new Error(
-      `startUi: hostPaths names at most ${MAX_HOST_PATHS} places of the data model, each a JSON Pointer such as /results, never / itself`,
+      `startUi: hostPaths names at most ${MAX_HOST_PATHS} places of the data model, each a JSON Pointer such as /results, never / itself, nor through __proto__, constructor or prototype`,
     );
   if (!catalogIds.length || catalogIds.some((id) => typeof id !== 'string' || !id))
     throw new Error('startUi: catalogIds names the catalogs the window draws, by id');

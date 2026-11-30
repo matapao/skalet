@@ -3,7 +3,7 @@
 // sends back of what the person did or of what it could not draw (client-to-server). Shared by the server and the
 // renderer, so nothing else here.
 import { A2uiClientMessageSchema, A2uiMessageListSchema } from '@a2ui/web_core/v0_9';
-import { unsafePath, type A2uiMessage } from './surface-stream.js';
+import { pointerOf, unsafePath, type A2uiMessage } from './surface-stream.js';
 import { withinSurfaceLimits } from './surface-limits.js';
 
 /** A message a window sends back, as A2UI defines it: the person's action in a surface, or an error of the window's. */
@@ -41,9 +41,12 @@ export function checkMessages(messages: unknown): Checked<A2uiMessage[]> {
   // a path through __proto__, constructor or prototype would write to every object of the process that applies it
   const unsafe = (messages as { updateDataModel?: { path?: unknown } }[]).flatMap((m, i) => {
     const path = m.updateDataModel?.path;
-    return typeof path === 'string' && unsafePath(path)
+    if (typeof path !== 'string' || !unsafePath(path)) return [];
+    return pointerOf(path)
       ? [`/${i}/updateDataModel/path: ${path} names __proto__, constructor or prototype, which no write goes through`]
-      : [];
+      : [
+          `/${i}/updateDataModel/path: ${path} isn't a JSON Pointer: it begins with /, has no empty segment, and a ~ is ~0 or ~1`,
+        ];
   });
   return unsafe.length
     ? { ok: false, errors: unsafe }

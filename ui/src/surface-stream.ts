@@ -3,6 +3,7 @@
 // what it held, is sent the whole of it again. Shared by the server and the renderer, so nothing else here (no Node
 // built-ins).
 import { A2UI_VERSION, componentsOf, dataModelOf, surfaceOf } from './catalog-id.js';
+import { MAX_LIST_ITEMS } from './surface-limits.js';
 
 /** One A2UI message, as JSON. */
 export type A2uiMessage = Record<string, unknown>;
@@ -29,13 +30,29 @@ const unstep = (segment: string) => segment.replace(/~1/g, '/').replace(/~0/g, '
  *  one would change every object of the process that applies it. */
 const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
 
-/** Whether a data model's path (a JSON Pointer) names a segment no write may go through. */
+/** A list's index as a path names it (RFC 6901), and as A2UI's data model reads one: 0, or a digit 1 to 9 and more
+ *  digits. Nothing else reaches an item of a list ("00", "0e0", "+1", " 1" and "-" are refused), so a path names one
+ *  item, whatever reads it. */
+const INDEX = /^(0|[1-9][0-9]*)$/;
+/** The highest index a write may name: past the most items one list holds (surface-limits.ts), the surface couldn't be
+ *  sent again, and a write there would make a list of that length first. */
+const MOST_INDEX = MAX_LIST_ITEMS - 1;
+
+/** A data model's path read once (RFC 6901) into its segments, which both a check and a write then use; undefined when
+ *  it isn't a pointer ("~" not followed by 0 or 1) or has an empty segment, which A2UI's data model passes over ("//"
+ *  is its root, "/a//b" its /a/b), so that the session and a window never read one path as two places. A2UI writes
+ *  the whole model at "/", as at "". */
+export function pointerOf(path: string): string[] | undefined {
+  if (path === '' || path === '/') return [];
+  if (!path.startsWith('/')) return undefined;
+  const raw = path.slice(1).split('/');
+  return raw.some((segment) => !segment || /~(?![01])/.test(segment)) ? undefined : raw.map(unstep);
+}
+
+/** Whether a data model's path names a segment no write may go through, or isn't a pointer at all. */
 export function unsafePath(path: string): boolean {
-  return path
-    .split('/')
-    .slice(1)
-    .map(unstep)
-    .some((segment) => UNSAFE.has(segment));
+  const segments = pointerOf(path);
+  return !segments || segments.some((segment) => UNSAFE.has(segment));
 }
 
 /** Whether two JSON values are the same, key order aside. */
@@ -92,17 +109,24 @@ export const surfaceGone = (surfaceId: string): A2uiMessage[] => [
 
 /** The writes that turn one data model into the next, at the deepest places that changed. A value that becomes null, or
  *  a list that shrinks, is written with what holds it, since A2UI removes a value written as null and keeps a list's
- *  length; more than MOST_WRITES writes below one place are one write of all of it. */
+ *  length; a key no path names (an empty one, or one pointerOf refuses) is written with what holds it too; more than
+ *  MOST_WRITES writes below one place are one write of all of it. */
 export function dataWrites(before: unknown, next: unknown, at = ''): Write[] {
   if (sameJson(before, next)) return [];
   const whole = [{ path: at || '/', value: next }];
+  const unnamed = (key: string) => !key || UNSAFE.has(key);
   let out: Write[] = [];
   if (isRecord(before) && isRecord(next)) {
-    for (const key of Object.keys(before)) if (!Object.hasOwn(next, key)) out.push({ path: `${at}${step(key)}` });
+    for (const key of Object.keys(before))
+      if (!Object.hasOwn(next, key)) {
+        if (unnamed(key)) return whole;
+        out.push({ path: `${at}${step(key)}` });
+      }
     for (const [key, value] of Object.entries(next)) {
-      if (sameJson(before[key], value)) continue;
-      if (value === null) return whole;
-      out = out.concat(dataWrites(before[key], value, `${at}${step(key)}`));
+      const had = Object.hasOwn(before, key) ? before[key] : undefined; // never a prototype's
+      if (sameJson(had, value)) continue;
+      if (value === null || unnamed(key)) return whole;
+      out = out.concat(dataWrites(had, value, `${at}${step(key)}`));
     }
   } else if (Array.isArray(before) && Array.isArray(next) && next.length >= before.length) {
     for (const [i, value] of next.entries()) {
@@ -140,28 +164,53 @@ export function surfaceDelta(before: SurfaceState | undefined, next: SurfaceStat
   ];
 }
 
-/** A data model with one write applied, as A2UI applies it: no value (or null) removes, a list keeps its length. */
+/** The value at a path's segments, as A2UI's data model reads it: a list's item only by its index, an object's own
+ *  key only; undefined where there is none. */
+function valueAt(data: unknown, segments: readonly string[]): unknown {
+  let at = data;
+  for (const segment of segments) {
+    if (!at || typeof at !== 'object') return undefined;
+    if (Array.isArray(at)) at = INDEX.test(segment) ? at[Number(segment)] : undefined;
+    else at = Object.hasOwn(at, segment) ? (at as Record<string, unknown>)[segment] : undefined;
+  }
+  return at;
+}
+
+/** A data model with one write applied, as A2UI applies it: no value (or null) removes, a list keeps its length,
+ *  nothing is made to remove what isn't there, and no write goes through a value that isn't a list or an object (A2UI
+ *  refuses that one). */
 function written(data: Record<string, unknown> | undefined, w: Write): Record<string, unknown> {
-  const segments = w.path === '/' || w.path === '' ? [] : w.path.slice(1).split('/').map(unstep);
+  // checkMessages refuses these first; here as well, so no caller writes through a prototype or by a path that isn't one
+  const segments = pointerOf(w.path);
+  if (!segments || segments.some((segment) => UNSAFE.has(segment))) throw new Error(`no write goes through ${w.path}`);
   if (!segments.length) return isRecord(w.value) ? structuredClone(w.value) : {};
-  // checkMessages refuses these first; here as well, so no caller can write through a prototype
-  if (segments.some((segment) => UNSAFE.has(segment))) throw new Error(`no write goes through ${w.path}`);
-  const root = structuredClone(data ?? {});
+  // an item of a list only by its index as RFC 6901 writes it: the same segment a host's place was compared by
+  const item = (segment: string) => {
+    if (!INDEX.test(segment)) throw new Error(`${w.path}: ${segment} isn't an index of the list there`);
+    const i = Number(segment);
+    if (i > MOST_INDEX) throw new Error(`${w.path}: a list holds at most ${MAX_LIST_ITEMS} items`);
+    return i;
+  };
+  const root = structuredClone(data ?? {}),
+    removes = w.value === undefined || w.value === null;
+  if (removes && valueAt(root, segments) === undefined) return root;
   let at: Record<string, unknown> | unknown[] = root;
   for (const [i, segment] of segments.slice(0, -1).entries()) {
     // only what the model holds of its own: never a value inherited from a prototype
     let held: unknown;
-    if (Object.hasOwn(at, segment)) held = Array.isArray(at) ? at[Number(segment)] : at[segment];
-    let made = held as Record<string, unknown> | unknown[];
-    if (held === null || typeof held !== 'object') made = /^\d+$/.test(segments[i + 1]) ? [] : {}; // a container, as A2UI makes it
-    if (Array.isArray(at)) at[Number(segment)] = made;
+    if (Array.isArray(at)) held = at[item(segment)];
+    else if (Object.hasOwn(at, segment)) held = at[segment];
+    if (held !== undefined && held !== null && typeof held !== 'object')
+      throw new Error(`${w.path}: ${segment} holds a value, and no write goes through one`);
+    let made = held as Record<string, unknown> | unknown[] | null | undefined;
+    made ??= INDEX.test(segments[i + 1]) ? [] : {}; // a container, as A2UI makes it
+    if (Array.isArray(at)) at[item(segment)] = made;
     else at[segment] = made;
     at = made;
   }
-  const last = segments.at(-1)!,
-    removes = w.value === undefined || w.value === null;
+  const last = segments.at(-1)!;
   if (Array.isArray(at)) {
-    const i = Number(last);
+    const i = item(last);
     if (!removes) at[i] = structuredClone(w.value);
     else if (i < at.length) at[i] = undefined;
   } else if (removes) delete at[last];

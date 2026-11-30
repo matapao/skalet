@@ -8,11 +8,20 @@ import {
   checkClientMessage,
   checkMessages,
   clientSurfaceOf,
+  jsonLength,
   type A2uiClientMessage,
   type Checked,
 } from '../a2ui-check.js';
-import { messagesOf, surfaceIdOf, surfacesAfter, type A2uiMessage, type SurfaceState } from '../surface-stream.js';
-import { MAX_QUEUED, MAX_SURFACES, MAX_WAIT_MS } from './limits.js';
+import { withinSurfaceLimits } from '../surface-limits.js';
+import {
+  messagesOf,
+  pointerOf,
+  surfaceIdOf,
+  surfacesAfter,
+  type A2uiMessage,
+  type SurfaceState,
+} from '../surface-stream.js';
+import { MAX_QUEUED, MAX_SESSION_CHARS, MAX_SESSION_COMPONENTS, MAX_SURFACES, MAX_WAIT_MS } from './limits.js';
 
 /** Who sent: the session's agent (a2ui_send), or the host itself (UiSession.send). Stamped here, never taken from
  *  what was sent. */
@@ -21,10 +30,15 @@ export type SentBy = 'agent' | 'host';
  *  is now, and the surfaces they deleted. */
 export type SurfaceChange = { from: SentBy; messages: A2uiMessage[]; surfaces: SurfaceState[]; gone: string[] };
 /** A data-model place the agent may not write: the place itself, one inside it, or one holding it, which a write
- *  would replace whole ('/' holds every place). JSON Pointers, compared as written. */
-function overlaps(path: string, kept: string): boolean {
-  return path === kept || path.startsWith(kept + '/') || path === '/' || kept.startsWith(path + '/');
+ *  would replace whole ('/' holds every place). Compared by the segments the write goes through (pointerOf), so a check
+ *  and a write never read one path as two places; a path that isn't a pointer is refused before this. */
+function overlaps(path: readonly string[] | undefined, kept: readonly string[]): boolean {
+  return !path || path.slice(0, kept.length).every((segment, i) => segment === kept[i]);
 }
+
+/** What a surface holds, as a window is sent it again: its components, and its length as JSON. */
+type Size = { components: number; chars: number };
+const sizeOf = (s: SurfaceState): Size => ({ components: s.components.length, chars: jsonLength(messagesOf(s)) });
 
 /** What a read gives the agent: the window's messages since its last read, oldest first, and how many went unread
  *  past the queue's limit. */
@@ -47,11 +61,15 @@ export class SurfaceSession {
   private readonly catalogIds: readonly string[];
   private readonly hooks: SessionHooks;
   private readonly hostPaths: readonly string[];
+  private readonly kept: readonly (readonly string[])[];
+  private sizes = new Map<string, Size>();
 
   constructor(catalogIds: readonly string[], hooks: SessionHooks, hostPaths: readonly string[] = []) {
     this.catalogIds = catalogIds;
     this.hooks = hooks;
     this.hostPaths = hostPaths;
+    // startUi refuses a host path that isn't a pointer; one that got here anyway keeps the whole model
+    this.kept = hostPaths.map((p) => pointerOf(p) ?? []);
   }
 
   /** Check messages and apply them, all or none: the surfaces there are after them, or why not. The agent's may not
@@ -76,7 +94,7 @@ export class SurfaceSession {
       else if (m.deleteSurface) there.delete(id);
       const data = m.updateDataModel as { path?: string } | undefined;
       const path = data?.path ?? '/';
-      if (data && from === 'agent' && this.hostPaths.some((kept) => overlaps(path, kept)))
+      if (data && from === 'agent' && this.kept.some((kept) => overlaps(pointerOf(path), kept)))
         errors.push(
           `/${i}: the data model at ${path} is the host's (it keeps ${this.hostPaths.join(', ')}): read it, and write elsewhere`,
         );
@@ -85,8 +103,18 @@ export class SurfaceSession {
       errors.push(`/: at most ${MAX_SURFACES} surfaces at once; delete those you are done with`);
     if (errors.length) return { ok: false, errors };
     const before = this.surfaces;
-    this.surfaces = surfacesAfter(before, checked.value);
+    // applied aside first, and kept only when every write went through and what the session holds stays bounded
+    let after: Map<string, SurfaceState>;
+    try {
+      after = surfacesAfter(before, checked.value);
+    } catch (error) {
+      return { ok: false, errors: [`/: ${error instanceof Error ? error.message : String(error)}`] };
+    }
     const touched = new Set(checked.value.map((m) => surfaceIdOf(m) ?? ''));
+    const sizes = this.sizesAfter(after, touched);
+    if (!sizes.ok) return sizes;
+    this.surfaces = after;
+    this.sizes = sizes.value;
     if (notify)
       this.hooks.onSurface?.({
         from,
@@ -95,6 +123,39 @@ export class SurfaceSession {
         gone: [...touched].filter((id) => before.has(id) && !this.surfaces.has(id)),
       });
     return { ok: true, value: [...this.surfaces.keys()] };
+  }
+
+  /** Each surface's size after a send that touched some of them, or why the session can't hold them: a surface a window
+   *  couldn't be sent again whole, or more components or JSON in all than the session's limits. */
+  private sizesAfter(
+    after: ReadonlyMap<string, SurfaceState>,
+    touched: ReadonlySet<string>,
+  ): Checked<Map<string, Size>> {
+    const sizes = new Map<string, Size>();
+    let components = 0,
+      chars = 0;
+    for (const [id, s] of after) {
+      // a surface changed is walked within the limits first, so a long list is refused before it is measured
+      if (touched.has(id) && !withinSurfaceLimits(messagesOf(s)))
+        return { ok: false, errors: [`/: the surface ${id} would exceed the rendering limits; make it smaller`] };
+      const size = (!touched.has(id) && this.sizes.get(id)) || sizeOf(s);
+      sizes.set(id, size);
+      components += size.components;
+      chars += size.chars;
+    }
+    if (components > MAX_SESSION_COMPONENTS)
+      return {
+        ok: false,
+        errors: [`/: at most ${MAX_SESSION_COMPONENTS} components in all of a session's surfaces; delete some first`],
+      };
+    if (chars > MAX_SESSION_CHARS)
+      return {
+        ok: false,
+        errors: [
+          `/: at most ${MAX_SESSION_CHARS} characters of JSON in all of a session's surfaces; delete some first`,
+        ],
+      };
+    return { ok: true, value: sizes };
   }
 
   /** The surfaces as they are now. */

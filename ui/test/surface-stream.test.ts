@@ -13,9 +13,11 @@ import {
   surfaceDelta,
   surfaceIdOf,
   surfacesAfter,
+  pointerOf,
   type SurfaceState,
   unsafePath,
 } from '../src/surface-stream.js';
+import { MAX_LIST_ITEMS } from '../src/surface-limits.js';
 import { BASIC_CATALOG, surfaceOf } from '../src/catalog-id.js';
 import { checkMessages } from '../src/a2ui-check.js';
 import { byId, heldOf, stockProcessor } from './stock-a2ui.js';
@@ -68,7 +70,7 @@ test('applying the writes of a change to the model before gives the model after,
       tie('record'),
     ),
     list: fc.array(tie('value'), { maxLength: 4 }),
-    record: fc.dictionary(fc.constantFrom('a', 'b', 'c/d', '~e', '0'), tie('value'), { maxKeys: 4 }),
+    record: fc.dictionary(fc.constantFrom('a', 'b', 'c/d', '~e', '0', '', 'constructor'), tie('value'), { maxKeys: 4 }),
   }));
   const model = json.record;
   fc.assert(
@@ -237,4 +239,48 @@ test("no data model path goes through a prototype: checkMessages refuses it, and
   assert.equal(unsafePath('/results/r3'), false);
   assert.equal(unsafePath('/results/__proto__'), true);
   assert.equal(unsafePath('/results/~0constructor'), false, '~0 is ~: the segment is ~constructor');
+});
+
+test('a path names one place, as RFC 6901 and A2UI read it: an item of a list by its index as written, no segment empty', () => {
+  assert.deepEqual(pointerOf(''), []);
+  assert.deepEqual(pointerOf('/'), []);
+  assert.deepEqual(pointerOf('/a~1b/~0c/~01'), ['a/b', '~c', '~1']);
+  for (const path of ['//', '/a//b', '/a/', 'a/b', '/a/~2', '/~'])
+    assert.equal(
+      pointerOf(path),
+      undefined,
+      `${path}: A2UI's data model passes over an empty segment, or it is no pointer`,
+    );
+  const made = surfaceOf('s', BASIC_CATALOG, [{ id: 'root', component: 'Text', text: 'x' }], {
+    list: [{ n: 0 }, { n: 1 }],
+    rec: { n: 2 },
+    note: 'x',
+  });
+  const write = (path: string, value?: unknown) => [
+    ...made,
+    { version: 'v0.9', updateDataModel: { surfaceId: 's', path, ...(value === undefined ? {} : { value }) } },
+  ];
+  const data = (path: string, value?: unknown) => applyMessages(undefined, write(path, value))?.data;
+  const before = { list: [{ n: 0 }, { n: 1 }], rec: { n: 2 }, note: 'x' };
+  // a list's item by 0 or a digit 1 to 9 and more digits only: no other spelling of it, and nothing past a list's most
+  for (const index of ['01', '00', '-', '+1', ' 1', '1 ', '1.0', '0e0', '0x1', '1e0', String(MAX_LIST_ITEMS)])
+    for (const path of [`/list/${index}`, `/list/${index}/n`])
+      assert.throws(() => data(path, 9), /isn't an index of the list there|a list holds at most/, path);
+  assert.deepEqual(data('/list/1/n', 9), { ...before, list: [{ n: 0 }, { n: 9 }] });
+  assert.deepEqual(data('/list/2', 7), { ...before, list: [{ n: 0 }, { n: 1 }, 7] });
+  // an object's key is the segment as written, digits or not
+  assert.deepEqual(data('/rec/01', 3), { ...before, rec: { n: 2, '01': 3 } });
+  // a place made for a write is a list where the next segment is an index, as A2UI makes one
+  assert.deepEqual(data('/new/0/a', 1)?.new, [{ a: 1 }]);
+  assert.deepEqual(data('/new/00/a', 1)?.new, { '00': { a: 1 } });
+  // what isn't there is removed by nothing, and nothing is made for it; no write goes through a value
+  assert.deepEqual(data('/gone/a/b'), before);
+  assert.deepEqual(data('/list/01'), before);
+  assert.throws(() => data('/note/a', 1), /note holds a value, and no write goes through one/);
+  // checkMessages refuses what isn't a pointer, before anything applies it
+  for (const path of ['//', '/list//1', '/list/1/']) {
+    const checked = checkMessages(write(path, 1));
+    assert.equal(checked.ok, false, path);
+    if (!checked.ok) assert.match(checked.errors.join('\n'), /isn't a JSON Pointer/);
+  }
 });

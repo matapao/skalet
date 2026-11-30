@@ -92,9 +92,80 @@
       "schema": true,
       "valid": [1, null, {}],
       "invalid": []
+    },
+    {
+      "schema": { "type": "string", "x-skalet-prepare": "trim", "anyOf": [{ "const": "a" }, { "const": "b" }] },
+      "valid": [" a ", "b"],
+      "invalid": [" c ", "c"]
+    },
+    {
+      "schema": { "type": "string", "x-skalet-prepare": "trim", "oneOf": [{ "maxLength": 1 }, { "pattern": "^b" }] },
+      "valid": [" a ", "bb", " bc "],
+      "invalid": ["b", " b ", "c c"]
+    },
+    {
+      "schema": {
+        "$comment": "a schema that reaches itself through a part of the value checks to an end",
+        "$defs": { "tree": { "type": "array", "items": { "$ref": "#/$defs/tree" } } },
+        "$ref": "#/$defs/tree"
+      },
+      "valid": [[], [[], [[]]], [[[[[[[[]]]]]]]]],
+      "invalid": [[1], [[[], "x"]]]
+    },
+    {
+      "schema": {
+        "$comment": "each anyOf checks the next twice: past the steps a check may take, refused, never hung",
+        "$defs": {
+          "a0": { "anyOf": [{ "$ref": "#/$defs/a1", "const": 0 }, { "$ref": "#/$defs/a1" }] },
+          "a1": { "anyOf": [{ "$ref": "#/$defs/a2", "const": 0 }, { "$ref": "#/$defs/a2" }] },
+          "a2": { "anyOf": [{ "$ref": "#/$defs/a3", "const": 0 }, { "$ref": "#/$defs/a3" }] },
+          "a3": { "anyOf": [{ "$ref": "#/$defs/a4", "const": 0 }, { "$ref": "#/$defs/a4" }] },
+          "a4": { "anyOf": [{ "$ref": "#/$defs/a5", "const": 0 }, { "$ref": "#/$defs/a5" }] },
+          "a5": { "anyOf": [{ "$ref": "#/$defs/a6", "const": 0 }, { "$ref": "#/$defs/a6" }] },
+          "a6": { "anyOf": [{ "$ref": "#/$defs/a7", "const": 0 }, { "$ref": "#/$defs/a7" }] },
+          "a7": { "anyOf": [{ "$ref": "#/$defs/a8", "const": 0 }, { "$ref": "#/$defs/a8" }] },
+          "a8": { "anyOf": [{ "$ref": "#/$defs/a9", "const": 0 }, { "$ref": "#/$defs/a9" }] },
+          "a9": { "anyOf": [{ "$ref": "#/$defs/a10", "const": 0 }, { "$ref": "#/$defs/a10" }] },
+          "a10": { "anyOf": [{ "$ref": "#/$defs/a11", "const": 0 }, { "$ref": "#/$defs/a11" }] },
+          "a11": { "anyOf": [{ "$ref": "#/$defs/a12", "const": 0 }, { "$ref": "#/$defs/a12" }] },
+          "a12": { "anyOf": [{ "$ref": "#/$defs/a13", "const": 0 }, { "$ref": "#/$defs/a13" }] },
+          "a13": { "anyOf": [{ "$ref": "#/$defs/a14", "const": 0 }, { "$ref": "#/$defs/a14" }] },
+          "a14": { "anyOf": [{ "$ref": "#/$defs/a15", "const": 0 }, { "$ref": "#/$defs/a15" }] },
+          "a15": { "anyOf": [{ "$ref": "#/$defs/a16", "const": 0 }, { "$ref": "#/$defs/a16" }] },
+          "a16": { "anyOf": [{ "$ref": "#/$defs/a17", "const": 0 }, { "$ref": "#/$defs/a17" }] },
+          "a17": { "anyOf": [{ "$ref": "#/$defs/a18", "const": 0 }, { "$ref": "#/$defs/a18" }] },
+          "a18": { "anyOf": [{ "$ref": "#/$defs/a19", "const": 0 }, { "$ref": "#/$defs/a19" }] },
+          "a19": { "anyOf": [{ "$ref": "#/$defs/a20", "const": 0 }, { "$ref": "#/$defs/a20" }] },
+          "a20": { "anyOf": [{ "$ref": "#/$defs/a21", "const": 0 }, { "$ref": "#/$defs/a21" }] },
+          "a21": { "anyOf": [{ "$ref": "#/$defs/a22", "const": 0 }, { "$ref": "#/$defs/a22" }] },
+          "a22": { "anyOf": [{ "$ref": "#/$defs/a23", "const": 0 }, { "$ref": "#/$defs/a23" }] },
+          "a23": { "anyOf": [{ "$ref": "#/$defs/a24", "const": 0 }, { "$ref": "#/$defs/a24" }] },
+          "a24": {}
+        },
+        "$ref": "#/$defs/a0"
+      },
+      "atLimits": true,
+      "valid": [0],
+      "invalid": ["x"]
     }
   ],
   "refused": [
+    { "$ref": "#/$defs/" },
+    { "$defs": { "a": { "$ref": "#/$defs/a" } } },
+    {
+      "type": "object",
+      "$defs": {
+        "a": { "anyOf": [{ "type": "string" }, { "$ref": "#/$defs/b" }] },
+        "b": { "oneOf": [{ "$ref": "#/$defs/a" }] }
+      }
+    },
+    {
+      "$ref": "#/$defs/a",
+      "$defs": {
+        "a": { "$ref": "#/$defs/b" },
+        "b": { "properties": { "x": { "$ref": "#/$defs/a" } }, "$ref": "#/$defs/a" }
+      }
+    },
     { "if": { "type": "string" } },
     { "not": { "type": "string" } },
     { "type": "object", "dependentRequired": { "a": ["b"] } },

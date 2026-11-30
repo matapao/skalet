@@ -47,8 +47,98 @@ type Schema struct {
 var ignored = map[string]bool{"$schema": true, "$id": true, "$comment": true, "default": true, "format": true,
 	"description": true, "title": true, "examples": true}
 
-// Compile compiles a schema decoded by Decode.
-func Compile(raw any) (*Schema, error) { return compile(raw, nil) }
+// Compile compiles a schema decoded by Decode. A schema in which some schema applies itself to the same value again
+// is refused (progresses): a check of a value against it would never end.
+func Compile(raw any) (*Schema, error) {
+	s, err := compile(raw, nil)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.progresses(); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// step is one schema a schema applies to the very value it checks, and the reference that leads there, if one does.
+type step struct {
+	to  *Schema
+	ref string
+}
+
+// inPlace are the schemas s applies to the very value it checks: each option of anyOf and oneOf, and its reference's.
+func (s *Schema) inPlace() []step {
+	next := make([]step, 0, len(s.anyOf)+len(s.oneOf)+1)
+	for _, option := range slices.Concat(s.anyOf, s.oneOf) {
+		next = append(next, step{to: option})
+	}
+	if s.ref == "" || s.root == nil { // a boolean schema at the root has no root of its own, and no reference
+		return next
+	}
+	if target := s.root.defs[s.ref]; target != nil {
+		next = append(next, step{to: target, ref: s.ref})
+	}
+	return next
+}
+
+// parts are every schema s holds, whatever it applies them to, in the order of their keys.
+func (s *Schema) parts() []*Schema {
+	parts := slices.Concat(s.anyOf, s.oneOf)
+	for _, named := range []map[string]*Schema{s.properties, s.defs} {
+		for _, key := range slices.Sorted(maps.Keys(named)) {
+			parts = append(parts, named[key])
+		}
+	}
+	for _, sub := range []*Schema{s.additional, s.propertyNames, s.items} {
+		if sub != nil {
+			parts = append(parts, sub)
+		}
+	}
+	return parts
+}
+
+// progresses says why root can't be checked to an end: some schema in it applies itself to the same value again
+// through $ref, anyOf and oneOf alone. One that reaches itself only through a property's, an item's or a key's schema
+// checks a part of the value each time, which ends with the value.
+func (s *Schema) progresses() error {
+	const open, closed = 1, 2
+	state := map[*Schema]int{}
+	var visit func(at step) error
+	visit = func(at step) error {
+		switch state[at.to] {
+		case open:
+			if at.ref == "" {
+				return errors.New("anyOf, oneOf: an option applies its own schema to the same value again, so no " +
+					"check of it would end")
+			}
+			return fmt.Errorf("$ref: #/$defs/%s applies itself to the same value again, through $ref, anyOf and "+
+				"oneOf alone, so no check of it would end", at.ref)
+		case closed:
+			return nil
+		}
+		state[at.to] = open
+		for _, next := range at.to.inPlace() {
+			if err := visit(next); err != nil {
+				return err
+			}
+		}
+		state[at.to] = closed
+		return nil
+	}
+	var every func(*Schema) error
+	every = func(s *Schema) error {
+		if err := visit(step{to: s}); err != nil {
+			return err
+		}
+		for _, part := range s.parts() {
+			if err := every(part); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	return every(s)
+}
 
 func compile(raw any, root *Schema) (*Schema, error) {
 	switch value := raw.(type) {
@@ -215,7 +305,7 @@ func (s *Schema) keyword(key string, raw any) error {
 		s.anyOf, err = s.list(raw)
 	case "$ref":
 		text, ok := raw.(string)
-		if !ok || !strings.HasPrefix(text, "#/$defs/") {
+		if !ok || !strings.HasPrefix(text, "#/$defs/") || text == "#/$defs/" {
 			return errors.New("only local #/$defs references are supported")
 		}
 		s.ref = strings.TrimPrefix(text, "#/$defs/")

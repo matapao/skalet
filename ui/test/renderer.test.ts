@@ -1,8 +1,9 @@
 // A2UI surfaces in a host's window, in Chromium, drawn by A2UI's own Lit renderer: what an agent sends, exactly as
 // A2UI defines it, with a catalog of the host's own beside the basic one; what comes back is A2UI's too (the person's
 // action, an error of what could not be drawn), each a client-to-server message A2UI's schema takes. All synthetic.
-import { afterAll, test } from 'vitest';
+import { afterAll, test, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { Server } from 'node:net';
 import { BASIC_CATALOG, surfaceOf } from '../src/catalog-id.js';
 import { testWindow } from './window.js';
 
@@ -110,4 +111,25 @@ test("what the window cannot draw comes back as A2UI's error; a batch over the l
     /taken away/,
   );
   await page.close();
+});
+
+test("a window whose server can't bind rejects its start with the error, and leaves the other closed", async () => {
+  const refused = new Error('address in use');
+  // the first server can't bind; the second binds as any does
+  const listen = vi.spyOn(Server.prototype, 'listen').mockImplementationOnce(function (this: Server) {
+    queueMicrotask(() => this.emit('error', refused));
+    return this;
+  });
+  let servers: Server[] = [];
+  try {
+    await assert.rejects(testWindow({}), refused);
+    servers = [...listen.mock.contexts] as Server[];
+  } finally {
+    listen.mockRestore();
+  }
+  assert.equal(servers.length, 2);
+  assert.deepEqual(
+    servers.map((s) => s.listening),
+    [false, false],
+  );
 });

@@ -33,7 +33,17 @@ const (
 	ModelsMax = 500
 	// modelChars is the longest model id kept: a path to a model's file, as llama-server names one, fits.
 	modelChars = 512
+	// contextMax is the largest context window kept, as schemas/inference.schema.json bounds it: past any model's
+	// window, so a size beyond it (or below one token) says nothing, and is kept as unknown.
+	contextMax = 100_000_000
 )
+
+// resolver gives the addresses a host name has now, as the system's resolver answers.
+type resolver func(ctx context.Context, host string) ([]netip.Addr, error)
+
+func lookupIP(ctx context.Context, host string) ([]netip.Addr, error) {
+	return net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+}
 
 // Formats are what an endpoint speaks: Anthropic's Messages API (what Claude Code speaks), OpenAI's Responses API
 // (Codex's), and OpenAI's Chat Completions, which neither runtime speaks, so an endpoint with only that serves neither.
@@ -72,24 +82,60 @@ func endpointURL(raw string) (string, error) {
 		return "", web.Fail(http.StatusBadRequest, "An endpoint's address is http:// or https://, its host and port, and "+
 			"maybe the path it serves under, such as http://127.0.0.1:11434 or https://gateway.example.com/anthropic.")
 	}
-	path := strings.TrimSuffix(strings.TrimSuffix(u.Path, "/"), "/v1")
+	// the path as it was written, escapes kept: decoded, "%20" would be a space no address holds
+	path := strings.TrimSuffix(strings.TrimSuffix(u.EscapedPath(), "/"), "/v1")
 	return u.Scheme + "://" + u.Host + path, nil
+}
+
+// privateAddrs are the addresses host resolves to now, when it has some and every one is on this computer or a private
+// network; nil otherwise.
+func privateAddrs(ctx context.Context, resolve resolver, host string) []netip.Addr {
+	ctx, cancel := context.WithTimeout(ctx, askTime)
+	defer cancel()
+	ips, err := resolve(ctx, host)
+	if err != nil || len(ips) == 0 {
+		return nil
+	}
+	for _, ip := range ips {
+		if !privateIP(ip) {
+			return nil
+		}
+	}
+	return ips
 }
 
 // privateHost is whether host is this computer or on a private network, every address it resolves to.
 func privateHost(ctx context.Context, host string) bool {
-	ctx, cancel := context.WithTimeout(ctx, askTime)
-	defer cancel()
-	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
-	if err != nil || len(ips) == 0 {
-		return false
+	return privateAddrs(ctx, lookupIP, host) != nil
+}
+
+// pinned is base as a runtime is given it. An https address stays by its name, which TLS checks wherever it leads. A
+// plain http one, which nothing checks, is given by the address its host resolves to now, when every address it has is
+// on this computer or a private network (the first of them, as a check connects to): so the key and the prompts go
+// where Skalet allowed, whatever the name server answers later. false when they can't: an address on the internet, or
+// none.
+func pinned(ctx context.Context, resolve resolver, base string) (string, bool) {
+	u, err := url.Parse(base)
+	if err != nil {
+		return "", false
 	}
-	for _, ip := range ips {
-		if !privateIP(ip) {
-			return false
-		}
+	if u.Scheme != "http" {
+		return base, true
 	}
-	return true
+	ips := privateAddrs(ctx, resolve, u.Hostname())
+	if ips == nil {
+		return "", false
+	}
+	ip := ips[0].Unmap().String() // an IPv6 zone is kept: url writes its % as %25
+	switch {
+	case u.Port() != "":
+		u.Host = net.JoinHostPort(ip, u.Port())
+	case strings.Contains(ip, ":"):
+		u.Host = "[" + ip + "]"
+	default:
+		u.Host = ip
+	}
+	return u.String(), true
 }
 
 // checkScheme says why base can't be an endpoint's address, or nil: http only to this computer or a private network.
@@ -119,7 +165,7 @@ func NewChecker() *Checker {
 		if err != nil {
 			return nil, err
 		}
-		ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", host)
+		ips, err := lookupIP(ctx, host)
 		if err != nil {
 			return nil, err
 		}
@@ -245,6 +291,9 @@ func (c *Checker) Check(ctx context.Context, base, key string) Checked {
 				context := m.MaxModelLen
 				if context == 0 {
 					context = max(m.ContextLength, m.Meta.NCtxTrain)
+				}
+				if context < 1 || context > contextMax {
+					context = 0 // no model's window: unknown, as where the endpoint doesn't say
 				}
 				checked.Models = append(checked.Models, Model{ID: m.ID, ContextTokens: context})
 			}

@@ -91,7 +91,7 @@ function compile(raw: unknown): Compiled {
       if (!Array.isArray(v)) throw new Error(`${key}: expected a list of schemas`);
       s[key] = v.map(compile);
     } else if (key === '$ref') {
-      if (typeof v !== 'string' || !v.startsWith('#/$defs/'))
+      if (typeof v !== 'string' || !v.startsWith('#/$defs/') || v === '#/$defs/')
         throw new Error('$ref: only local #/$defs references are supported');
       s.ref = v.slice('#/$defs/'.length);
     } else if (key === '$defs') s.defs = subs(v, key);
@@ -131,18 +131,79 @@ function codePoints(v: string): number {
   return n;
 }
 
+/** The schemas s applies to the very value it checks: each option of anyOf and oneOf, and its reference's (named). */
+function inPlace(s: Compiled, root: Compiled): { to: Compiled; ref?: string }[] {
+  const next: { to: Compiled; ref?: string }[] = [...(s.anyOf ?? []), ...(s.oneOf ?? [])].map((to) => ({ to }));
+  const target = s.ref === undefined ? undefined : root.defs?.get(s.ref);
+  if (s.ref !== undefined && target) next.push({ to: target, ref: s.ref });
+  return next;
+}
+
+/** Every schema s holds, whatever it applies them to. */
+function parts(s: Compiled): Compiled[] {
+  const named = [...(s.properties?.values() ?? []), ...(s.defs?.values() ?? [])];
+  const one = [s.additional, s.propertyNames, s.items].filter((sub) => sub !== undefined);
+  return [...(s.anyOf ?? []), ...(s.oneOf ?? []), ...named, ...one];
+}
+
+/** Throws when some schema in root applies itself to the same value again through $ref, anyOf and oneOf alone, as
+ *  Skalet's validator refuses it: a check of a value against it would never end. One that reaches itself only through
+ *  a property's, an item's or a key's schema checks a part of the value each time, which ends with the value. */
+function progresses(root: Compiled) {
+  const state = new Map<Compiled, 'open' | 'closed'>();
+  const visit = (to: Compiled, ref?: string) => {
+    const seen = state.get(to);
+    if (seen === 'closed') return;
+    if (seen === 'open')
+      throw new Error(
+        ref === undefined
+          ? 'anyOf, oneOf: an option applies its own schema to the same value again, so no check of it would end'
+          : `$ref: #/$defs/${ref} applies itself to the same value again, through $ref, anyOf and oneOf alone, so no check of it would end`,
+      );
+    state.set(to, 'open');
+    for (const next of inPlace(to, root)) visit(next.to, next.ref);
+    state.set(to, 'closed');
+  };
+  const every = (s: Compiled) => {
+    visit(s);
+    for (const part of parts(s)) every(part);
+  };
+  every(root);
+}
+
+/** The limits of checking one value, the same as Skalet's validator's (internal/jsonschema), counted the same way: the
+ *  schemas applied to a value and its parts, each a step; and how deep they apply within each other at once. */
+const VALIDATION_STEPS = 1 << 22;
+const VALIDATION_DEPTH = 1024;
+/** One value's check as it goes: the steps taken, how deep it is now, and whether it went past either limit. */
+type Walk = { steps: number; depth: number; over: boolean };
+
 /** Where a failure is, as a JSON Pointer of its path. */
 const at = (path: string[]) => '/' + path.join('/');
 type Failure = { path: string[]; message: string };
 const fails = (path: string[], message: string): Failure => ({ path: [...path], message });
 
-function check(s: Compiled, root: Compiled, value: unknown, path: string[]): Failure | undefined {
+function check(s: Compiled, root: Compiled, value: unknown, path: string[], w: Walk): Failure | undefined {
+  w.steps++;
+  if (w.over || w.steps > VALIDATION_STEPS || w.depth >= VALIDATION_DEPTH) {
+    w.over = true;
+    return fails(path, 'too complex to check');
+  }
+  w.depth++;
+  try {
+    return checkHere(s, root, value, path, w);
+  } finally {
+    w.depth--;
+  }
+}
+
+function checkHere(s: Compiled, root: Compiled, value: unknown, path: string[], w: Walk): Failure | undefined {
   if (s.none) return fails(path, 'not allowed');
   if (s.any) return undefined;
   if (s.ref !== undefined) {
     const target = root.defs?.get(s.ref);
     if (!target) return fails(path, `unknown reference ${s.ref}`);
-    const failed = check(target, root, value, path);
+    const failed = check(target, root, value, path, w);
     if (failed) return failed;
   }
   const kind = kindOf(value);
@@ -158,6 +219,7 @@ function check(s: Compiled, root: Compiled, value: unknown, path: string[]): Fai
     if (s.maxLength !== undefined && length > s.maxLength)
       return fails(path, `too big: expected at most ${s.maxLength} characters`);
     if (s.pattern && !s.pattern.test(v)) return fails(path, `invalid string: must match pattern ${s.pattern.source}`);
+    return combinations(s, root, v, path, w); // the string as trimmed, as Skalet's validator gives anyOf and oneOf
   } else if (typeof value === 'number') {
     if (
       (s.minimum !== undefined && value < s.minimum) ||
@@ -176,18 +238,24 @@ function check(s: Compiled, root: Compiled, value: unknown, path: string[]): Fai
       return fails(path, `too big: expected at most ${s.maxItems} items`);
     if (s.items) {
       for (const [i, item] of value.entries()) {
-        const failed = check(s.items, root, item, [...path, String(i)]);
+        const failed = check(s.items, root, item, [...path, String(i)], w);
         if (failed) return failed;
       }
     }
   } else if (isObject(value)) {
-    const failed = checkObject(s, root, value, path);
+    const failed = checkObject(s, root, value, path, w);
     if (failed) return failed;
   }
-  return combinations(s, root, value, path);
+  return combinations(s, root, value, path, w);
 }
 
-function checkObject(s: Compiled, root: Compiled, v: Record<string, unknown>, path: string[]): Failure | undefined {
+function checkObject(
+  s: Compiled,
+  root: Compiled,
+  v: Record<string, unknown>,
+  path: string[],
+  w: Walk,
+): Failure | undefined {
   const keys = Object.keys(v).sort();
   if (s.minProperties !== undefined && keys.length < s.minProperties)
     return fails(path, `too small: expected at least ${s.minProperties} properties`);
@@ -196,27 +264,27 @@ function checkObject(s: Compiled, root: Compiled, v: Record<string, unknown>, pa
   for (const name of s.required ?? []) if (!Object.hasOwn(v, name)) return fails([...path, name], 'required');
   for (const key of keys) {
     if (s.propertyNames) {
-      const failed = check(s.propertyNames, root, key, [...path, key]);
+      const failed = check(s.propertyNames, root, key, [...path, key], w);
       if (failed) return failed;
     }
     const child = s.properties?.get(key);
     if (child) {
-      const failed = check(child, root, v[key], [...path, key]);
+      const failed = check(child, root, v[key], [...path, key], w);
       if (failed) return failed;
     } else if (s.additional) {
       if (s.additional.none) return fails(path, `unrecognized key: ${JSON.stringify(key)}`);
-      const failed = check(s.additional, root, v[key], [...path, key]);
+      const failed = check(s.additional, root, v[key], [...path, key], w);
       if (failed) return failed;
     }
   }
   return undefined;
 }
 
-function combinations(s: Compiled, root: Compiled, value: unknown, path: string[]): Failure | undefined {
+function combinations(s: Compiled, root: Compiled, value: unknown, path: string[], w: Walk): Failure | undefined {
   if (s.anyOf?.length) {
     let first: Failure | undefined;
     for (const option of s.anyOf) {
-      const failed = check(option, root, value, path);
+      const failed = check(option, root, value, path, w);
       if (!failed) {
         first = undefined;
         break;
@@ -229,7 +297,7 @@ function combinations(s: Compiled, root: Compiled, value: unknown, path: string[
     let matches = 0;
     let closest: Failure | undefined;
     for (const option of s.oneOf) {
-      const failed = check(option, root, value, path);
+      const failed = check(option, root, value, path, w);
       if (!failed) matches++;
       else if (!closest || failed.path.length > closest.path.length) closest = failed;
     }
@@ -239,11 +307,16 @@ function combinations(s: Compiled, root: Compiled, value: unknown, path: string[
   return undefined;
 }
 
-/** A schema compiled into its check; throws when it holds a keyword Skalet's validator doesn't take. */
+/** A schema compiled into its check; throws when it holds a keyword Skalet's validator doesn't take, or a schema that
+ *  applies itself to the same value again. A check past its limits fails whole, whatever it found before. */
 export function compileSchema(raw: unknown): Check {
   const root = compile(raw);
+  progresses(root);
   return (value) => {
-    const failed = check(root, root, value, []);
+    const w: Walk = { steps: 0, depth: 0, over: false };
+    const failed = check(root, root, value, [], w);
+    if (w.over)
+      return `/: too complex to check: more than ${VALIDATION_STEPS} schemas applied, or ${VALIDATION_DEPTH} within each other`;
     return failed && `${at(failed.path)}: ${failed.message}`;
   };
 }
