@@ -178,9 +178,11 @@ export async function keepUpdated(keeping: Keeping): Promise<Update> {
     restart: async () => {
       const url = launcher + RESTART_PATH;
       try {
+        // Its own origin, as a page of it would send: a request Chromium's network stack marks with Sec-Fetch-Mode
+        // and no Origin is refused as a browser's from elsewhere (internal/web's CheckOrigin).
         const response = await keeping.fetch(url, {
           method: 'POST',
-          headers: await owner.headers(url, {}),
+          headers: await owner.headers(url, { Origin: launcher }),
           redirect: 'error',
           signal: AbortSignal.timeout(5000),
         });

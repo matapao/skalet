@@ -96,6 +96,31 @@ jobs:
       - run: go vet ./...
       - run: go test -shuffle=on -count=1 ./...
 
+  # Skalet set up as its own OS user for real, attached to as its owner, restarted from its own program and taken
+  # away again (scripts/test-system.mjs), on runners that are throwaway computers. macOS's goes through the desktop
+  # app's installer on a Mac.
+  system-user:
+    name: Its own user (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go build -o bin/ ./cmd/skalet
+      - run: node scripts/test-system.mjs
+
   # Its windows and its packed app are driven on a Mac, by `pnpm check:mac`.
   desktop:
     name: Desktop shell
@@ -299,7 +324,7 @@ jobs:
   checks:
     name: Checks
     if: always()
-    needs: [check, build, systems, desktop, engine, core, core-node24, ui, ui-runtime, sdk]
+    needs: [check, build, systems, system-user, desktop, engine, core, core-node24, ui, ui-runtime, sdk]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

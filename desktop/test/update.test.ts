@@ -180,6 +180,7 @@ test(
     const token = 'the-owners-token';
     let boot = 'b1';
     const restarts: (string | undefined)[] = [];
+    const origins: (string | undefined)[] = [];
     const server = createServer((request, response) => {
       const url = new URL(request.url ?? '/', 'http://x');
       const port = (server.address() as AddressInfo).port;
@@ -190,6 +191,7 @@ test(
           .end(JSON.stringify({ proof: proofOf(token, url.searchParams.get('nonce') ?? '', port) }));
       else if (url.pathname === '/api/owner/restart' && request.method === 'POST') {
         restarts.push(request.headers[OWNER_HEADER] as string | undefined);
+        origins.push(request.headers.origin);
         boot = 'b2';
         response.writeHead(202).end('{}');
       } else response.writeHead(404).end();
@@ -215,6 +217,7 @@ test(
       };
       assert.equal(await keepUpdated({ ...keeping, program }), 'updated');
       assert.deepEqual(restarts, [token], 'asked once, with the token: the launcher proved it holds its hash');
+      assert.deepEqual(origins, [launcher], "with the launcher's own origin, as Skalet's origin check asks");
       assert.equal(readFileSync(program, 'utf8'), readFileSync(binary, 'utf8'));
       assert.equal(await keepUpdated({ ...keeping, launcher: 'http://127.0.0.1:9' }), 'current', 'no Skalet: nothing');
     } finally {

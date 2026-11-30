@@ -85,7 +85,7 @@ export function setupFailure(log: string): string | undefined {
 }
 
 /** What the person reads when a run failed: one plain sentence, and the log's own reason as its detail. */
-export function failed(action: Action, detail: string): Outcome {
+function failed(action: Action, detail: string): Outcome {
   const reason = action === 'install' ? "Skalet couldn't finish installing." : "Skalet couldn't finish uninstalling.";
   return { kind: 'failed', reason, detail };
 }
@@ -240,7 +240,7 @@ export function psQuote(text: string): string {
 }
 
 /** ERROR_CANCELLED: the person said no to UAC's prompt. */
-export const WINDOWS_CANCELLED = 1223;
+const WINDOWS_CANCELLED = 1223;
 
 /** The PowerShell that raises skalet with UAC's prompt, waits for it, and exits with its code (1223 if refused). */
 export function powershellScript(exe: string, args: readonly string[]): string {
@@ -279,10 +279,10 @@ export function powershellCommand(
 // ---------------------------------------------------------------------------------------------------------- Linux
 
 /** pkexec's own exit codes: its prompt dismissed, and the person not allowed (a wrong password, or no right). */
-export const PKEXEC_DISMISSED = 126;
-export const PKEXEC_REFUSED = 127;
+const PKEXEC_DISMISSED = 126;
+const PKEXEC_REFUSED = 127;
 
-export const PKEXEC = '/usr/bin/pkexec';
+const PKEXEC = '/usr/bin/pkexec';
 
 // ---------------------------------------------------------------------------------------------------------- Runner
 

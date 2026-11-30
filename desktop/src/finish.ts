@@ -8,7 +8,7 @@ import type { Outcome } from './elevate.js';
  *  didn't finish (it can't prove it is the person's); or the person asked from the menu. */
 export type Why = 'fresh' | 'not-yours' | 'unfinished' | 'menu';
 
-export type Step = { label: string; done: boolean };
+type Step = { label: string; done: boolean };
 
 /** What the page shows. */
 export type View =
