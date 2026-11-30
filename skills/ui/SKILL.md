@@ -44,7 +44,10 @@ The host sends too, with the same checks, all or none: `session.send(messages)` 
 and `session.send(saved, { notify: false })` to restore surfaces the window already has. Each change tells `onSurface`
 who sent it (`from: 'agent' | 'host'`). `startUi({ hostPaths: ['/results'] })` keeps places of the data model for the
 host: the agent's components bind to them and read them, and an `a2ui_send` that writes at, inside or holding one is
-refused. The agent points at `/results/r3`, never retypes it.
+refused. The agent points at `/results/r3`, never retypes it. Every path is a JSON Pointer read once, for the check and
+the write alike: a list item only by its plain index (`0`, `12`, never `01` or `1.0`), no empty segment, and nothing
+through `__proto__`, `constructor` or `prototype`. A session holds a bounded number of components and characters across
+its surfaces (`MAX_SESSION_COMPONENTS`, `MAX_SESSION_CHARS`); a send past them is refused whole.
 
 The basic catalog covers rows, columns, text, buttons, fields and lists; a host that wants its own components registers
 a catalog the A2UI way, built with the `html` and `css` the renderer exports. Every surface is bounded

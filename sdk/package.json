@@ -59,8 +59,8 @@
     "test:coverage": "node --test --test-randomize --test-timeout=30000 --import ./test/setup.ts --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/*.test.ts'"
   },
   "peerDependencies": {
-    "@skalet/core": "^0.8.2",
-    "@skalet/ui": "^0.3.0"
+    "@skalet/core": "^0.8.3",
+    "@skalet/ui": "^0.3.4"
   },
   "peerDependenciesMeta": {
     "@skalet/core": {
