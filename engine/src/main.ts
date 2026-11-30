@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { localRuntimes, SYSTEM_PROMPT } from './agents.ts';
 import { ClaudeSdk } from './claude-sdk.ts';
 import { readEnvironment, type Environment } from './environment.ts';
+import { oneLine } from './log.ts';
 import { Runtimes } from './runtimes.ts';
 import { engineServer } from './server.ts';
 import { Turns } from './turns.ts';
@@ -13,7 +14,7 @@ import { Turns } from './turns.ts';
 /** How long the engine takes to end: under Skalet's grace for a service (10 s), after which Skalet ends it itself. */
 const CLOSE_MS = 8000;
 
-const log = (line: string) => console.error(line);
+const log = (line: string) => console.error(oneLine(line));
 
 let env: Environment;
 try {

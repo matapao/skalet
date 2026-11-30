@@ -6946,6 +6946,8 @@ function claudeInferenceEnv(i) {
   };
   if (i.contextTokens)
     add.CLAUDE_CODE_MAX_CONTEXT_TOKENS = String(i.contextTokens);
+  if (i.key)
+    add.CLAUDE_CODE_SUBPROCESS_ENV_SCRUB = "1";
   return { add, remove: ["ANTHROPIC_API_KEY"] };
 }
 function withClaudeInference(env2, i) {
@@ -12542,6 +12544,10 @@ function readEnvironment(env2) {
   };
 }
 
+// src/log.ts
+init_define_SKALET_CLAUDE_SDK();
+var oneLine = (text) => text.replace(/[\u0000-\u001f\u007f]/g, " ");
+
 // src/runtimes.ts
 init_define_SKALET_CLAUDE_SDK();
 var RUNTIME_IDS = ["claude-code", "codex"];
@@ -12969,7 +12975,7 @@ var Turns = class {
 
 // src/main.ts
 var CLOSE_MS = 8e3;
-var log = (line) => console.error(line);
+var log = (line) => console.error(oneLine(line));
 var env;
 try {
   env = readEnvironment(process.env);
