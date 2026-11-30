@@ -92,9 +92,11 @@ async function bounded(response: Response, max: number): Promise<string | undefi
   }
 }
 
-/** The service at launcher, if it answers its health as a Skalet does: one the shell attaches to and leaves running.
- *  Health asks for no owner's token, and gets none: the token goes only where proves() says. */
-export async function attach(launcher: string, timeoutMs = HEALTH_TIMEOUT_MS): Promise<Core | undefined> {
+/** What a Skalet's health says of it: its version and its boot, which a start of its own changes. */
+export type Health = { skalet: string; boot: string };
+
+/** The health of the Skalet at launcher, if it answers as a Skalet does. Asked with no owner's token. */
+export async function readHealth(launcher: string, timeoutMs = HEALTH_TIMEOUT_MS): Promise<Health | undefined> {
   try {
     const response = await fetch(launcher + '/api/health', {
       redirect: 'error',
@@ -102,13 +104,22 @@ export async function attach(launcher: string, timeoutMs = HEALTH_TIMEOUT_MS): P
     });
     const text = await bounded(response, RECORD_BYTES);
     if (!response.ok || text === undefined) return undefined;
-    const health: unknown = JSON.parse(text);
-    if (typeof (health as { boot?: unknown } | null)?.boot !== 'string') return undefined;
+    const health = JSON.parse(text) as { boot?: unknown; skalet?: unknown } | null;
+    if (typeof health?.boot !== 'string') return undefined;
+    return { boot: health.boot, skalet: typeof health.skalet === 'string' ? health.skalet : '' };
   } catch {
     return undefined;
   }
-  return { launcher, owned: false, stop: async () => undefined };
 }
+
+/** The service at launcher, if it answers its health as a Skalet does: one the shell attaches to and leaves running.
+ *  Health asks for no owner's token, and gets none: the token goes only where proves() says. */
+export async function attach(launcher: string, timeoutMs = HEALTH_TIMEOUT_MS): Promise<Core | undefined> {
+  return (await readHealth(launcher, timeoutMs)) ? { launcher, owned: false, stop: async () => undefined } : undefined;
+}
+
+/** Where Skalet's owner asks it to start again from its program, as after an update (update.ts). */
+export const RESTART_PATH = '/api/owner/restart';
 
 /** Where a service proves it holds the owner's token's hash, before the shell sends it the token (internal/owner). */
 export const PROOF_PATH = '/api/owner/proof';
@@ -269,9 +280,4 @@ export function writeChoice(file: string, choice: Choice, now = new Date()) {
   const next = file + '.next';
   writeFileSync(next, JSON.stringify({ choice, at: now.toISOString() }) + '\n', { mode: 0o600 });
   renameSync(next, file);
-}
-
-/** The one command that sets Skalet's own user up, with this shell's own skalet: an administrator's, as the OS asks. */
-export function setupCommand(platform: NodeJS.Platform, binary: string): string {
-  return platform === 'win32' ? `"${binary}" system install` : `sudo "${binary}" system install`;
 }
