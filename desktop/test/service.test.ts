@@ -23,8 +23,8 @@ import {
   proofOf,
   readAnnounced,
   readChoice,
+  readHealth,
   readOwnerToken,
-  setupCommand,
   writeChoice,
 } from '../src/service.js';
 
@@ -131,11 +131,6 @@ test("the person's choice is kept in the shell's profile, and only a choice is r
   );
 });
 
-test("the setup command is the shell's own skalet, as an administrator", () => {
-  assert.equal(setupCommand('darwin', '/Apps/Skalet.app/skalet'), 'sudo "/Apps/Skalet.app/skalet" system install');
-  assert.equal(setupCommand('win32', 'C:\\Skalet\\skalet.exe'), '"C:\\Skalet\\skalet.exe" system install');
-});
-
 /** A stand-in for Skalet's service on loopback: it proves with hashOf (undefined: it can't), redirects /api/apps to
  *  redirect when given, and notes the owner's header on each request. */
 async function service(token: string | undefined, redirect?: string) {
@@ -163,6 +158,27 @@ async function service(token: string | undefined, redirect?: string) {
     close: () => new Promise((resolve) => server.close(resolve)),
   };
 }
+
+test("a Skalet's health gives its version and its boot; one without a boot, or no Skalet, gives none", async () => {
+  const s = await service(undefined);
+  try {
+    assert.deepEqual(await readHealth(s.launcher), { skalet: 'test', boot: 'b' });
+  } finally {
+    await s.close();
+  }
+  const answers = ['{"boot":"b2"}', '{"skalet":"1.0.0"}', 'null', 'not json'];
+  const server = createServer((_request, response) => response.writeHead(200).end(answers.shift()));
+  await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const at = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  try {
+    assert.deepEqual(await readHealth(at), { skalet: '', boot: 'b2' }, 'a version it leaves out is none');
+    assert.equal(await readHealth(at), undefined, 'no boot: not a Skalet');
+    assert.equal(await readHealth(at), undefined);
+    assert.equal(await readHealth(at), undefined);
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
 
 test('the shell attaches only to a service that answers its health as a Skalet, sending no token, and leaves it running', async () => {
   const s = await service(undefined);

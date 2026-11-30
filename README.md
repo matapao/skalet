@@ -19,7 +19,7 @@ account folder of the user's own: `~/Library/Application Support/Skalet`, `%LOCA
 `~/.config/Skalet` (`SKALET_ACCOUNT_DIR`). One Skalet runs on a data folder at a time; a second start opens the one
 that is running. The desktop app (`desktop/`) starts Skalet and shows its launcher in a window of its own, where the
 apps open too, each below the launcher's bar on its own origin. The container image (`Dockerfile`) runs the Linux binary as nonroot, with one volume at `/skalet`: Skalet never runs as root or as an elevated administrator, anywhere.
-Skalet runs best as an OS user of its own, which an administrator sets up once (`sudo skalet system install`): the desktop app attaches to that service, with the owner's token install leaves you, and where it finds none asks once whether to set it up or run Skalet as you for now (`serve --as-me`, logged).
+Skalet runs best as an OS user of its own: the desktop app finishes installing it so, with the system's own password prompt once, and never a command to type. It then attaches to that service with the owner's token the install leaves you, keeps its program as new as its own without asking again, and offers Not now, which runs Skalet as you for now (`serve --as-me`, logged).
 
 ## Use
 

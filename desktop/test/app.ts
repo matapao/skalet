@@ -5,7 +5,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { createInterface } from 'node:readline';
@@ -308,4 +308,57 @@ test('a SIGTERM to the shell quits it without asking, even while apps are busy, 
   await closed;
   await until(() => !alive(owner.pid), 'Skalet to end with the shell');
   assert.equal(claim(made.data), undefined, 'it released the data folder');
+});
+
+// The page that finishes Skalet's install, with no choice made yet: its prompt stood in for (SKALET_DESKTOP_TEST_ELEVATE,
+// from a checkout only), so it asks no one's password here.
+const CHOICE = path.join(made.profile, 'skalet-user.json');
+const asMe = () => writeFileSync(CHOICE, JSON.stringify({ choice: 'as-me', at: 'test' }));
+
+test('with no choice made, the page asks to finish installing; a cancelled prompt says so; Not now runs Skalet as the person, and is kept', async () => {
+  rmSync(CHOICE);
+  try {
+    app = await electron.launch({
+      executablePath: ELECTRON,
+      args: [DESKTOP, '--use-mock-keychain'],
+      env: { ...env, SKALET_DESKTOP_TEST_ELEVATE: 'cancel' },
+    });
+    const finish = await app.firstWindow();
+    await finish.locator('#install').waitFor();
+    assert.equal(await finish.locator('#title').textContent(), 'Finish installing Skalet');
+    assert.match((await finish.locator('#text').textContent()) ?? '', /a place of their own on this computer/);
+    assert.match((await finish.locator('#later').textContent()) ?? '', /from the Skalet menu/);
+    assert.equal(claim(made.data), undefined, 'no Skalet runs while the page asks');
+    await checkHardening(app, finish);
+    await finish.locator('#install').click();
+    await finish.locator('#reason').waitFor();
+    assert.equal(await finish.locator('#reason').textContent(), 'You cancelled the password prompt.');
+    assert.ok(await finish.locator('#retry').isVisible(), 'Try again');
+    const launcher = app.waitForEvent('window', { timeout: 60_000 });
+    await finish.locator('#failed-not-now').click();
+    page = await launcher;
+    await page.waitForURL(LAUNCHER_PAGE, { timeout: 60_000 });
+    assert.equal((JSON.parse(readFileSync(CHOICE, 'utf8')) as { choice: string }).choice, 'as-me', 'Not now is kept');
+    const owner = await until(() => claim(made.data), "Skalet's claim on the data folder");
+    assert.deepEqual(processOf(owner.pid), { parent: app.process().pid, command: `${SKALET} serve --as-me` });
+    await quit(app);
+  } finally {
+    asMe();
+  }
+});
+
+test('closing the page quits the shell, and starts no Skalet', async () => {
+  rmSync(CHOICE);
+  try {
+    app = await launch();
+    const finish = await app.firstWindow();
+    await finish.locator('#install').waitFor();
+    const closed = app.waitForEvent('close', { timeout: 30_000 });
+    await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows()[0]?.close());
+    await closed;
+    assert.equal(claim(made.data), undefined);
+    assert.ok(!existsSync(CHOICE), 'and keeps no choice');
+  } finally {
+    asMe();
+  }
 });

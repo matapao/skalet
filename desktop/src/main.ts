@@ -1,6 +1,7 @@
 // Skalet's desktop shell. It attaches to Skalet's service, the Skalet that runs as its own OS user, when one answers,
-// sending it the owner's token once it proves it holds its hash, and leaves it running (service.ts); else, once the person chose to run Skalet as
-// themselves (asked once, user.ts), it starts Skalet's core as `serve --as-me`, the skalet binary inside the packed app
+// sending it the owner's token once it proves it holds its hash, keeps its program as new as the shell's (update.ts),
+// and leaves it running (service.ts). Else it shows the page that finishes Skalet's install, with the system's own
+// prompt (finishing.ts); once the person says Not now, it starts Skalet's core as `serve --as-me`, the skalet binary inside the packed app
 // or the checkout's bin/skalet, and shows its launcher in the main window, or opens the Skalet that already owns the
 // data folder and leaves that one running (core.ts). The main window stays on the launcher's origin, and the apps the launcher opens show in it too,
 // each in a page of its own on its own loopback origin, below the launcher's bar (pages.ts). window.open also opens
@@ -13,7 +14,7 @@
 // instance shows the Skalet on another computer instead, reached over the person's own SSH, in a profile of its own
 // (remote.ts); quitting it ends the connection and leaves that Skalet running.
 import { spawn } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { userInfo } from 'node:os';
 import path from 'node:path';
 import {
@@ -29,6 +30,8 @@ import {
   type WebContents,
 } from 'electron';
 import { mayQuit, startCore, type Core } from './core.js';
+import type { Why } from './finish.js';
+import { askToStopApps, finishInstall, personRequest, uninstall } from './finishing.js';
 import { appPages, type Pages } from './pages.js';
 import { connectCore, sshDestination } from './remote.js';
 import { mayNavigate, opening, pageGoing, place } from './routes.js';
@@ -39,11 +42,13 @@ import {
   OwnerOrigins,
   readAnnounced,
   readChoice,
+  readHealth,
   readOwnerToken,
   writeChoice,
   type Fetch,
 } from './service.js';
-import { chooseUser, sendOwnerToken, tellOwnUser } from './user.js';
+import { keepUpdated } from './update.js';
+import { sendOwnerToken } from './user.js';
 
 /** The Skalet on another computer this instance shows, by its SSH destination (--connect=user@host); else its own. */
 const CONNECT = '--connect=';
@@ -70,7 +75,8 @@ const BINARY = path.join(
 const TEST_ANNOUNCE = process.env.SKALET_DESKTOP_TEST_ANNOUNCE;
 if (TEST_ANNOUNCE && app.isPackaged)
   console.error('Skalet: SKALET_DESKTOP_TEST_ANNOUNCE is for tests, and refused here');
-const ANNOUNCED = TEST_ANNOUNCE && !app.isPackaged ? TEST_ANNOUNCE : announcePath(process.platform, process.env);
+const TESTING = Boolean(TEST_ANNOUNCE) && !app.isPackaged;
+const ANNOUNCED = TESTING && TEST_ANNOUNCE ? TEST_ANNOUNCE : announcePath(process.platform, process.env);
 /** The person's choice of who Skalet runs as where no service does, in the shell's own profile. */
 const CHOICE = path.join(app.getPath('userData'), 'skalet-user.json');
 /** The shell's own requests to Skalet go in a session of their own: no page's, and outside the hook that adds the
@@ -280,92 +286,147 @@ async function start() {
     fail(connecting ? (error as Error).message : `Skalet did not start: ${(error as Error).message}`);
     return;
   }
+  installMenu();
   showLauncher();
 }
 
-/** The person chose to quit rather than say who Skalet runs as. */
+/** The person closed the page that finishes Skalet's install, which quits the shell. */
 const QUIT = new Error('the person chose to quit');
 /** Whether the shell is attached to Skalet's service. */
 let service = false;
+/** The Skalet run as the person stops, for the install from the menu: the shell starts again after it. */
+let switching = false;
+/** The page that finishes the install, or the uninstall, is under way: one at a time. */
+let finishing = false;
 
-/** Whether Skalet's service announces its launcher here and answers. */
-async function serviceAnswers(): Promise<boolean> {
+/** The boot of the Skalet its service announces here, if one answers. */
+async function serviceBoot(): Promise<string | undefined> {
   const launcher = readAnnounced(ANNOUNCED);
-  return launcher !== undefined && (await attach(launcher)) !== undefined;
+  return launcher === undefined ? undefined : (await readHealth(launcher))?.boot;
 }
+
+/** Skalet's service as the shell finds it: attached to, or why the person must finish installing it first. */
+type Found = { core: Core } | { why: Why } | undefined;
 
 /** Skalet's service, if one answers here: the shell attaches to it, and sends it the owner's token from the person's
- *  account folder, without which the service lets the person in nowhere, once it proves it holds the token's hash. A
- *  Skalet with no hash to prove (one run as the person) gets no token; one that fails the proof isn't attached to. */
-async function findService(): Promise<Core | undefined> {
+ *  account folder, without which the service lets the person in nowhere, once it proves it holds the token's hash, and
+ *  keeps its program up to date first (update.ts; never a test's own service). A Skalet with no hash to prove (one run
+ *  as the person) gets no token. Without a token here, or one the service can't prove, the install isn't finished for
+ *  this person. */
+async function findService(updated = false): Promise<Found> {
   const launcher = readAnnounced(ANNOUNCED);
   if (!launcher) return undefined;
-  const token = readOwnerToken(accountFolder(process.platform, process.env, app.getPath('home')));
   const core = await attach(launcher);
   if (!core) return undefined;
-  if (!token)
-    throw new Error(
-      "Skalet runs as its own user here, but your account folder has no owner's token: run skalet system install " +
-        'from your own account, as an administrator, to have one.',
-    );
+  const token = readOwnerToken(accountFolder(process.platform, process.env, app.getPath('home')));
+  if (!token) return { why: 'not-yours' };
   const owner = new OwnerOrigins(launcher, token, ownFetch);
-  if ((await owner.proof()) === 'failed')
-    throw new Error(
-      "The Skalet that answers here couldn't prove it holds your owner's token's hash, so the token wasn't sent: it " +
-        "isn't the service skalet system install set up from your account. Run that again, from your own account.",
-    );
+  const proof = await owner.proof();
+  if (proof === 'failed') return { why: 'unfinished' };
+  if (proof === 'proven' && !updated && !TESTING) {
+    const log = (message: string) => console.log(`Skalet: ${message}`);
+    const { platform, env } = process;
+    const update = await keepUpdated({ launcher, owner, fetch: ownFetch, binary: BINARY, platform, env, log });
+    if (update === 'updated' || update === 'failed') return findService(true);
+  }
   service = true;
   sendOwnerToken(session.defaultSession, owner);
-  return core;
+  return { core };
 }
 
-/** Skalet here: its service when one answers; else Skalet as the person, once they chose so, asked once (user.ts). */
+/** Skalet here: its service when one answers; else the page that finishes its install, unless the person said Not now
+ *  before; and Skalet as the person after Not now. */
 async function localCore(): Promise<Core> {
   const found = await findService();
-  if (found) return found;
+  if (found && 'core' in found) return found.core;
   if (readChoice(CHOICE) !== 'as-me') {
-    const decided = await chooseUser(BINARY, serviceAnswers);
-    if (decided === 'quit') throw QUIT;
-    if (decided === 'own-user') {
-      const attached = await findService();
-      if (attached) return attached;
-      throw new Error("Skalet's service stopped answering as the shell attached to it.");
+    const attached: { core?: Core } = {};
+    const answer = await finishInstall({
+      why: found?.why ?? 'fresh',
+      request: personRequest('install'),
+      binary: BINARY,
+      boot: serviceBoot,
+      attach: async () => {
+        const again = await findService();
+        if (again && 'core' in again) attached.core = again.core;
+        return attached.core !== undefined;
+      },
+    });
+    if (answer === 'closed') throw QUIT;
+    if (answer === 'ready' && attached.core) {
+      writeChoice(CHOICE, 'own-user');
+      return attached.core;
     }
     writeChoice(CHOICE, 'as-me');
-    console.log(`Skalet: runs as ${userInfo().username}, not its own user: the person's choice (${CHOICE})`);
   }
+  console.log(`Skalet: runs as ${userInfo().username}, not its own user: the person's choice (${CHOICE})`);
   return startCore({
     binary: BINARY,
     node: process.execPath,
     asMe: true,
     onExit: (code, signal) => {
-      if (!quitting) fail(`Skalet stopped (${signal ?? `exit code ${code}`}).`);
+      if (!quitting && !switching) fail(`Skalet stopped (${signal ?? `exit code ${code}`}).`);
     },
   });
 }
 
-/** Shows or changes who Skalet runs as. A service set up from here is attached to as the shell starts again. */
-async function changeUser() {
-  if (connecting) return;
-  if (service) {
-    await tellOwnUser(BINARY);
-    return;
-  }
-  const decided = await chooseUser(BINARY, serviceAnswers);
-  if (decided === 'quit') {
-    app.quit();
-    return;
-  }
-  writeChoice(CHOICE, decided);
-  if (decided === 'own-user') {
-    app.relaunch();
-    app.quit();
+/** Before the install from the menu: the Skalet run as the person stops, once its apps may (asked while they work). */
+async function stopForInstall(): Promise<boolean> {
+  if (switching) return true;
+  const core = await starting?.catch(() => undefined);
+  if (!core) return true;
+  if (!(await mayQuit(core, false, askToStopApps))) return false;
+  switching = true;
+  await core.stop();
+  return true;
+}
+
+/** "Finish Installing Skalet…": the page, from the menu. Once Skalet run as the person stopped for it, the shell
+ *  starts again: attached to Skalet installed, or as the person as before. */
+async function finishFromMenu() {
+  if (finishing) return;
+  finishing = true;
+  try {
+    const answer = await finishInstall({
+      why: 'menu',
+      request: personRequest('install'),
+      binary: BINARY,
+      boot: serviceBoot,
+      attach: async () => true, // as the shell starts again
+      beforeInstall: stopForInstall,
+    });
+    if (answer === 'ready') writeChoice(CHOICE, 'own-user');
+    if (switching) {
+      stopped = true;
+      app.relaunch();
+      app.quit();
+    }
+  } finally {
+    finishing = false;
   }
 }
 
-/** The shell's menu: the system's usual items, and "Skalet's User…", which shows or changes who Skalet runs as. */
+/** "Uninstall Skalet…": with the system's prompt; the shell quits after, its choice forgotten. */
+async function uninstallSkalet() {
+  if (finishing) return;
+  finishing = true;
+  try {
+    if (!(await uninstall(BINARY, personRequest('uninstall')))) return;
+    rmSync(CHOICE, { force: true });
+    app.quit();
+  } finally {
+    finishing = false;
+  }
+}
+
+/** The shell's menu: the system's usual items, and "Uninstall Skalet…" while attached to Skalet installed, or
+ *  "Finish Installing Skalet…" while it runs as the person; neither before Skalet runs, nor for another computer's. */
 function installMenu() {
-  const user: MenuItemConstructorOptions = { label: "Skalet's User…", click: () => void changeUser() };
+  const own: MenuItemConstructorOptions[] = [];
+  if (origin && !connecting && service)
+    own.push({ label: 'Uninstall Skalet…', click: () => void uninstallSkalet() }, { type: 'separator' });
+  if (origin && !connecting && !service)
+    own.push({ label: 'Finish Installing Skalet…', click: () => void finishFromMenu() }, { type: 'separator' });
   const usual: MenuItemConstructorOptions[] = [{ role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }];
   const first: MenuItemConstructorOptions =
     process.platform === 'darwin'
@@ -374,8 +435,7 @@ function installMenu() {
           submenu: [
             { role: 'about' },
             { type: 'separator' },
-            user,
-            { type: 'separator' },
+            ...own,
             { role: 'services' },
             { type: 'separator' },
             { role: 'hide' },
@@ -385,7 +445,7 @@ function installMenu() {
             { role: 'quit' },
           ],
         }
-      : { label: 'File', submenu: [user, { type: 'separator' }, { role: 'quit' }] };
+      : { label: 'File', submenu: [...own, { role: 'quit' }] };
   Menu.setApplicationMenu(Menu.buildFromTemplate([first, ...usual]));
 }
 
@@ -394,8 +454,9 @@ else {
   app.on('web-contents-created', (_event, contents) => guard(contents));
   app.on('second-instance', showLauncher);
   app.on('activate', showLauncher);
+  // Before the launcher shows, the page that finishes the install closes on its way to it, and quits only as it says.
   app.on('window-all-closed', () => {
-    if (process.platform !== 'darwin') app.quit();
+    if (process.platform !== 'darwin' && origin) app.quit();
   });
   // Quit stops the Skalet this shell started (gracefully, then killed after a grace period) before the shell exits;
   // while its apps report work in progress, the person is asked first.
