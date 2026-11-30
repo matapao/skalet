@@ -66,6 +66,18 @@ func TestRuntimesThroughTheLauncher(t *testing.T) {
 	if status, _ := send(t, "GET", r.url("/api/runtimes/gemini"), "", nil); status.StatusCode != 404 {
 		t.Fatal("an unknown runtime:", status.StatusCode)
 	}
+	// An install's body is held to its schema; a body it refuses runs no installer (a valid one would run the maker's
+	// own, which no test does).
+	if status, body := send(t, "POST", r.url("/api/runtimes/claude-code/install"), `{"from":"https://evil.example/x.sh"}`, nil); status.StatusCode != 400 {
+		t.Fatal("an install's body its schema refuses:", status.StatusCode, body)
+	}
+	if status, _ := send(t, "POST", r.url("/api/runtimes/gemini/install"), `{}`, nil); status.StatusCode != 404 {
+		t.Fatal("installing an unknown runtime:", status.StatusCode)
+	}
+	if status, body := send(t, "GET", r.url("/api/runtimes/codex"), "", nil); status.StatusCode != 200 ||
+		!strings.Contains(body, `"maker":"OpenAI"`) || !strings.Contains(body, `"installRun":null`) {
+		t.Fatal(status.StatusCode, body)
+	}
 	if status, body := send(t, "GET", r.url("/api/runtimes"), "", nil); status.StatusCode != 200 ||
 		!strings.Contains(body, `"id":"claude-code"`) || !strings.Contains(body, `"id":"codex"`) {
 		t.Fatal(status.StatusCode, body)

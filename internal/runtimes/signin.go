@@ -179,19 +179,36 @@ func (h *Runtimes) Cancel(d *Driver) error {
 	return nil
 }
 
-// Close ends every sign-in under way, as Skalet stops.
+// Close ends every sign-in and install under way, as Skalet stops.
 func (h *Runtimes) Close() {
 	h.mu.Lock()
 	list := make([]*signIn, 0, len(h.signIns))
 	for _, s := range h.signIns {
 		list = append(list, s)
 	}
+	installs := make([]*install, 0, len(h.installs))
+	for _, i := range h.installs {
+		installs = append(installs, i)
+	}
 	h.mu.Unlock()
 	for _, s := range list {
 		s.end("Skalet stopped.")
 	}
+	for _, i := range installs {
+		if i.ended() == "" {
+			i.end("Skalet stopped.")
+		}
+	}
 	for _, s := range list {
 		s.wait(time.Now().Add(3*time.Second), func() bool { return false })
+	}
+	stopped := time.After(3 * time.Second)
+	for _, i := range installs {
+		select {
+		case <-i.finished:
+		case <-stopped:
+			return
+		}
 	}
 }
 

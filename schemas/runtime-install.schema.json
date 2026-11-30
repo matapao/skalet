@@ -1,0 +1,8 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/runtime-install.json",
+  "title": "POST /api/runtimes/{id}/install: install the runtime with its maker's own installer, as Skalet's user",
+  "type": "object",
+  "properties": {},
+  "additionalProperties": false
+}

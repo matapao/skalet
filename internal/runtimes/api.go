@@ -9,14 +9,26 @@ import (
 	"skalet.app/skalet/schemas"
 )
 
-// Routes adds the runtimes' API to the launcher, the owner's alone: each runtime's status, its sign-in, and where its
-// program is. No answer carries a credential.
+// Routes adds the runtimes' API to the launcher, the owner's alone: each runtime's status, its install with its
+// maker's own installer, its sign-in, and where its program is. No answer carries a credential.
 func Routes(l *launcher.Launcher, h *Runtimes) {
 	l.Handle("GET /api/runtimes", func(w http.ResponseWriter, r *http.Request) {
 		web.Reply(w, http.StatusOK, map[string]any{"runtimes": h.List(r.Context())})
 	})
 	l.Handle("GET /api/runtimes/{id}", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
 		web.Reply(w, http.StatusOK, h.Status(r.Context(), d))
+	}))
+	l.Handle("POST /api/runtimes/{id}/install", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
+		var body struct{}
+		if err := read(r, "runtime-install", &body); err != nil {
+			web.ReplyError(w, err)
+			return
+		}
+		if err := h.Install(r.Context(), d); err != nil {
+			web.ReplyError(w, err)
+			return
+		}
+		web.Reply(w, http.StatusAccepted, h.Status(r.Context(), d))
 	}))
 	l.Handle("POST /api/runtimes/{id}/sign-in", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
 		var body struct {
