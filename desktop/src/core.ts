@@ -25,6 +25,9 @@ export type Core = {
   owned: boolean;
   /** For a Skalet on another computer: the proxy every request goes through (remote.ts). */
   proxy?: string;
+  /** For a Skalet on another computer that runs as its own user: the person's owner's token there, given over their
+   *  SSH (skalet owner-token), and sent only while that launcher proves it holds its hash (service.ts). */
+  ownerToken?: string;
   /** Ends a Skalet this shell started: SIGTERM, then SIGKILL if it is still running after the grace period. */
   stop(): Promise<void>;
 };

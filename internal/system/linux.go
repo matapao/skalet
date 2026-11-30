@@ -12,8 +12,11 @@ type State struct {
 	Executable  string // this skalet, which install copies
 	UserExists  bool
 	GroupExists bool
-	// UserID and GroupID are the existing user's and group's ids on macOS, so a second install keeps them.
+	// UserID and GroupID are the existing user's and group's ids (macOS and Linux), so a second install keeps them and
+	// knows them from the record of what install made (Made).
 	UserID, GroupID int
+	// Made is Skalet's record of the user and group install made; nil where there is none.
+	Made *Made
 	// UsedIDs are the user and group ids macOS has given, from which a new one is chosen.
 	UsedIDs map[int]bool
 	// Programs are the candidate programs that exist here (Linux, whose distributions keep them apart).
@@ -32,7 +35,6 @@ var linuxPrograms = map[string][]string{
 	"userdel":   {"/usr/sbin/userdel", "/sbin/userdel"},
 	"groupdel":  {"/usr/sbin/groupdel", "/sbin/groupdel"},
 	"install":   {"/usr/bin/install", "/bin/install"},
-	"chown":     {"/usr/bin/chown", "/bin/chown"},
 	"systemctl": {"/usr/bin/systemctl", "/bin/systemctl"},
 	"nologin":   {"/usr/sbin/nologin", "/sbin/nologin", "/usr/bin/nologin", "/bin/false"},
 }
@@ -65,8 +67,11 @@ func linuxTools(s State, names ...string) (map[string]string, error) {
 }
 
 func linuxInstall(l Layout, s State) (Plan, error) {
-	t, err := linuxTools(s, "groupadd", "useradd", "usermod", "install", "chown", "systemctl", "nologin")
+	t, err := linuxTools(s, "groupadd", "useradd", "usermod", "install", "systemctl", "nologin")
 	if err != nil {
+		return Plan{}, err
+	}
+	if err := refuseTakeover(l, s); err != nil {
 		return Plan{}, err
 	}
 	p := Plan{Action: "install", Layout: l}
@@ -75,6 +80,9 @@ func linuxInstall(l Layout, s State) (Plan, error) {
 		Command: []string{t["install"], "-d", "-m", "0755", dir(l.Program)}})
 	if s.Executable != l.Program {
 		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
+	}
+	if !s.UserExists || !s.GroupExists {
+		add(recordStep(l, Made{User: l.User, Group: l.Group}, false))
 	}
 	if !s.GroupExists {
 		add(Step{What: "Make the group skalet, a system group of its own",
@@ -88,9 +96,16 @@ func linuxInstall(l Layout, s State) (Plan, error) {
 			Command: []string{t["useradd"], "--system", "--gid", l.Group, "--home-dir", l.Home, "--no-create-home",
 				"--shell", t["nologin"], "--comment", shownName, l.User}})
 	}
-	add(Step{What: "Make its home, its data folder and its account folder, each its own and private (0700)",
-		Command: []string{t["install"], "-d", "-m", "0700", "-o", l.User, "-g", l.Group, l.Home, l.Data, l.Account}})
-	p.Steps = append(p.Steps, ownerSteps(l, s.Person, t["install"], t["chown"])...)
+	add(recordStep(l, Made{User: l.User, Group: l.Group}, true))
+	// Its home is in a folder only an administrator changes; what is in it is the user's, and placed from it.
+	skalet := Owner{User: l.User, Group: l.Group}
+	add(Step{What: "Make its home, its own and private (0700)",
+		Command: []string{t["install"], "-d", "-m", "0700", "-o", l.User, "-g", l.Group, l.Home}})
+	for _, folder := range []string{l.Data, l.Account} {
+		placed := Placed{Under: l.Home, Path: strings.TrimPrefix(folder, l.Home+"/"), Owner: skalet}
+		add(Step{What: "Make its " + placed.Path + " folder, its own and private (0700)", Folder: &placed})
+	}
+	p.Steps = append(p.Steps, ownerSteps(l, s.Person, skalet)...)
 	add(Step{What: "Write the service's unit", Write: &Write{Path: l.Service, Mode: 0o644, Data: LinuxUnit(l)}})
 	add(Step{What: "Have systemd read it", Command: []string{t["systemctl"], "daemon-reload"}})
 	add(Step{What: "Start Skalet at every boot", Command: []string{t["systemctl"], "enable", unitName}})
@@ -112,15 +127,18 @@ func linuxUninstall(l Layout, s State, purge bool) (Plan, error) {
 		add(Step{What: "Have systemd forget it", Command: []string{t["systemctl"], "daemon-reload"}})
 	}
 	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
-	if s.UserExists {
-		add(Step{What: "Remove the user skalet", Command: []string{t["userdel"], l.User}})
+	user, group, left := removable(l, s)
+	if user {
+		add(Step{What: "Remove the user skalet, which install made", Command: []string{t["userdel"], l.User}})
 	}
-	if s.GroupExists {
+	if group {
 		// userdel takes the group too where the system made it with the user; then there is nothing left to do here.
-		add(Step{What: "Remove the group skalet", Command: []string{t["groupdel"], l.Group}, MayFail: true})
+		add(Step{What: "Remove the group skalet, which install made", Command: []string{t["groupdel"], l.Group},
+			MayFail: true})
 	}
-	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
+	add(Step{What: "Remove Skalet's program, and its record", Remove: dir(l.Program)})
 	p.Steps, p.Notes = keepOrPurge(p.Steps, l.Home, purge)
+	p.Notes = append(left, p.Notes...)
 	return p, nil
 }
 

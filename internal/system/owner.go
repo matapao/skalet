@@ -13,18 +13,42 @@ type Person struct {
 	Name string
 	// UID and GID own the token and its folder on Unix; empty on Windows, where the installing person writes their own.
 	UID, GID string
-	// Account is their account folder, as internal/paths finds it for them.
-	Account string
+	// Home is the folder the account folder is placed from (their home; LOCALAPPDATA on Windows), and Account their
+	// account folder in it, as internal/paths finds it for them.
+	Home, Account string
 }
 
 // Token is the owner's token file in the person's account folder.
 func (p Person) Token() string { return join(p.Account, owner.TokenFile) }
 
+// placed is a file in the person's account folder, or the folder itself (""), placed from their home.
+func (p Person) placed(name string) Placed {
+	path := strings.ReplaceAll(strings.Trim(strings.TrimPrefix(p.Account, p.Home), `/\`), `\`, "/")
+	if name != "" {
+		path += "/" + name
+	}
+	return Placed{Under: p.Home, Path: path, Owner: Owner{User: p.UID, Group: p.GID}}
+}
+
 // OwnerToken is the step that makes the owner's token: written to the person's file, and only its SHA-256 to Skalet's.
 // The token itself is printed nowhere.
 type OwnerToken struct {
-	Token string // the person's file (0600)
-	Hash  string // Skalet's file (0600 on Unix; on Windows in Skalet's folder, where a hash says nothing of the token)
+	Token Placed // the person's file (0600)
+	Hash  Placed // Skalet's file (0600 on Unix; on Windows in Skalet's folder, where a hash says nothing of the token)
+}
+
+// ownerHash is the token's hash as Skalet's own user gets it: placed from the folder that holds its account folder,
+// its home on Linux and Skalet's folder elsewhere.
+func ownerHash(l Layout, skalet Owner) Placed {
+	under := l.Base
+	if l.OS == "linux" {
+		under = l.Home
+	}
+	path := strings.ReplaceAll(strings.Trim(strings.TrimPrefix(l.OwnerHash, under), `/\`), `\`, "/")
+	if l.OS == "windows" {
+		skalet = Owner{}
+	}
+	return Placed{Under: under, Path: path, Owner: skalet}
 }
 
 // FindPerson is who runs install: on Unix the person sudo ran it for (SUDO_USER, SUDO_UID, SUDO_GID), else this
@@ -38,7 +62,8 @@ func FindPerson(goos string, env func(string) string, home func(name string) (st
 			return Person{}, errors.New("LOCALAPPDATA isn't set: run skalet system install from your own account's " +
 				"terminal, run as administrator")
 		}
-		return Person{Name: env("USERNAME"), Account: winJoin(strings.TrimRight(local, `\`), shownName)}, nil
+		local = strings.TrimRight(local, `\`)
+		return Person{Name: env("USERNAME"), Home: local, Account: winJoin(local, shownName)}, nil
 	}
 	name, uid, gid := env("SUDO_USER"), env("SUDO_UID"), env("SUDO_GID")
 	if name == "" || uid == "" || gid == "" {
@@ -59,32 +84,29 @@ func FindPerson(goos string, env func(string) string, home func(name string) (st
 	if goos == "darwin" {
 		account = folder + "/Library/Application Support/" + shownName
 	}
-	return Person{Name: name, UID: uid, GID: gid, Account: account}, nil
+	return Person{Name: name, UID: uid, GID: gid, Home: folder, Account: account}, nil
 }
 
-// ownerSteps make the owner's token before Skalet's service first starts, as it runs only with the token's hash there.
-// install and chown are the system's programs (unused on Windows).
-func ownerSteps(l Layout, p Person, install, chown string) []Step {
+// ownerSteps make the owner's token before Skalet's service first starts, as it runs only with the token's hash there:
+// the person's file placed from their home, Skalet's from its own folder, each given its owner as it is written,
+// never by a path either could change on the way. skalet is Skalet's own user, as the step runs.
+func ownerSteps(l Layout, p Person, skalet Owner) []Step {
 	what := "Make the owner's token: " + p.Name + "'s alone, in their account folder (0600), and only its SHA-256 for " +
 		"Skalet, so Skalet knows " + p.Name + " from anyone else on this computer"
-	token := Step{What: what, Owner: &OwnerToken{Token: p.Token(), Hash: l.OwnerHash}}
-	if l.OS == "windows" {
-		return []Step{{What: "Make " + p.Name + "'s account folder", MakeDir: p.Account}, token}
-	}
+	folder := p.placed("")
 	return []Step{
-		{What: "Make " + p.Name + "'s account folder, theirs alone (0700)",
-			Command: []string{install, "-d", "-m", "0700", "-o", p.UID, "-g", p.GID, p.Account}},
-		token,
-		{What: "Give " + p.Name + " their token", Command: []string{chown, p.UID + ":" + p.GID, p.Token()}},
-		{What: "Give Skalet's own user the token's hash", Command: []string{chown, l.User + ":" + l.Group, l.OwnerHash}},
+		{What: "Make " + p.Name + "'s account folder, theirs alone (0700)", Folder: &folder},
+		{What: what, Owner: &OwnerToken{Token: p.placed(owner.TokenFile), Hash: ownerHash(l, skalet)}},
 	}
 }
 
-// ownerRemoval takes the token and its hash away, as uninstall does.
+// ownerRemoval takes the token and its hash away, as uninstall does, each from the folder that holds it.
 func ownerRemoval(l Layout, p Person) []Step {
-	steps := []Step{{What: "Remove the owner's token's hash", Remove: l.OwnerHash, MayFail: true}}
+	hash := ownerHash(l, Owner{})
+	steps := []Step{{What: "Remove the owner's token's hash", Discard: &hash, MayFail: true}}
 	if p.Account != "" {
-		steps = append(steps, Step{What: "Remove " + p.Name + "'s owner's token", Remove: p.Token(), MayFail: true})
+		token := p.placed(owner.TokenFile)
+		steps = append(steps, Step{What: "Remove " + p.Name + "'s owner's token", Discard: &token, MayFail: true})
 	}
 	return steps
 }

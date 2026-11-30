@@ -23,9 +23,18 @@ func (h *standIn) MakeDir(path string) error  { h.did = append(h.did, "mkdir "+p
 func (h *standIn) Remove(path string) error   { h.did = append(h.did, "remove "+path); return nil }
 func (h *standIn) Password() (string, error)  { return "Stand-in-9!pw", nil }
 func (h *standIn) OwnerToken(t system.OwnerToken) error {
-	h.did = append(h.did, "token "+t.Token+" "+t.Hash)
+	h.did = append(h.did, "token "+t.Token.Full()+" "+t.Hash.Full())
 	return nil
 }
+func (h *standIn) Folder(p system.Placed) error {
+	h.did = append(h.did, "folder "+p.Full())
+	return nil
+}
+func (h *standIn) Discard(p system.Placed) error {
+	h.did = append(h.did, "discard "+p.Full())
+	return nil
+}
+func (h *standIn) Record(r system.Record) error { h.did = append(h.did, "record "+r.Path); return nil }
 
 // standInSystem points skalet system at a Linux computer that has every program and changes nothing, with an
 // administrator's rights or without, for one test.
@@ -41,10 +50,11 @@ func standInSystem(t *testing.T, admin bool) *standIn {
 		return system.Look(l, "/opt/skalet", system.Lookups{
 			Run:    func([]string) (string, error) { return "", nil },
 			Exists: func(path string) bool { return path != l.Service },
-			User:   func(string) bool { return false },
-			Group:  func(string) bool { return false },
+			User:   func(string) (string, bool) { return "", false },
+			Group:  func(string) (string, bool) { return "", false },
 			Person: func() (system.Person, error) {
-				return system.Person{Name: "me", UID: "1000", GID: "1000", Account: "/home/me/.config/Skalet"}, nil
+				return system.Person{Name: "me", UID: "1000", GID: "1000", Home: "/home/me",
+					Account: "/home/me/.config/Skalet"}, nil
 			},
 		})
 	}
@@ -99,7 +109,7 @@ func TestSystemInstallAndUninstallAsAnAdministrator(t *testing.T) {
 	if code := run([]string{"system", "install"}, &out, &errs); code != 0 {
 		t.Fatalf("exit %d: %s", code, errs.String())
 	}
-	if len(h.did) != 13 || h.did[len(h.did)-1] != "/usr/bin/systemctl restart skalet.service" ||
+	if len(h.did) != 15 || h.did[len(h.did)-1] != "/usr/bin/systemctl restart skalet.service" ||
 		!strings.Contains(strings.Join(h.did, "\n"), "token /home/me/.config/Skalet/owner-token") {
 		t.Errorf("did %q", h.did)
 	}

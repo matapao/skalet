@@ -17,7 +17,8 @@ func TestThePersonIsWhoSudoRanInstallFor(t *testing.T) {
 	home := func(name string) (string, error) { return "/Users/" + name, nil }
 	never := func() (string, string, string, error) { return "", "", "", errors.New("not asked") }
 	p, err := FindPerson("darwin", func(k string) string { return env[k] }, home, never)
-	want := Person{Name: "me", UID: "501", GID: "20", Account: "/Users/me/Library/Application Support/Skalet"}
+	want := Person{Name: "me", UID: "501", GID: "20", Home: "/Users/me",
+		Account: "/Users/me/Library/Application Support/Skalet"}
 	if err != nil || p != want {
 		t.Fatalf("macOS: %+v %v", p, err)
 	}
@@ -50,7 +51,8 @@ func TestThePersonIsWhoSudoRanInstallFor(t *testing.T) {
 func TestOnWindowsThePersonIsThisProcesssUser(t *testing.T) {
 	env := map[string]string{"LOCALAPPDATA": `C:\Users\me\AppData\Local\`, "USERNAME": "me"}
 	p, err := FindPerson("windows", func(k string) string { return env[k] }, nil, nil)
-	if err != nil || p.Account != `C:\Users\me\AppData\Local\Skalet` || p.Token() != p.Account+`\owner-token` {
+	if err != nil || p.Account != `C:\Users\me\AppData\Local\Skalet` || p.Token() != p.Account+`\owner-token` ||
+		p.placed(owner.TokenFile).Full() != p.Token() {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if _, err := FindPerson("windows", func(string) string { return "" }, nil, nil); err == nil {
@@ -75,7 +77,7 @@ func TestInstallMakesTheOwnersTokenBeforeTheServiceStarts(t *testing.T) {
 		for i, step := range p.Steps {
 			if step.Owner != nil {
 				token = i
-				if step.Owner.Token != me[goos].Token() || step.Owner.Hash != l.OwnerHash {
+				if step.Owner.Token.Full() != me[goos].Token() || step.Owner.Hash.Full() != l.OwnerHash {
 					t.Errorf("%s: the token step %+v", goos, step.Owner)
 				}
 			}
@@ -92,14 +94,25 @@ func TestInstallMakesTheOwnersTokenBeforeTheServiceStarts(t *testing.T) {
 			t.Errorf("%s: --dry-run says nothing of the token:\n%s", goos, printed.String())
 		}
 	}
-	mac := commands(must(InstallPlan(layout("darwin"), State{Person: me["darwin"], UsedIDs: map[int]bool{}})))
-	joined := strings.Join(flatten(mac), "\n")
-	for _, want := range []string{
-		"/usr/sbin/chown 501:20 /Users/me/Library/Application Support/Skalet/owner-token",
-		"/usr/sbin/chown _skalet:_skalet /Library/Application Support/Skalet/account/owner-token.sha256",
+	// Each file is given its owner as it is placed, from the folder above it: no step changes an owner by path.
+	for goos, owners := range map[string][2]Owner{
+		"darwin": {{"501", "20"}, {"450", "450"}},
+		"linux":  {{"1000", "1000"}, {"skalet", "skalet"}},
 	} {
-		if !strings.Contains(joined, want) {
-			t.Errorf("no %q in\n%s", want, joined)
+		s := State{Person: me[goos], UsedIDs: map[int]bool{}}
+		if goos == "linux" {
+			s = linuxHere(s)
+		}
+		p := must(InstallPlan(layout(goos), s))
+		for _, step := range p.Steps {
+			if step.Owner != nil && (step.Owner.Token.Owner != owners[0] || step.Owner.Hash.Owner != owners[1] ||
+				step.Owner.Token.Under != me[goos].Home) {
+				t.Errorf("%s: the token step %+v", goos, step.Owner)
+			}
+			if strings.Contains(strings.Join(step.Command, " "), "chown") ||
+				strings.Contains(strings.Join(step.Command, " "), me[goos].Home) {
+				t.Errorf("%s: a command changes the person's or Skalet's files by path: %q", goos, step.Command)
+			}
 		}
 	}
 	if _, err := InstallPlan(layout("darwin"), State{}); err == nil {
@@ -114,31 +127,32 @@ func TestInstallMakesTheOwnersTokenBeforeTheServiceStarts(t *testing.T) {
 func TestUninstallTakesTheTokenAndItsHashAway(t *testing.T) {
 	gone := commands(darwinUninstall(layout("darwin"), State{Person: me["darwin"]}, false))
 	joined := strings.Join(flatten(gone), "\n")
-	for _, want := range []string{"remove /Library/Application Support/Skalet/account/owner-token.sha256",
-		"remove /Users/me/Library/Application Support/Skalet/owner-token"} {
+	for _, want := range []string{"discard /Library/Application Support/Skalet/account/owner-token.sha256",
+		"discard /Users/me/Library/Application Support/Skalet/owner-token"} {
 		if !strings.Contains(joined, want) {
 			t.Errorf("no %q in\n%s", want, joined)
 		}
 	}
 }
 
-// The machine makes a token, writes it to the person's file and only its hash to Skalet's, each private.
+// The machine makes a token, places it in the person's file and only its hash in Skalet's, each private and its
+// owner's (here, whoever runs the test: changing an owner to another takes an administrator).
 func TestTheMachineWritesTheTokenAndOnlyItsHash(t *testing.T) {
 	dir := t.TempDir()
-	step := OwnerToken{Token: filepath.Join(dir, "person", owner.TokenFile), Hash: filepath.Join(dir, owner.HashFile)}
-	if err := os.Mkdir(filepath.Dir(step.Token), 0o700); err != nil {
-		t.Fatal(err)
-	}
+	me := self()
+	step := OwnerToken{Token: Placed{Under: dir, Path: ".config/Skalet/" + owner.TokenFile, Owner: me},
+		Hash: Placed{Under: dir, Path: owner.HashFile, Owner: me}}
 	if err := (Machine{}).OwnerToken(step); err != nil {
 		t.Fatal(err)
 	}
-	token := owner.ReadToken(filepath.Dir(step.Token))
-	hash, err := os.ReadFile(step.Hash)
+	tokenFile, hashFile := filepath.Join(dir, ".config", "Skalet", owner.TokenFile), filepath.Join(dir, owner.HashFile)
+	token := owner.ReadToken(filepath.Dir(tokenFile))
+	hash, err := os.ReadFile(hashFile) // #nosec G304 -- the test's own temporary file
 	if err != nil || token == "" || strings.TrimSpace(string(hash)) != owner.HashOf(token) ||
 		strings.Contains(string(hash), token) {
 		t.Fatalf("token %q, hash %q, %v", token, hash, err)
 	}
-	for _, path := range []string{step.Token, step.Hash} {
+	for _, path := range []string{tokenFile, hashFile} {
 		if runtime.GOOS == "windows" {
 			break // a file's mode isn't Windows' way: its folder's rights are
 		}

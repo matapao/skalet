@@ -57,14 +57,12 @@ func (s *Server) fetch(ctx context.Context, method, path string, body, out any) 
 	if body != nil {
 		request.Header.Set("content-type", "application/json")
 	}
-	if s.Owner != "" {
-		request.Header.Set(owner.Header, s.Owner) // Skalet's service asks its owner for it (internal/owner)
-	}
-	client := s.Client
+	client := s.Owner
 	if client == nil {
-		client = http.DefaultClient
+		client = owner.NewClient("")
 	}
-	response, err := client.Do(request) // #nosec G704 -- loopback only
+	// Every call but health is the owner's; the token goes only to a Skalet that proves it holds its hash.
+	response, err := client.Do(request, path != "/api/health")
 	if err != nil {
 		return said{"The Skalet here didn't answer."}
 	}

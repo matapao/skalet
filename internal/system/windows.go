@@ -26,7 +26,10 @@ const passwordChars = 14
 
 // Skalet starts as its own user at boot through a scheduled task, not a Windows service: registering a service and
 // its account takes the Service Control Manager's API, which Go's standard library doesn't have.
-func windowsInstall(l Layout, s State) Plan {
+func windowsInstall(l Layout, s State) (Plan, error) {
+	if err := refuseTakeover(l, s); err != nil {
+		return Plan{}, err
+	}
 	run := func(program string, args ...string) []string {
 		return append([]string{l.System32 + `\` + program}, args...)
 	}
@@ -39,6 +42,9 @@ func windowsInstall(l Layout, s State) Plan {
 	add(Step{What: "Make the folder for Skalet's program, the administrators'", MakeDir: dir(l.Program)})
 	if !strings.EqualFold(s.Executable, l.Program) {
 		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
+	}
+	if !s.UserExists {
+		add(recordStep(l, Made{User: l.User}, false))
 	}
 	if s.UserExists {
 		add(Step{What: "Keep the user skalet as Skalet runs it: active, its password never changed",
@@ -54,13 +60,13 @@ func windowsInstall(l Layout, s State) Plan {
 	add(Step{What: "Let skalet write there, and anyone on this computer read it, nothing more",
 		Command: run("icacls.exe", l.Run, "/inheritance:r", "/grant:r", l.User+":(OI)(CI)M",
 			sidSystem+":(OI)(CI)F", sidAdmins+":(OI)(CI)F", sidUsers+":(OI)(CI)RX")})
-	p.Steps = append(p.Steps, ownerSteps(l, s.Person, "", "")...)
+	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{})...)
 	add(Step{What: "Write the task's definition", Write: &Write{Path: l.Service, Mode: 0o644, Data: WindowsTask(l),
 		UTF16: true}})
 	add(Step{What: "Have Windows start Skalet as skalet at every boot",
 		Command: run("schtasks.exe", "/Create", "/TN", taskName, "/XML", l.Service, "/F")})
 	add(Step{What: "Start it now", Command: run("schtasks.exe", "/Run", "/TN", taskName)})
-	return p
+	return p, nil
 }
 
 func windowsUninstall(l Layout, s State) Plan {
@@ -74,15 +80,17 @@ func windowsUninstall(l Layout, s State) Plan {
 		add(Step{What: "Remove its task", Command: run("schtasks.exe", "/Delete", "/TN", taskName, "/F")})
 	}
 	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
-	if s.UserExists {
-		add(Step{What: "Remove the user skalet", Command: run("net.exe", "user", l.User, "/delete")})
+	user, _, left := removable(l, s)
+	if user {
+		add(Step{What: "Remove the user skalet, which install made", Command: run("net.exe", "user", l.User, "/delete")})
 	}
 	add(Step{What: "Take it off the sign-in screen's list", MayFail: true,
 		Command: run("reg.exe", "delete", hiddenUsers, "/v", l.User, "/f")})
 	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
 	add(Step{What: "Remove the launcher's address and the task's definition", Remove: l.Base})
-	p.Notes = []string{`Skalet's data and the runtimes' sign-ins stay in the skalet user's profile (C:\Users\skalet): ` +
-		"remove it in System Properties › Advanced › User Profiles."}
+	p.Notes = append(p.Notes, left...)
+	p.Notes = append(p.Notes, `Skalet's data and the runtimes' sign-ins stay in the skalet user's profile `+
+		`(C:\Users\skalet): remove it in System Properties › Advanced › User Profiles.`)
 	return p
 }
 

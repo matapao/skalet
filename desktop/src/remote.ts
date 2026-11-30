@@ -2,8 +2,10 @@
 // the other Skalet's launcher and apps stay on that computer's loopback, as every Skalet's do. The shell asks it its
 // launcher's address (skalet address), then holds `ssh -D` open: a SOCKS proxy on this computer's loopback that the
 // shell's window sends every request through, so a page there names the other computer's 127.0.0.1 and its ports,
-// its own origins. Ending the shell ends the connection, and leaves that Skalet running. No Electron import, so its
-// tests run on plain Node.
+// its own origins. Where that Skalet runs as its own user, the shell asks, over the same SSH, for the person's owner's
+// token there (skalet owner-token), which it sends only while that launcher proves it holds its hash (service.ts).
+// Ending the shell ends the connection, and leaves that Skalet running. No Electron import, so its tests run on plain
+// Node.
 import { execFile, spawn } from 'node:child_process';
 import { createServer, connect } from 'node:net';
 import type { Core } from './core.js';
@@ -57,6 +59,28 @@ export type RemoteOptions = {
   onExit?: (code: number | null, signal: NodeJS.Signals | null) => void;
 };
 
+/** An owner's token as skalet owner-token prints it: base64url, 43 characters for 32 bytes, and never far longer. */
+const TOKEN = /^[A-Za-z0-9_-]{16,128}$/;
+
+/** Runs `skalet <command>` at destination over SSH: what it printed, or why it couldn't. */
+function remoteSkalet(ssh: string, destination: string, command: string, env: NodeJS.ProcessEnv, timeoutMs: number) {
+  return new Promise<string>((resolve, reject) => {
+    execFile(
+      ssh,
+      [...OPTIONS, ...sshTarget(destination), 'skalet', command],
+      { env, timeout: timeoutMs, windowsHide: true },
+      (error, stdout, stderr) => {
+        if (error) {
+          const said = why(stderr, error.message);
+          const stop = /[.!?]$/.test(said) ? '' : '.';
+          const around = UNREACHED.test(said) ? stop + AROUND : '';
+          reject(new Error(`${destination} didn't answer: ${said}${around}`));
+        } else resolve(stdout.trim());
+      },
+    );
+  });
+}
+
 /** What a failed ssh said last, for the person. */
 function why(said: string, fallback: string) {
   return said.trim().split('\n').at(-1)?.trim() || fallback;
@@ -91,23 +115,12 @@ function answers(port: number): Promise<boolean> {
 export async function connectCore(options: RemoteOptions): Promise<Core> {
   const { destination, env = process.env, timeoutMs = CONNECT_TIMEOUT_MS, onExit } = options;
   const ssh = options.ssh ?? (env.SKALET_SSH || 'ssh');
-  const address = await new Promise<string>((resolve, reject) => {
-    execFile(
-      ssh,
-      [...OPTIONS, ...sshTarget(destination), 'skalet', 'address'],
-      { env, timeout: timeoutMs, windowsHide: true },
-      (error, stdout, stderr) => {
-        if (error) {
-          const said = why(stderr, error.message);
-          const stop = /[.!?]$/.test(said) ? '' : '.';
-          const around = UNREACHED.test(said) ? stop + AROUND : '';
-          reject(new Error(`${destination} didn't answer: ${said}${around}`));
-        } else resolve(stdout.trim());
-      },
-    );
-  });
+  const address = await remoteSkalet(ssh, destination, 'address', env, timeoutMs);
   const launcher = launcherOrigin(address);
   if (!launcher) throw new Error(`${destination} answered with no launcher's address: ${address.slice(0, 200)}`);
+  // None where that Skalet runs as the person, who then needs none, or where the account holds none.
+  const token = await remoteSkalet(ssh, destination, 'owner-token', env, timeoutMs).catch(() => '');
+  const ownerToken = TOKEN.test(token) ? token : undefined;
   const port = await freePort();
   const child = spawn(
     ssh,
@@ -145,5 +158,7 @@ export async function connectCore(options: RemoteOptions): Promise<Core> {
     }
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return { launcher, owned: false, proxy: `socks5://127.0.0.1:${port}`, stop };
+  const core: Core = { launcher, owned: false, proxy: `socks5://127.0.0.1:${port}`, stop };
+  if (ownerToken) core.ownerToken = ownerToken;
+  return core;
 }

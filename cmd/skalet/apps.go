@@ -64,8 +64,7 @@ func running(ctx context.Context, data paths.Data) (string, bool) {
 		return announced(ctx, data)
 	}
 	address := web.Loopback(claimed.Port)
-	var health launcher.Health
-	if call(ctx, http.MethodGet, address+"/api/health", nil, "", &health) != nil || health.Boot != claimed.Boot {
+	if answer, err := health(ctx, address); err != nil || answer.Boot != claimed.Boot {
 		return "", false
 	}
 	return address, true
@@ -88,14 +87,26 @@ func announced(ctx context.Context, data paths.Data) (string, bool) {
 	if json.Unmarshal(line, &record) != nil || !record.Existing || !strings.HasPrefix(record.Launcher, "http://127.0.0.1:") {
 		return "", false
 	}
-	var health launcher.Health
-	if call(ctx, http.MethodGet, record.Launcher+"/api/health", nil, "", &health) != nil {
+	if _, err := health(ctx, record.Launcher); err != nil {
 		return "", false
 	}
 	return record.Launcher, true
 }
 
+// health is a launcher's health, asked as anyone may: with no owner's token, which a Skalet not yet proven never gets.
+func health(ctx context.Context, address string) (launcher.Health, error) {
+	var answer launcher.Health
+	err := send(ctx, http.MethodGet, address+"/api/health", nil, "", &answer, false)
+	return answer, err
+}
+
+// call is a request to an owner surface of the launcher: the owner's token goes with it once the Skalet there proves
+// it holds the token's hash (owner.Client); Skalet's service asks for it, and one run as the person doesn't.
 func call(ctx context.Context, method, url string, body []byte, kind string, out any) error {
+	return send(ctx, method, url, body, kind, out, true)
+}
+
+func send(ctx context.Context, method, url string, body []byte, kind string, out any, credential bool) error {
 	ctx, cancel := context.WithTimeout(ctx, 5*time.Minute)
 	defer cancel()
 	// url is the launcher of this user's own Skalet on loopback, from the data folder's claim.
@@ -106,15 +117,16 @@ func call(ctx context.Context, method, url string, body []byte, kind string, out
 	if kind != "" {
 		request.Header.Set("content-type", kind)
 	}
-	if token := ownerToken(); token != "" {
-		request.Header.Set(owner.Header, token) // Skalet's service asks its owner for it; one run as the person doesn't
-	}
-	response, err := http.DefaultClient.Do(request) // #nosec G704 -- loopback only
+	token := ownerToken()
+	response, err := owner.NewClient(token).Do(request, credential)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = response.Body.Close() }()
 	data, _ := io.ReadAll(io.LimitReader(response.Body, 8<<20))
+	if response.StatusCode == http.StatusUnauthorized {
+		return unauthorized(token)
+	}
 	if response.StatusCode >= 300 {
 		var failure struct{ Error string }
 		if json.Unmarshal(data, &failure) == nil && failure.Error != "" {
@@ -130,6 +142,17 @@ func call(ctx context.Context, method, url string, body []byte, kind string, out
 		return json.Unmarshal(data, out)
 	}
 	return nil
+}
+
+// unauthorized is what a Skalet's refusal of the owner's request means: it asks for its owner's token, and this account
+// holds none, or holds one whose hash that Skalet couldn't prove it holds, so it wasn't sent.
+func unauthorized(token string) error {
+	if token == "" {
+		return errors.New("the Skalet here asks for its owner's token, and this account holds none: run this as " +
+			"the person who ran skalet system install")
+	}
+	return errors.New("the Skalet here couldn't prove it holds this account's owner's token, so the token wasn't " +
+		"sent: it isn't the Skalet skalet system install set up from this account")
 }
 
 func remote(ctx context.Context, address, command, arg string, force, purge bool, stdout io.Writer) error {

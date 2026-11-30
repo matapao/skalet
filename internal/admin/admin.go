@@ -14,13 +14,13 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
 	"time"
 
 	"skalet.app/skalet/internal/jsonrpc"
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/version"
 	"skalet.app/skalet/skills"
 )
@@ -53,10 +53,9 @@ type Server struct {
 	Find func(ctx context.Context) (string, bool)
 	// Platform is this computer's, as manifests name it.
 	Platform string
-	// Client calls the launcher; nil is http.DefaultClient.
-	Client *http.Client
-	// Owner is the owner's token, which Skalet's service asks for (internal/owner); "" for a Skalet run as the person.
-	Owner string
+	// Owner calls the launcher with the owner's token, which Skalet's service asks for, sent only to a Skalet that
+	// proves it holds its hash (internal/owner); nil is a client with no token, for a Skalet run as the person.
+	Owner *owner.Client
 
 	mu  sync.Mutex
 	out io.Writer

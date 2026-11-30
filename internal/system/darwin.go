@@ -10,7 +10,6 @@ const (
 	macDscl      = "/usr/bin/dscl"
 	macInstall   = "/usr/bin/install"
 	macLaunchctl = "/bin/launchctl"
-	macChown     = "/usr/sbin/chown"
 )
 
 // macRefused is what a Directory Services step says when macOS refuses it (eDSPermissionError, -14120). On macOS 26.5
@@ -42,6 +41,9 @@ func macID(s State) (int, error) {
 }
 
 func darwinInstall(l Layout, s State) (Plan, error) {
+	if err := refuseTakeover(l, s); err != nil {
+		return Plan{}, err
+	}
 	id, err := macID(s)
 	if err != nil {
 		return Plan{}, err
@@ -57,6 +59,7 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 	if s.Executable != l.Program {
 		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
 	}
+	add(recordStep(l, Made{User: l.User, UID: strconv.Itoa(id), Group: l.Group, GID: strconv.Itoa(gid)}, false))
 	// Every attribute set as the record is made, never left to change later: a role account made by sysadminctl
 	// gets /var/empty, /usr/bin/false and the staff group, which root here could not change afterwards.
 	group := "/Groups/" + l.Group
@@ -76,11 +79,12 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 		add(Step{What: "Set Skalet's own user, " + l.User + ", hidden and with no login" + attributeOf(attribute),
 			Command: command, Refused: macRefused("install", command)})
 	}
+	// Each in Skalet's folder, which only an administrator changes; what is in them is the user's, and placed.
 	add(Step{What: "Make its home, its data folder and its account folder, each its own and private (0700)",
 		Command: []string{macInstall, "-d", "-m", "0700", "-o", l.User, "-g", l.Group, l.Home, l.Data, l.Account}})
 	add(Step{What: "Make the folder of the launcher's address, which anyone on this Mac may read",
 		Command: []string{macInstall, "-d", "-m", "0755", "-o", l.User, "-g", l.Group, l.Run}})
-	p.Steps = append(p.Steps, ownerSteps(l, s.Person, macInstall, macChown)...)
+	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{User: strconv.Itoa(id), Group: strconv.Itoa(gid)})...)
 	add(Step{What: "Write the LaunchDaemon", Write: &Write{Path: l.Service, Mode: 0o644, Data: MacPlist(l)}})
 	add(Step{What: "Stop Skalet if it runs, to start it with this program", MayFail: true,
 		Command: []string{macLaunchctl, "bootout", "system/" + macLabel}})
@@ -105,17 +109,21 @@ func darwinUninstall(l Layout, s State, purge bool) Plan {
 		add(Step{What: "Remove the LaunchDaemon", Remove: l.Service})
 	}
 	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
-	if s.UserExists {
+	user, group, left := removable(l, s)
+	if user {
 		command := []string{macDscl, ".", "-delete", "/Users/" + l.User}
-		add(Step{What: "Remove the user " + l.User, Command: command, Refused: macRefused("uninstall", command)})
+		add(Step{What: "Remove the user " + l.User + ", which install made", Command: command,
+			Refused: macRefused("uninstall", command)})
 	}
-	if s.GroupExists {
+	if group {
 		command := []string{macDscl, ".", "-delete", "/Groups/" + l.Group}
-		add(Step{What: "Remove the group " + l.Group, Command: command, Refused: macRefused("uninstall", command)})
+		add(Step{What: "Remove the group " + l.Group + ", which install made", Command: command,
+			Refused: macRefused("uninstall", command)})
 	}
-	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
+	add(Step{What: "Remove Skalet's program, and its record", Remove: dir(l.Program)})
 	add(Step{What: "Remove the launcher's address", Remove: l.Run})
 	p.Steps, p.Notes = keepOrPurge(p.Steps, l.Base, purge)
+	p.Notes = append(left, p.Notes...)
 	return p
 }
 

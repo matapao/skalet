@@ -31,7 +31,7 @@ func InstallPlan(l Layout, s State) (Plan, error) {
 	case "darwin":
 		return darwinInstall(l, s)
 	case "windows":
-		return windowsInstall(l, s), nil
+		return windowsInstall(l, s)
 	default:
 		return linuxInstall(l, s)
 	}
@@ -50,12 +50,13 @@ func UninstallPlan(l Layout, s State, purge bool) (Plan, error) {
 }
 
 // Lookups are the read-only ways Look learns what is there: run a program and keep what it says, whether a path
-// exists, and whether Linux knows a user or a group.
+// exists, a file's text, and a user's or a group's id on Linux, where there is one of that name.
 type Lookups struct {
 	Run    func(command []string) (string, error)
 	Exists func(path string) bool
-	User   func(name string) bool
-	Group  func(name string) bool
+	Read   func(path string) ([]byte, error)
+	User   func(name string) (id string, ok bool)
+	Group  func(name string) (id string, ok bool)
 	// Person is who installs (FindPerson); nil where no one does.
 	Person func() (Person, error)
 }
@@ -63,6 +64,9 @@ type Lookups struct {
 // Look is what is there now: Skalet's user and group, their ids on macOS, Linux's programs, and the service.
 func Look(l Layout, executable string, look Lookups) State {
 	s := State{Executable: executable, Installed: look.Exists(l.Service)}
+	if look.Read != nil {
+		s.Made = readMade(look.Read(madePath(l)))
+	}
 	if look.Person != nil {
 		if person, err := look.Person(); err != nil {
 			s.PersonProblem = err.Error()
@@ -95,7 +99,11 @@ func Look(l Layout, executable string, look Lookups) State {
 		_, err = look.Run([]string{l.System32 + `\schtasks.exe`, "/Query", "/TN", taskName})
 		s.Installed = err == nil
 	default:
-		s.UserExists, s.GroupExists = look.User(l.User), look.Group(l.Group)
+		var uid, gid string
+		uid, s.UserExists = look.User(l.User)
+		gid, s.GroupExists = look.Group(l.Group)
+		s.UserID, _ = strconv.Atoi(uid)
+		s.GroupID, _ = strconv.Atoi(gid)
 		s.Programs = map[string]bool{}
 		for _, candidates := range linuxPrograms {
 			for _, path := range candidates {
@@ -167,18 +175,24 @@ func (Machine) Remove(path string) error {
 // Password is a new random password for a step that makes a Windows user.
 func (Machine) Password() (string, error) { return newPassword() }
 
-// OwnerToken makes the owner's token and writes it to the person's file, and only its SHA-256 to Skalet's; the
-// steps after it give each its owner.
+// OwnerToken makes the owner's token and places it in the person's file, and only its SHA-256 in Skalet's, each its
+// owner's as it is written (place.go).
 func (Machine) OwnerToken(t OwnerToken) error {
 	token, hash, err := owner.NewToken()
 	if err != nil {
 		return err
 	}
-	if err := writeWhole(t.Token, []byte(token+"\n"), 0o600); err != nil {
+	if err := placeFile(t.Token, []byte(token+"\n")); err != nil {
 		return err
 	}
-	return writeWhole(t.Hash, []byte(hash+"\n"), 0o600)
+	return placeFile(t.Hash, []byte(hash+"\n"))
 }
+
+// Folder places a folder below one another account controls (place.go).
+func (Machine) Folder(p Placed) error { return placeFolder(p) }
+
+// Discard takes a placed file away, from the folder that holds it (place.go).
+func (Machine) Discard(p Placed) error { return discard(p) }
 
 // absolute is whether path is absolute on Unix or on Windows, whichever system the plan is for.
 func absolute(path string) bool {

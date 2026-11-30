@@ -2,9 +2,11 @@ package launcher
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"skalet.app/skalet/internal/owner"
@@ -75,5 +77,39 @@ func TestTheLauncherOfThePersonAsksForNoToken(t *testing.T) {
 		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
 	if w := ask(l, http.MethodGet, "/api/settings", ""); w.Code != http.StatusOK {
 		t.Fatalf("Skalet run as the person (--as-me): %d", w.Code)
+	}
+	nonce, err := owner.NewNonce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := ask(l, http.MethodGet, owner.ProofPath+"?nonce="+nonce, ""); w.Code != http.StatusNotFound {
+		t.Fatalf("a Skalet run as the person has no hash, and nothing to prove: %d", w.Code)
+	}
+}
+
+func TestTheLauncherOfSkaletsOwnUserProvesItHoldsTheHashBeforeAnyoneSendsTheToken(t *testing.T) {
+	l, token := gated(t)
+	nonce, err := owner.NewNonce()
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := ask(l, http.MethodGet, owner.ProofPath+"?nonce="+nonce, "")
+	if w.Code != http.StatusOK {
+		t.Fatalf("the proof, asked without the token: %d %s", w.Code, w.Body.String())
+	}
+	var answer owner.Proof
+	if err := json.Unmarshal(w.Body.Bytes(), &answer); err != nil {
+		t.Fatal(err)
+	}
+	if answer.Boot != "boot" || !owner.Proven(token, nonce, 4100, answer.Proof) {
+		t.Fatalf("the proof doesn't prove the hash for this nonce and port: %+v", answer)
+	}
+	if owner.Proven(token, nonce, 4101, answer.Proof) {
+		t.Fatal("a proof for port 4100 passed for 4101: a program there could pass the launcher's answer on as its own")
+	}
+	for _, bad := range []string{"", "short", strings.Repeat("z", 64)} {
+		if w := ask(l, http.MethodGet, owner.ProofPath+"?nonce="+bad, ""); w.Code != http.StatusBadRequest {
+			t.Fatalf("a nonce that isn't one, %q: %d", bad, w.Code)
+		}
 	}
 }

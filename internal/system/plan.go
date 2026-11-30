@@ -13,6 +13,7 @@ import (
 const password = "\x00password"
 
 // Step is one change a plan makes, taken in order: a command, a file written, a folder made, or a path removed.
+// Folders and files in a folder another account controls are placed (Placed), never changed by path.
 type Step struct {
 	What string // what the step does, in a sentence
 	// Command is a fixed program by absolute path, then its arguments: run as they are, never through a shell.
@@ -29,6 +30,12 @@ type Step struct {
 	Refused string
 	// Owner makes the owner's token (internal/owner): the token itself is made as the step runs, and printed nowhere.
 	Owner *OwnerToken
+	// Folder is a folder placed below one another account controls, its owner's and private (0700).
+	Folder *Placed
+	// Discard is a placed file taken away.
+	Discard *Placed
+	// Record is Skalet's record of the user and group install made (Made).
+	Record *Record
 }
 
 // Write is a file a step writes.
@@ -59,6 +66,10 @@ type Host interface {
 	Password() (string, error)
 	// OwnerToken makes the owner's token and writes it, and its hash, where the step says.
 	OwnerToken(t OwnerToken) error
+	// Folder places a folder, Discard takes a placed file away, and Record writes Skalet's record of its accounts.
+	Folder(p Placed) error
+	Discard(p Placed) error
+	Record(r Record) error
 }
 
 // shown is a command as the person reads it: each argument quoted where it needs to be, and the password as what it is.
@@ -102,8 +113,16 @@ func Print(p Plan, out io.Writer) {
 		case step.Remove != "":
 			_, _ = fmt.Fprintf(out, "     remove %s\n", step.Remove)
 		case step.Owner != nil:
-			_, _ = fmt.Fprintf(out, "     write a new random token to %s (0600), and its SHA-256 to %s\n", step.Owner.Token,
-				step.Owner.Hash)
+			_, _ = fmt.Fprintf(out, "     write a new random token to %s (0600), and its SHA-256 to %s (0600), each "+
+				"its owner's, from the folder above it as it is\n", step.Owner.Token.Full(), step.Owner.Hash.Full())
+		case step.Folder != nil:
+			_, _ = fmt.Fprintf(out, "     make %s (0700), %s, from %s as it is, never through a link\n",
+				step.Folder.Full(), ownedBy(step.Folder.Owner), step.Folder.Under)
+		case step.Discard != nil:
+			_, _ = fmt.Fprintf(out, "     remove %s, from %s as it is\n", step.Discard.Full(), step.Discard.Under)
+		case step.Record != nil:
+			_, _ = fmt.Fprintf(out, "     write %s (0644): the user %s and the group %s, with their ids\n",
+				step.Record.Path, step.Record.Made.User, orNone(step.Record.Made.Group))
 		}
 		if step.MayFail {
 			_, _ = fmt.Fprintln(out, "     (a failure here means there was nothing to do)")
@@ -167,8 +186,29 @@ func take(step Step, host Host) error {
 		return host.Remove(step.Remove)
 	case step.Owner != nil:
 		return host.OwnerToken(*step.Owner)
+	case step.Folder != nil:
+		return host.Folder(*step.Folder)
+	case step.Discard != nil:
+		return host.Discard(*step.Discard)
+	case step.Record != nil:
+		return host.Record(*step.Record)
 	}
 	return errors.New("a step with nothing to do")
+}
+
+// ownedBy says whose a placed folder is, as --dry-run prints it.
+func ownedBy(o Owner) string {
+	if o.User == "" {
+		return "with the rights of the folder above it"
+	}
+	return o.User + ":" + o.Group + "'s"
+}
+
+func orNone(name string) string {
+	if name == "" {
+		return "(none)"
+	}
+	return name
 }
 
 // saidLines is how much of a failed program's output an error keeps: enough for its reason, not a whole log.

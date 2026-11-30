@@ -77,6 +77,7 @@ func New(o Options) *Launcher {
 		}
 		web.Reply(w, http.StatusOK, Health{version.Version, o.Boot, os.Getpid(), o.Settings.Get().Name, busy})
 	})
+	l.mux.HandleFunc("GET "+owner.ProofPath, l.prove)
 	l.mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, _ *http.Request) {
 		web.Reply(w, http.StatusOK, l.status())
 	})
@@ -127,10 +128,28 @@ func (l *Launcher) changeSettings(w http.ResponseWriter, r *http.Request) {
 	web.Reply(w, http.StatusOK, l.status())
 }
 
+// prove answers a client that will send the owner's token only to the Skalet that holds its hash: an HMAC of its nonce
+// and this launcher's port (owner.Gate.Prove). A Skalet run as the person has no hash, and nothing to prove.
+func (l *Launcher) prove(w http.ResponseWriter, r *http.Request) {
+	if l.o.Owner == nil {
+		http.NotFound(w, r)
+		return
+	}
+	answer := l.o.Owner.Prove(r.URL.Query().Get("nonce"), l.o.Port())
+	if answer == "" {
+		w.WriteHeader(http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("cache-control", "no-store")
+	web.Reply(w, http.StatusOK, owner.Proof{Boot: l.o.Boot, Proof: answer})
+}
+
 // open is whether a request needs no owner's token: Skalet's health, which a second start asks to tell which Skalet
-// owns a data folder, and its discovery document. Both are read-only and hold nothing of the owner's.
+// owns a data folder, its discovery document, and its proof that it holds the token's hash, which a client asks for
+// before it sends the token. All are read-only and hold nothing of the owner's.
 func open(r *http.Request) bool {
-	return r.Method == http.MethodGet && (r.URL.Path == "/api/health" || r.URL.Path == discovery.Path)
+	return r.Method == http.MethodGet &&
+		(r.URL.Path == "/api/health" || r.URL.Path == discovery.Path || r.URL.Path == owner.ProofPath)
 }
 
 func (l *Launcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {

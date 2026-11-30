@@ -40,13 +40,20 @@ func lookHere(l system.Layout) system.State {
 			_, err := os.Stat(path)
 			return err == nil
 		},
-		User: func(name string) bool {
-			_, err := user.Lookup(name)
-			return err == nil
+		Read: os.ReadFile,
+		User: func(name string) (string, bool) {
+			u, err := user.Lookup(name)
+			if err != nil {
+				return "", false
+			}
+			return u.Uid, true
 		},
-		Group: func(name string) bool {
-			_, err := user.LookupGroup(name)
-			return err == nil
+		Group: func(name string) (string, bool) {
+			g, err := user.LookupGroup(name)
+			if err != nil {
+				return "", false
+			}
+			return g.Gid, true
 		},
 		Person: func() (system.Person, error) {
 			return system.FindPerson(runtime.GOOS, os.Getenv, homeOf, currentUser)

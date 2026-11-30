@@ -1,6 +1,7 @@
 // Skalet's service as the shell reaches it (service.ts): the launcher it announces, read only as the start schema's
 // record of a Skalet that runs; the owner's token from the person's own account folder; the origins the token goes to,
-// the service's own and no other (fast-check); the person's choice; and attaching only to a service that answers.
+// the service's own and no other (fast-check), and only while it proves it holds the token's hash; the person's choice;
+// and attaching only to a service that answers.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { createServer } from 'node:http';
@@ -11,11 +12,15 @@ import { after, test } from 'node:test';
 import fc from 'fast-check';
 import {
   OWNER_HEADER,
+  OwnerOrigins,
+  PROOF_FRESH_MS,
+  PROOF_PATH,
   accountFolder,
   announcePath,
   attach,
   ownerOrigin,
   ownerOrigins,
+  proofOf,
   readAnnounced,
   readChoice,
   readOwnerToken,
@@ -131,22 +136,138 @@ test("the setup command is the shell's own skalet, as an administrator", () => {
   assert.equal(setupCommand('win32', 'C:\\Skalet\\skalet.exe'), '"C:\\Skalet\\skalet.exe" system install');
 });
 
-test('the shell attaches only to a service that answers, with the owner token, and leaves it running', async () => {
-  let seen: string | undefined;
+/** A stand-in for Skalet's service on loopback: it proves with hashOf (undefined: it can't), redirects /api/apps to
+ *  redirect when given, and notes the owner's header on each request. */
+async function service(token: string | undefined, redirect?: string) {
+  const seen: [string, string | undefined][] = [];
+  let apps: unknown = { apps: [] };
   const server = createServer((request, response) => {
-    seen = request.headers[OWNER_HEADER] as string | undefined;
-    response.writeHead(request.url === '/api/health' ? 200 : 404).end('{}');
+    const url = new URL(request.url ?? '/', 'http://x');
+    seen.push([url.pathname, request.headers[OWNER_HEADER] as string | undefined]);
+    const port = (server.address() as AddressInfo).port;
+    if (url.pathname === '/api/health') response.writeHead(200).end('{"skalet":"test","boot":"b"}');
+    else if (url.pathname === PROOF_PATH && token)
+      response
+        .writeHead(200)
+        .end(JSON.stringify({ boot: 'b', proof: proofOf(token, url.searchParams.get('nonce') ?? '', port) }));
+    else if (url.pathname === '/api/apps' && redirect) response.writeHead(302, { location: redirect }).end();
+    else if (url.pathname === '/api/apps') response.writeHead(200).end(JSON.stringify(apps));
+    else response.writeHead(404).end();
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const launcher = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  return {
+    launcher,
+    seen,
+    list: (value: unknown) => (apps = value),
+    close: () => new Promise((resolve) => server.close(resolve)),
+  };
+}
+
+test('the shell attaches only to a service that answers its health as a Skalet, sending no token, and leaves it running', async () => {
+  const s = await service(undefined);
   try {
-    const core = await attach(launcher, 'the-token');
-    assert.equal(core?.launcher, launcher);
+    const core = await attach(s.launcher);
+    assert.equal(core?.launcher, s.launcher);
     assert.equal(core?.owned, false);
-    assert.equal(seen, 'the-token');
+    assert.deepEqual(s.seen, [['/api/health', undefined]]);
     await core?.stop();
   } finally {
-    await new Promise((resolve) => server.close(resolve));
+    await s.close();
   }
-  assert.equal(await attach(launcher, undefined, 500), undefined, 'nothing answers there any more');
+  assert.equal(await attach(s.launcher, 500), undefined, 'nothing answers there any more');
+  const other = createServer((_request, response) => response.writeHead(200).end('not a Skalet'));
+  await new Promise<void>((resolve) => other.listen(0, '127.0.0.1', resolve));
+  try {
+    assert.equal(await attach(`http://127.0.0.1:${(other.address() as AddressInfo).port}`), undefined, 'not a Skalet');
+  } finally {
+    await new Promise((resolve) => other.close(resolve));
+  }
+});
+
+test("a proof is the one Skalet's internal/owner gives: the same vector as its Go test, as openssl computes it", () => {
+  const nonce = '0123456789abcdef'.repeat(4);
+  assert.equal(proofOf('the-token', nonce, 4100), '32da960fb619b4ea75e06eca43fa3a56a0352f5ec8227ac946d53cd4fd5e46bc');
+  assert.notEqual(proofOf('the-token', nonce, 4101), proofOf('the-token', nonce, 4100), 'bound to the port');
+});
+
+test("the token goes only to a service that proves it holds its hash, never on the proof's own request", async () => {
+  const token = 'the-owners-token';
+  const genuine = await service(token);
+  const impostor = await service('another-owners-token');
+  const none = await service(undefined);
+  try {
+    genuine.list({ apps: [{ open: 'http://127.0.0.1:4111', listeners: [] }] });
+    const owner = new OwnerOrigins(genuine.launcher, token, fetch);
+    assert.equal(await owner.proof(), 'proven');
+    assert.deepEqual([...(await owner.current())].sort(), [genuine.launcher, 'http://127.0.0.1:4111'].sort());
+    const page = { [OWNER_HEADER.toUpperCase()]: 'a page forged this', accept: '*/*' };
+    assert.deepEqual(await owner.headers(genuine.launcher + '/api/settings', page), {
+      accept: '*/*',
+      [OWNER_HEADER]: token,
+    });
+    assert.deepEqual(await owner.headers('http://127.0.0.1:4111/', {}), { [OWNER_HEADER]: token });
+    for (const elsewhere of [
+      genuine.launcher + PROOF_PATH + '?nonce=x',
+      'http://127.0.0.1:4112/',
+      'https://example.com/',
+    ])
+      assert.deepEqual(await owner.headers(elsewhere, page), { accept: '*/*' }, elsewhere);
+    assert.deepEqual(
+      genuine.seen.map(([at, header]) => [at, header === token]),
+      [
+        [PROOF_PATH, false],
+        ['/api/apps', true],
+      ],
+      'proved without the token, then listed with it',
+    );
+    for (const [s, proof] of [
+      [impostor, 'failed'],
+      [none, 'none'],
+    ] as const) {
+      const other = new OwnerOrigins(s.launcher, token, fetch);
+      assert.equal(await other.proof(), proof, 'another hash fails; a Skalet run as the person has none to prove');
+      assert.deepEqual(await other.headers(s.launcher + '/api/settings', {}), {});
+      assert.ok(
+        s.seen.every(([, header]) => header === undefined),
+        "a service that can't prove the hash never sees the token",
+      );
+    }
+  } finally {
+    await Promise.all([genuine.close(), impostor.close(), none.close()]);
+  }
+});
+
+test('a proof serves PROOF_FRESH_MS, and once the service stops proving, the token goes nowhere', async () => {
+  const token = 'the-owners-token';
+  const s = await service(token);
+  let now = 0;
+  const owner = new OwnerOrigins(s.launcher, token, fetch, () => now);
+  try {
+    assert.equal(await owner.proof(), 'proven');
+    now = PROOF_FRESH_MS - 1;
+    await Promise.all([owner.current(), owner.current()]);
+    assert.equal(s.seen.filter(([at]) => at === PROOF_PATH).length, 1, 'still fresh: no proof asked again');
+    now = PROOF_FRESH_MS;
+    await Promise.all([owner.current(), owner.current(), owner.current()]);
+    assert.equal(s.seen.filter(([at]) => at === PROOF_PATH).length, 2, 'stale: proved again, once for all');
+  } finally {
+    await s.close();
+  }
+  now += PROOF_FRESH_MS;
+  assert.equal(await owner.proof(), 'failed');
+  assert.deepEqual(await owner.headers(s.launcher + '/api/settings', {}), {});
+});
+
+test('the shell follows no redirect with the token: the apps it lists then are the launcher alone', async () => {
+  const token = 'the-owners-token';
+  const elsewhere = await service(undefined);
+  const s = await service(token, elsewhere.launcher + '/caught');
+  try {
+    const owner = new OwnerOrigins(s.launcher, token, fetch);
+    assert.deepEqual([...(await owner.current())], [s.launcher]);
+    assert.deepEqual(elsewhere.seen, [], 'the redirect was not followed');
+  } finally {
+    await Promise.all([s.close(), elsewhere.close()]);
+  }
 });

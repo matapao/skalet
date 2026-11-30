@@ -30,6 +30,8 @@ Commands:
   logs <id>              an app's log
   address                the launcher's address of the Skalet that runs on this data folder: what the desktop app
                          asks a Skalet on another computer, over SSH, before it reaches it
+  owner-token            the owner's token in this account, for the desktop app over SSH: to a program, never a
+                         terminal; the app sends it only to a launcher that proves it holds its hash
   dev <folder>           an app while it is made: installed from the folder, its data kept, started, and installed
                          again whenever a file there changes, until Ctrl-C
   spaces --manifest <skalet.json> [--url listener=http://host:port]
@@ -65,6 +67,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = devCommand(args, stdout, stderr)
 	case "address":
 		err = addressCommand(args, stdout, stderr)
+	case "owner-token":
+		err = ownerTokenCommand(args, stdout)
 	case "mcp":
 		err = mcpCommand(args, os.Stdin, stdout, stderr)
 	case "spaces":

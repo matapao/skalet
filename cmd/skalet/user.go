@@ -104,6 +104,29 @@ var ownerToken = func() string {
 	return owner.ReadToken(account)
 }
 
+// ownerTokenCommand gives the owner's token in this person's account folder to the program that asked: Skalet's
+// desktop app, over the person's own SSH, so its window reaches Skalet's service on that computer as its owner. The
+// SSH connection is the person's way in, and the app sends the token only to a launcher that proves it holds its hash
+// (internal/owner). Never to a terminal, where it would stay on the screen and in its scrollback.
+func ownerTokenCommand(args []string, stdout io.Writer) error {
+	if len(args) > 0 {
+		return errors.New("skalet owner-token takes no argument; see skalet help")
+	}
+	if file, ok := stdout.(*os.File); ok {
+		if info, err := file.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+			return errors.New("skalet owner-token gives the owner's token to a program (Skalet's desktop app, over " +
+				"SSH), never to a terminal")
+		}
+	}
+	token := ownerToken()
+	if token == "" {
+		return errors.New("this account holds no owner's token: skalet system install, run from this account, " +
+			"leaves it here")
+	}
+	_, err := fmt.Fprintln(stdout, token)
+	return err
+}
+
 // homeOf is a user's home folder by name: macOS's Directory Services says it, where Go's own lookup without cgo reads
 // only /etc/passwd; elsewhere the system's user database.
 func homeOf(name string) (string, error) {

@@ -254,7 +254,7 @@ test('a Skalet that already owns the data folder is opened, and left running whe
   }
 });
 
-test("Skalet's service, announced, is attached to with the owner's token, and left running when the shell quits", async () => {
+test("Skalet's service, announced, is attached to, and left running when the shell quits", async () => {
   const own = {
     SKALET_DATA: path.join(made.root, 'service-data'),
     SKALET_ACCOUNT_DIR: path.join(made.root, 'service'),
@@ -263,7 +263,8 @@ test("Skalet's service, announced, is attached to with the owner's token, and le
     env: { ...env, ...own },
     stdio: ['ignore', 'pipe', 'inherit'],
   });
-  // The person's own token, as skalet system install leaves it; a Skalet run as the person needs none, and takes it.
+  // The person's own token, as skalet system install leaves it. A Skalet run as the person has no hash to prove
+  // (service.test.ts proves one that has), so the shell attaches and sends it none.
   mkdirSync(made.account, { recursive: true });
   writeFileSync(path.join(made.account, 'owner-token'), 'a-test-owners-token\n', { mode: 0o600 });
   try {

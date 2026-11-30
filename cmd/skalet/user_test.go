@@ -6,17 +6,21 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
 	"testing"
 
+	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/paths"
 	"skalet.app/skalet/internal/server"
+	"skalet.app/skalet/internal/settings"
 	"skalet.app/skalet/internal/system"
 )
 
@@ -112,21 +116,54 @@ func TestSkaletsOwnUserRunsOnlyWithTheOwnersTokensHash(t *testing.T) {
 
 // The person's skalet command finds Skalet's service by the launcher it announces, when no Skalet of their own runs
 // on their default data folder, and sends it the owner's token; a data folder named means that folder only.
-func TestTheCommandFindsSkaletsServiceAndSendsTheOwnersToken(t *testing.T) {
+// gatedService is a launcher as Skalet's service runs it, with the owner's gate for hash, on a loopback port of its
+// own; seen is the owner's header on each path it was asked, in order.
+func gatedService(t *testing.T, hash string) (string, *[]string) {
+	t.Helper()
+	gate, err := owner.NewGate(hash)
+	if err != nil {
+		t.Fatal(err)
+	}
+	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	service := httptest.NewUnstartedServer(nil)
+	address, ok := service.Listener.Addr().(*net.TCPAddr)
+	if !ok {
+		t.Fatalf("a test server on %v", service.Listener.Addr())
+	}
+	port := address.Port
+	l := launcher.New(launcher.Options{Boot: "service", Port: func() int { return port }, Settings: store, Owner: gate,
+		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	l.Handle("GET /api/apps", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"apps":[]}`)) })
+	var seen []string
+	var mu sync.Mutex
+	service.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		seen = append(seen, r.URL.Path+" "+r.Header.Get(owner.Header))
+		mu.Unlock()
+		l.ServeHTTP(w, r)
+	})
+	service.Start()
+	t.Cleanup(service.Close)
+	return service.URL, &seen
+}
+
+func TestTheCommandFindsSkaletsServiceAndSendsTheOwnersTokenOnlyOnceItProvesItHoldsItsHash(t *testing.T) {
 	l := asUser(t, "me")
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("SKALET_DATA", "")
 	read, token := systemRead, ownerToken
 	t.Cleanup(func() { systemRead, ownerToken = read, token })
-	ownerToken = func() string { return "the-owners-token" }
-	seen := ""
-	service := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		seen = r.Header.Get(owner.Header)
-		_ = json.NewEncoder(w).Encode(map[string]any{"skalet": "test", "boot": "service", "pid": 1})
-	}))
-	t.Cleanup(service.Close)
-	record, _ := json.Marshal(server.Existing{Existing: true, Skalet: "test", Launcher: service.URL, PID: 1})
+	mine, hash, err := owner.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownerToken = func() string { return mine }
+	address, seen := gatedService(t, hash)
+	record, _ := json.Marshal(server.Existing{Existing: true, Skalet: "test", Launcher: address, PID: 1})
 	systemRead = func(path string) ([]byte, error) {
 		if path != l.Launcher {
 			return nil, os.ErrNotExist
@@ -137,9 +174,27 @@ func TestTheCommandFindsSkaletsServiceAndSendsTheOwnersToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	address, ok := running(context.Background(), paths.Data(usual))
-	if !ok || address != service.URL || seen != "the-owners-token" {
-		t.Fatalf("found %q %v, the service saw %q", address, ok, seen)
+	found, ok := running(context.Background(), paths.Data(usual))
+	if !ok || found != address || strings.Join(*seen, ",") != "/api/health " {
+		t.Fatalf("found %q %v; the service saw %q: health asks for no token, and gets none", found, ok, *seen)
+	}
+	var listed struct{ Apps []any }
+	if err := call(context.Background(), http.MethodGet, address+"/api/apps", nil, "", &listed); err != nil {
+		t.Fatal(err)
+	}
+	if want := "/api/health ,/api/owner/proof ,/api/apps " + mine; strings.Join(*seen, ",") != want {
+		t.Fatalf("the service saw %q, not %q: the token goes only after the proof", *seen, want)
+	}
+
+	// Another Skalet's service, or a program in its place, can't prove this owner's hash: it never sees the token.
+	_, otherHash, err := owner.NewToken()
+	if err != nil {
+		t.Fatal(err)
+	}
+	other, otherSeen := gatedService(t, otherHash)
+	err = call(context.Background(), http.MethodGet, other+"/api/apps", nil, "", &listed)
+	if err == nil || !strings.Contains(err.Error(), "couldn't prove") || strings.Contains(strings.Join(*otherSeen, ","), mine) {
+		t.Fatalf("a Skalet with another hash: %v, it saw %q", err, *otherSeen)
 	}
 	if _, ok := running(context.Background(), paths.Data(filepath.Join(home, "elsewhere"))); ok {
 		t.Fatal("a data folder named elsewhere found the service")
@@ -147,5 +202,25 @@ func TestTheCommandFindsSkaletsServiceAndSendsTheOwnersToken(t *testing.T) {
 	t.Setenv("SKALET_DATA", usual)
 	if _, ok := running(context.Background(), paths.Data(usual)); ok {
 		t.Fatal("SKALET_DATA named a folder, and the service was found in its place")
+	}
+}
+
+func TestOwnerTokenGivesTheTokenToAProgramAndSaysWhenThereIsNone(t *testing.T) {
+	saved := ownerToken
+	t.Cleanup(func() { ownerToken = saved })
+	ownerToken = func() string { return "" }
+	var out, errs bytes.Buffer
+	if code := run([]string{"owner-token"}, &out, &errs); code != 1 || out.Len() != 0 ||
+		!strings.Contains(errs.String(), "holds no owner's token") {
+		t.Fatalf("no token: %d %q %q", code, out.String(), errs.String())
+	}
+	ownerToken = func() string { return "the-owners-token" }
+	out.Reset()
+	errs.Reset()
+	if code := run([]string{"owner-token"}, &out, &errs); code != 0 || out.String() != "the-owners-token\n" {
+		t.Fatalf("to a program: %d %q %q", code, out.String(), errs.String())
+	}
+	if code := run([]string{"owner-token", "extra"}, &out, &errs); code != 1 {
+		t.Fatalf("an argument: %d", code)
 	}
 }

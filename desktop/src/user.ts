@@ -2,17 +2,15 @@
 // (service.ts). Where no service answers, the shell asks once: set Skalet's own user up, which takes one command an
 // administrator runs (the shell shows it, copies it, and goes on by itself once the service answers), or run Skalet as
 // the person for now, a choice kept in the shell's profile and logged by Skalet at every start (--as-me). Attached to
-// the service, the shell adds the owner's token to its requests to the service's own origins only.
+// the service, the shell adds the owner's token to its requests to the service's own origins only, while its launcher
+// proves it holds the token's hash.
 import { clipboard, dialog, type Session } from 'electron';
-import { launcherOrigin } from './routes.js';
-import { OWNER_HEADER, ownerOrigin, ownerOrigins, setupCommand } from './service.js';
+import { type OwnerOrigins, setupCommand } from './service.js';
 
 /** How long the shell waits for the service once it showed the command: an administrator's password, then the install. */
 const SETUP_WAIT_MS = 15 * 60_000;
 /** How often it looks for the service meanwhile. */
 const SETUP_POLL_MS = 1000;
-/** How often an address the token doesn't go to yet asks the service for its apps' owner fronts again: a new app's. */
-const ORIGINS_REFRESH_MS = 2000;
 
 export type Decision = 'own-user' | 'as-me' | 'quit';
 
@@ -94,32 +92,19 @@ export async function tellOwnUser(binary: string) {
   });
 }
 
-/** Adds the owner's token to session's requests to the service's own origins (its launcher's and its apps' owner
- *  fronts', from /api/apps), and takes any such header off every other request. A page's script never sees it. */
-export function sendOwnerToken(session: Session, launcher: string, token: string) {
-  let origins = new Set([launcher]);
-  let asked = 0;
-  const refresh = async () => {
-    asked = Date.now();
-    try {
-      const response = await fetch(launcher + '/api/apps', { headers: { [OWNER_HEADER]: token } });
-      if (response.ok) origins = ownerOrigins(launcher, await response.json());
-    } catch {
-      // the service didn't answer: the origins known stay
-    }
-  };
-  void refresh();
+/** Adds the owner's token to session's requests to the service's own origins, while its launcher proves it holds the
+ *  token's hash (OwnerOrigins), and takes any such header off every other request. A page's script never sees it. */
+export function sendOwnerToken(session: Session, owner: OwnerOrigins) {
   session.webRequest.onBeforeSendHeaders({ urls: ['http://*/*'] }, (details, callback) => {
-    const headers: Record<string, string> = {};
-    for (const [name, value] of Object.entries(details.requestHeaders))
-      if (name.toLowerCase() !== OWNER_HEADER) headers[name] = value;
-    const send = () => {
-      if (ownerOrigin(details.url, origins)) headers[OWNER_HEADER] = token;
-      callback({ requestHeaders: headers });
+    const decide = async () => {
+      let answer: { requestHeaders: Record<string, string> } | { cancel: true };
+      try {
+        answer = { requestHeaders: await owner.headers(details.url, details.requestHeaders) };
+      } catch {
+        answer = { cancel: true }; // never a request whose headers weren't decided
+      }
+      callback(answer);
     };
-    const loopback = launcherOrigin(details.url) !== undefined;
-    if (loopback && !ownerOrigin(details.url, origins) && Date.now() - asked > ORIGINS_REFRESH_MS)
-      void refresh().then(send);
-    else send();
+    void decide();
   });
 }

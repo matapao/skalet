@@ -1,5 +1,5 @@
 // Skalet's desktop shell. It attaches to Skalet's service, the Skalet that runs as its own OS user, when one answers,
-// sending it the owner's token, and leaves it running (service.ts); else, once the person chose to run Skalet as
+// sending it the owner's token once it proves it holds its hash, and leaves it running (service.ts); else, once the person chose to run Skalet as
 // themselves (asked once, user.ts), it starts Skalet's core as `serve --as-me`, the skalet binary inside the packed app
 // or the checkout's bin/skalet, and shows its launcher in the main window, or opens the Skalet that already owns the
 // data folder and leaves that one running (core.ts). The main window stays on the launcher's origin, and the apps the launcher opens show in it too,
@@ -36,10 +36,12 @@ import {
   accountFolder,
   announcePath,
   attach,
+  OwnerOrigins,
   readAnnounced,
   readChoice,
   readOwnerToken,
   writeChoice,
+  type Fetch,
 } from './service.js';
 import { chooseUser, sendOwnerToken, tellOwnUser } from './user.js';
 
@@ -71,6 +73,11 @@ if (TEST_ANNOUNCE && app.isPackaged)
 const ANNOUNCED = TEST_ANNOUNCE && !app.isPackaged ? TEST_ANNOUNCE : announcePath(process.platform, process.env);
 /** The person's choice of who Skalet runs as where no service does, in the shell's own profile. */
 const CHOICE = path.join(app.getPath('userData'), 'skalet-user.json');
+/** The shell's own requests to Skalet go in a session of their own: no page's, and outside the hook that adds the
+ *  owner's token to the pages' requests (sendOwnerToken), with the same proxy as theirs for a Skalet on another
+ *  computer. */
+const OWN_PARTITION = 'skalet-shell';
+const ownFetch: Fetch = (url, init) => session.fromPartition(OWN_PARTITION).fetch(url, init);
 /** The launcher's way to its pages, which only its page in the main window has. */
 const PRELOAD = path.join(import.meta.dirname, 'preload.cjs');
 const PERMITTED = new Set(['fullscreen']);
@@ -258,7 +265,12 @@ async function start() {
     const core = await starting;
     origin = core.launcher;
     // Every request, to loopback too, goes through the connection: the other computer's 127.0.0.1 is its Skalet's.
-    if (core.proxy) await session.defaultSession.setProxy({ proxyRules: core.proxy, proxyBypassRules: '<-loopback>' });
+    if (core.proxy)
+      for (const each of [session.defaultSession, session.fromPartition(OWN_PARTITION)])
+        await each.setProxy({ proxyRules: core.proxy, proxyBypassRules: '<-loopback>' });
+    // Skalet's service there gets its owner's token, from over the same SSH, once its launcher proves its hash.
+    if (core.ownerToken)
+      sendOwnerToken(session.defaultSession, new OwnerOrigins(core.launcher, core.ownerToken, ownFetch));
   } catch (error) {
     if (error === QUIT) {
       stopped = true;
@@ -279,24 +291,31 @@ let service = false;
 /** Whether Skalet's service announces its launcher here and answers. */
 async function serviceAnswers(): Promise<boolean> {
   const launcher = readAnnounced(ANNOUNCED);
-  return launcher !== undefined && (await attach(launcher, undefined)) !== undefined;
+  return launcher !== undefined && (await attach(launcher)) !== undefined;
 }
 
 /** Skalet's service, if one answers here: the shell attaches to it, and sends it the owner's token from the person's
- *  account folder, without which the service lets the person in nowhere. */
+ *  account folder, without which the service lets the person in nowhere, once it proves it holds the token's hash. A
+ *  Skalet with no hash to prove (one run as the person) gets no token; one that fails the proof isn't attached to. */
 async function findService(): Promise<Core | undefined> {
   const launcher = readAnnounced(ANNOUNCED);
   if (!launcher) return undefined;
   const token = readOwnerToken(accountFolder(process.platform, process.env, app.getPath('home')));
-  const core = await attach(launcher, token);
+  const core = await attach(launcher);
   if (!core) return undefined;
   if (!token)
     throw new Error(
       "Skalet runs as its own user here, but your account folder has no owner's token: run skalet system install " +
         'from your own account, as an administrator, to have one.',
     );
+  const owner = new OwnerOrigins(launcher, token, ownFetch);
+  if ((await owner.proof()) === 'failed')
+    throw new Error(
+      "The Skalet that answers here couldn't prove it holds your owner's token's hash, so the token wasn't sent: it " +
+        "isn't the service skalet system install set up from your account. Run that again, from your own account.",
+    );
   service = true;
-  sendOwnerToken(session.defaultSession, launcher, token);
+  sendOwnerToken(session.defaultSession, owner);
   return core;
 }
 

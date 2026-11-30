@@ -10,6 +10,7 @@ import (
 
 	"skalet.app/skalet/internal/admin"
 	"skalet.app/skalet/internal/device"
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/paths"
 )
 
@@ -35,7 +36,7 @@ func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error 
 	server := &admin.Server{
 		Find:     func(ctx context.Context) (string, bool) { return running(ctx, paths.Data(dir)) },
 		Platform: device.Platform(),
-		Owner:    ownerToken(),
+		Owner:    owner.NewClient(ownerToken()),
 	}
 	return server.Serve(ctx, stdin, stdout)
 }

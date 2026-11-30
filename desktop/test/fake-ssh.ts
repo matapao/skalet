@@ -1,7 +1,8 @@
 // A stand-in for ssh in the tests of a Skalet on another computer (remote.test.ts, remote.ts), on plain Node. Asked
 // `<destination> skalet address`, it answers FAKE_SKALET_ADDRESS, or refuses as ssh does without a key
 // (FAKE_SSH_REFUSE=1), or as one that doesn't reach it
-// (FAKE_SSH_UNREACHED=1); FAKE_SSH_ARGS notes how it was run. Asked for `-D 127.0.0.1:<port>`, it serves SOCKS5 there, as ssh does, connecting on this
+// (FAKE_SSH_UNREACHED=1); asked `skalet owner-token`, it answers FAKE_OWNER_TOKEN, or fails as an account without
+// one does; FAKE_SSH_ARGS notes how it was run. Asked for `-D 127.0.0.1:<port>`, it serves SOCKS5 there, as ssh does, connecting on this
 // computer (the "other" computer of the tests), and notes each connection in FAKE_SOCKS_LOG; FAKE_SSH_END_MS ends it
 // that long after it listens, as a connection that drops. It notes its pid in FAKE_SSH_PID.
 import { appendFileSync } from 'node:fs';
@@ -22,6 +23,14 @@ if (rest.join(' ') === 'skalet address') {
     process.exit(255);
   }
   console.log(process.env.FAKE_SKALET_ADDRESS ?? '');
+  process.exit(0);
+}
+if (rest.join(' ') === 'skalet owner-token') {
+  if (process.env.FAKE_OWNER_TOKEN === undefined) {
+    console.error("skalet: this account holds no owner's token");
+    process.exit(1);
+  }
+  console.log(process.env.FAKE_OWNER_TOKEN);
   process.exit(0);
 }
 
