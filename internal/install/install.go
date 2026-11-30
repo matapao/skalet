@@ -30,7 +30,10 @@ var Default = Limits{Entries: 20_000, FileBytes: 100 << 20, Total: 512 << 20, Ta
 
 // unpacking counts what a package holds as it is written.
 type unpacking struct {
-	dir     string
+	dir string
+	// root is dir as the system holds it: every folder and file is made through it, so nothing written can lie
+	// outside dir, whatever a name says (checkName refuses such names first).
+	root    *os.Root
 	limits  Limits
 	entries int
 	total   int64
@@ -52,7 +55,7 @@ func (u *unpacking) checkName(name string) error {
 		return refuse(fmt.Sprintf("a path over %d characters", u.limits.Path))
 	case strings.ContainsAny(name, "\\:\x00") || strings.ContainsFunc(name, func(r rune) bool { return r < ' ' }):
 		return refuse("with a character paths can't hold everywhere")
-	case path.IsAbs(name) || path.Clean(name) != name:
+	case path.IsAbs(name) || path.Clean(name) != name || !filepath.IsLocal(filepath.FromSlash(name)):
 		return refuse("which isn't a clean relative path")
 	case strings.Count(name, "/") >= u.limits.Depth:
 		return refuse(fmt.Sprintf("more than %d folders deep", u.limits.Depth))
@@ -86,7 +89,7 @@ func (u *unpacking) folder(name string) error {
 	if err := u.claim(name); err != nil {
 		return err
 	}
-	return os.MkdirAll(filepath.Join(u.dir, filepath.FromSlash(name)), 0o700)
+	return u.root.MkdirAll(filepath.FromSlash(name), 0o700)
 }
 
 // file writes one regular file within the limits, executable for its owner when it was so in the package.
@@ -100,15 +103,17 @@ func (u *unpacking) file(name string, executable bool, size int64, content io.Re
 	if u.total += size; u.total > u.limits.Total {
 		return fmt.Errorf("the package is over %d bytes unpacked", u.limits.Total)
 	}
-	target := filepath.Join(u.dir, filepath.FromSlash(name))
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return err
+	target := filepath.FromSlash(name)
+	if folder := filepath.Dir(target); folder != "." {
+		if err := u.root.MkdirAll(folder, 0o700); err != nil {
+			return err
+		}
 	}
 	mode := os.FileMode(0o600)
 	if executable {
 		mode = 0o700
 	}
-	out, err := os.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode) // #nosec G304 -- a checked name in the staging folder
+	out, err := u.root.OpenFile(target, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if err != nil {
 		return err
 	}
@@ -139,7 +144,12 @@ func unpack(source, dir string, limits Limits) (m *manifest.Manifest, err error)
 	if err != nil {
 		return nil, fmt.Errorf("no package at %s", source)
 	}
-	u := &unpacking{dir: dir, limits: limits, seen: map[string]bool{}}
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = root.Close() }()
+	u := &unpacking{dir: dir, root: root, limits: limits, seen: map[string]bool{}}
 	switch {
 	case info.IsDir():
 		err = u.fromFolder(source)
