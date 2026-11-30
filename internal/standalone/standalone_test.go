@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -29,30 +30,61 @@ func proxied(started Started, listener string) map[string]string {
 
 func start(t *testing.T) Started {
 	t.Helper()
-	m, err := manifest.Parse([]byte(game))
+	started, err := launch(t, game)
 	if err != nil {
 		t.Fatal(err)
+	}
+	return started
+}
+
+// launch runs Spaces for an app, and returns its start line, or at once why it never came: a Run that ends first (a
+// listener refused, a manifest without spaces) closes the pipe the line comes by.
+func launch(t *testing.T, source string) (Started, error) {
+	t.Helper()
+	m, err := manifest.Parse([]byte(source))
+	if err != nil {
+		return Started{}, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	reader, writer := io.Pipe()
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, Options{Manifest: m, Out: writer}) }()
+	go func() {
+		err := Run(ctx, Options{Manifest: m, Out: writer})
+		_ = writer.CloseWithError(err)
+		done <- err
+	}()
+	line, err := bufio.NewReader(reader).ReadString('\n')
+	if err != nil {
+		cancel()
+		if ran := <-done; ran != nil {
+			err = ran // Run's own, as the pipe brought it
+		}
+		return Started{}, err
+	}
 	t.Cleanup(func() {
 		cancel()
 		if err := <-done; err != nil {
 			t.Error(err)
 		}
 	})
-	line, err := bufio.NewReader(reader).ReadString('\n')
-	if err != nil {
-		t.Fatal(err)
-	}
 	go func() { _, _ = io.Copy(io.Discard, reader) }()
 	var started Started
 	if err := json.Unmarshal([]byte(line), &started); err != nil || started.Token == "" || !strings.HasPrefix(started.Spaces, "http://127.0.0.1:") {
-		t.Fatal(line, err)
+		return Started{}, fmt.Errorf("the start line %q: %w", line, err)
 	}
-	return started
+	return started, nil
+}
+
+// A start that fails says why at once, rather than leave the test waiting for a line until its time runs out.
+func TestAStartThatFailsSaysSoAtOnce(t *testing.T) {
+	without := strings.Replace(game, `,
+"spaces":{"builtin":["shared-state-v1"],"open":["owner","lan"],"join":{"player":"/join"}}`, "", 1)
+	if without == game {
+		t.Fatal("the test's manifest kept its spaces")
+	}
+	if _, err := launch(t, without); err == nil || !strings.Contains(err.Error(), "no spaces block") {
+		t.Fatal("the start that failed said:", err)
+	}
 }
 
 func call(t *testing.T, method, address, body string, header map[string]string) (int, string) {

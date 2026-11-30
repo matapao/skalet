@@ -219,14 +219,19 @@ func (k *Kernel) Close(id, reason, message string) {
 	k.mu.Lock()
 	s := k.spaces[id]
 	delete(k.spaces, id)
+	ended := []*Grant{}
 	for token, g := range k.grants {
 		if g.space == id {
 			delete(k.grants, token)
+			ended = append(ended, g)
 		}
 	}
 	k.mu.Unlock()
 	if s != nil {
 		s.close(reason, message)
+	}
+	for _, g := range ended {
+		g.end(nil) // the space's closing took its members
 	}
 }
 
@@ -293,6 +298,7 @@ func (k *Kernel) run() {
 					k.Close(s.ID, "idle", "Nobody has been here for a while.")
 				}
 			}
+			k.expireGrants(time.Now())
 		}
 	}
 }

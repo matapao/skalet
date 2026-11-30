@@ -93,6 +93,7 @@ export class Log implements Mode {
     if (h === this.#leaderId && leader === this.#leading) return;
     this.#leaderId = h;
     this.#leading = leader;
+    this.#asm.release(); // a state under way came from the leader before
     if (leader) {
       // A newcomer that never got the state carries on with its own.
       this.#loaded = true;
@@ -141,6 +142,7 @@ export class Log implements Mode {
     this.#leading = true;
     this.#leaderId = 0;
     this.#loaded = true;
+    this.#asm.release();
     this.#early = [];
     for (const id of this.#members) {
       if (id === me) continue;

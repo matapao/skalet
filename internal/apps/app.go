@@ -55,6 +55,7 @@ type App struct {
 	token    string
 	ready    chan struct{} // closed once the run starting now is healthy, or failed
 	readyErr error
+	starting context.CancelFunc // ends the start under way, nil when none is: Stop calls it, and waits for ready
 	crashes  []time.Time
 	restart  *time.Timer
 	fronts   map[string]*front.Front
@@ -141,37 +142,53 @@ func (a *App) Start(ctx context.Context) error {
 	return a.Ensure(ctx)
 }
 
-// launch starts a run; a.mu is held.
+// launch starts a run; a.mu is held. Its start ends early when Stop cancels it.
 func (a *App) launch(ctx context.Context) {
 	if a.restart != nil {
 		a.restart.Stop()
 		a.restart = nil
 	}
 	ready := make(chan struct{})
-	a.ready, a.readyErr, a.state, a.problem = ready, nil, Starting, ""
-	go a.run(ctx, ready)
+	start, cancel := context.WithCancel(ctx)
+	a.ready, a.readyErr, a.state, a.problem, a.starting = ready, nil, Starting, "", cancel
+	go a.run(ctx, start, cancel, ready)
 }
 
-func (a *App) run(ctx context.Context, ready chan struct{}) {
-	proc, err := a.spawn(ctx)
+func (a *App) run(ctx, start context.Context, cancel context.CancelFunc, ready chan struct{}) {
+	proc, err := a.spawn(start)
+	cancel()
 	a.mu.Lock()
 	if err != nil {
-		a.readyErr = err
-		if a.state == Starting {
-			a.proc, a.backends = nil, nil
-			a.crashedLocked(ctx, err.Error())
-		}
-		close(ready)
-		a.mu.Unlock()
+		a.failed(ctx, err, ready)
 		return
 	}
-	if a.state == Starting {
-		a.state = Running
+	if a.state != Starting { // stopped as it became healthy: it ends here, before Stop goes on
+		a.mu.Unlock()
+		proc.stop(stopGrace)
+		a.mu.Lock()
+		a.failed(ctx, a.stoppedStarting(), ready)
+		return
 	}
+	a.starting, a.state = nil, Running
 	close(ready)
 	a.mu.Unlock()
 	<-proc.done
 	a.exited(ctx, proc)
+}
+
+// failed ends a start that came to nothing: a crash, unless Stop ended it; a.mu is held, and released.
+func (a *App) failed(ctx context.Context, err error, ready chan struct{}) {
+	a.starting, a.readyErr = nil, err
+	a.proc, a.backends = nil, nil
+	if a.state == Starting {
+		a.crashedLocked(ctx, err.Error())
+	}
+	close(ready)
+	a.mu.Unlock()
+}
+
+func (a *App) stoppedStarting() error {
+	return fmt.Errorf("%s was stopped as it started", a.Manifest.Name)
 }
 
 // spawn starts the service's process and waits until every listener answers.
@@ -204,6 +221,9 @@ func (a *App) spawn(ctx context.Context) (*process, error) {
 	token := randomToken()
 	if a.m.o.Env != nil {
 		maps.Copy(extra, a.m.o.Env(a))
+	}
+	if ctx.Err() != nil {
+		return nil, a.stoppedStarting()
 	}
 	a.log.note("starting %s %s", a.Manifest.ID, a.Manifest.Version)
 	proc, err := spawn(ctx, program, args, a.Dir, a.environment(ctx, backends, token, extra), a.log)
@@ -238,7 +258,11 @@ func (a *App) healthy(ctx context.Context, proc *process, backends map[string]in
 			if time.Now().After(deadline) {
 				return fmt.Errorf("%s's listener %s didn't answer within %s", a.Manifest.Name, name, startTimeout)
 			}
-			time.Sleep(100 * time.Millisecond)
+			select {
+			case <-ctx.Done():
+				return a.stoppedStarting()
+			case <-time.After(100 * time.Millisecond):
+			}
 		}
 	}
 	return nil
@@ -310,12 +334,23 @@ func (a *App) crashedLocked(ctx context.Context, why string) {
 	})
 }
 
-// Stop ends the service: its stdin closes, its process group gets SIGTERM, then SIGKILL after the grace.
+// Stop ends the service: its stdin closes, its process group gets SIGTERM, then SIGKILL after the grace. A start under
+// way ends first, and what it started with it: once Stop returns, nothing of the app runs.
 func (a *App) Stop(context.Context) error {
 	a.mu.Lock()
 	if a.restart != nil {
 		a.restart.Stop()
 		a.restart = nil
+	}
+	if cancel := a.starting; cancel != nil {
+		if a.state == Starting {
+			a.state = Stopping
+		}
+		ready := a.ready
+		a.mu.Unlock()
+		cancel()
+		<-ready
+		a.mu.Lock()
 	}
 	proc := a.proc
 	if proc == nil {

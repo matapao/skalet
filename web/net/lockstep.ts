@@ -99,6 +99,7 @@ export class Lockstep implements Mode {
     if (h === this.#leaderId && leader === this.#leading) return;
     this.#leaderId = h;
     this.#leading = leader;
+    this.#asm.release(); // a state under way came from the leader before
     this.#wants.clear();
     this.#sums.clear();
     this.#theirs.clear();
@@ -166,6 +167,7 @@ export class Lockstep implements Mode {
     this.#changes = [];
     this.#wants.clear();
     this.#loaded = true;
+    this.#asm.release();
     this.#leading = true;
     this.#leaderId = 0;
     this.#delay = 0;

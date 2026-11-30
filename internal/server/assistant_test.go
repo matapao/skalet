@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"skalet.app/skalet/internal/engine"
 	"skalet.app/skalet/internal/version"
@@ -43,6 +44,27 @@ createServer(async (request, response) => {
 }).listen(Number(env.SKALET_LISTEN_MAIN.slice(at + 1)), env.SKALET_LISTEN_MAIN.slice(0, at));
 process.stdin.on('end', () => process.exit(0)).resume();
 `
+
+// The engine's events are read for as long as the turn's response wants them: when it ends with events still to
+// come, nobody takes them, and the reader ends rather than wait for ever.
+func TestTheEventReaderEndsWithItsTurn(t *testing.T) {
+	stream := strings.NewReader(strings.Repeat("event: text\ndata: {\"text\":\"more\"}\n\n", 100))
+	ctx, stop := context.WithCancel(context.Background())
+	events, ended := make(chan sse), make(chan struct{})
+	go func() {
+		readEvents(ctx, stream, events)
+		close(ended)
+	}()
+	if event := <-events; event.name != "text" {
+		t.Fatal(event)
+	}
+	stop() // the turn's response has gone, with 99 events unread
+	select {
+	case <-ended:
+	case <-time.After(10 * time.Second): // the race's own limit: it ends at once, or never
+		t.Fatal("the reader outlived its turn")
+	}
+}
 
 func TestTheSidebarAsksTheEngine(t *testing.T) {
 	r := start(t)

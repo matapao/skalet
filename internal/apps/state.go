@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net"
 	"os"
 	"strconv"
@@ -66,7 +67,7 @@ func assignPorts(ctx context.Context, ports *portsFile, id string, listeners []s
 			used[port] = true
 		}
 	}
-	mine := ports.Ports[id]
+	mine := maps.Clone(ports.Ports[id]) // a copy: the installed version's stay as they are until the install commits
 	if mine == nil {
 		mine = map[string]int{}
 	}

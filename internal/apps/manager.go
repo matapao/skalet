@@ -57,7 +57,9 @@ type Manager struct {
 	ports   portsFile
 	apps    map[string]*App
 	lan     bool
-	busy    map[string]int // work in progress, as each app reports it
+	// lanSwitch is held through a whole SetLAN, so two at once apply one after the other.
+	lanSwitch sync.Mutex
+	busy      map[string]int // work in progress, as each app reports it
 
 	nodeOnce sync.Once
 	node     Node
@@ -107,11 +109,11 @@ func Open(ctx context.Context, o Options) (*Manager, error) {
 }
 
 func (m *Manager) newApp(ctx context.Context, read *manifest.Manifest, dir string) (*App, error) {
-	log, err := openLog(m.o.Data.Logs(), read.ID)
+	ports, err := assignPorts(ctx, &m.ports, read.ID, read.ListenerNames())
 	if err != nil {
 		return nil, err
 	}
-	ports, err := assignPorts(ctx, &m.ports, read.ID, read.ListenerNames())
+	log, err := openLog(m.o.Data.Logs(), read.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -129,12 +131,16 @@ func (m *Manager) device(ctx context.Context) manifest.Device {
 }
 
 func (m *Manager) findNode(ctx context.Context) (Node, bool) {
-	m.nodeOnce.Do(func() { m.node, m.hasNode = FindNode(ctx) })
+	// Found once for every app: a start that is stopped as it looks never leaves Skalet without Node.
+	m.nodeOnce.Do(func() { m.node, m.hasNode = FindNode(context.WithoutCancel(ctx)) })
 	return m.node, m.hasNode
 }
 
-// system is whether an id is one of Skalet's own apps.
-func (m *Manager) system(id string) bool { return slices.Contains(m.o.System, id) }
+// EngineID is Skalet's engine's id: Skalet's own whatever a manager is told, so no package takes it, offline either.
+const EngineID = "skalet-engine"
+
+// system is whether an id is one of Skalet's own apps: the engine's always, and those the manager is told of.
+func (m *Manager) system(id string) bool { return id == EngineID || slices.Contains(m.o.System, id) }
 
 // openFronts opens an app's owner fronts, and its lan fronts while the LAN is on. Skalet's own apps get none.
 func (m *Manager) openFronts(ctx context.Context, a *App) error {
@@ -184,8 +190,10 @@ func (a *App) closeFronts(ctx context.Context, audience string) {
 	}
 }
 
-// SetLAN opens or closes every app's lan fronts with the LAN switch.
+// SetLAN opens or closes every app's lan fronts with the LAN switch, one switch at a time.
 func (m *Manager) SetLAN(ctx context.Context, on bool) error {
+	m.lanSwitch.Lock()
+	defer m.lanSwitch.Unlock()
 	m.mu.Lock()
 	m.lan = on
 	list := m.sorted()
@@ -235,117 +243,9 @@ func (m *Manager) Get(id string) (*App, error) {
 	return nil, web.Fail(http.StatusNotFound, "No app "+id+" is installed.")
 }
 
-// Install installs a package, or updates the installed app with the same id to a newer version (any version with
-// force). Its data stays across an update; its old version stays until the new one is in place.
-func (m *Manager) Install(ctx context.Context, source string, force bool) (*App, error) {
-	return m.install(ctx, source, force, false)
-}
-
-// InstallSystem installs one of Skalet's own apps from Skalet's own bundle, whatever version is there.
-func (m *Manager) InstallSystem(ctx context.Context, source string) (*App, error) {
-	return m.install(ctx, source, true, true)
-}
-
-func (m *Manager) install(ctx context.Context, source string, force, system bool) (*App, error) {
-	if err := os.MkdirAll(m.o.Data.Staging(), 0o700); err != nil {
-		return nil, err
-	}
-	staging := filepath.Join(m.o.Data.Staging(), randomToken()[:16])
-	read, err := install.Unpack(source, staging)
-	if err != nil {
-		return nil, web.Fail(http.StatusUnprocessableEntity, err.Error())
-	}
-	defer func() { _ = os.RemoveAll(staging) }()
-	if m.system(read.ID) != system {
-		return nil, web.Fail(http.StatusForbidden, "The id "+read.ID+" is Skalet's own.")
-	}
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	old := m.apps[read.ID]
-	record, installed := m.records.Apps[read.ID]
-	if installed && !force && manifest.Compare(read.Version, record.Version) <= 0 {
-		return nil, web.Fail(http.StatusConflict, fmt.Sprintf("%s %s is installed; this package is %s. Install a newer "+
-			"version, or force it.", read.Name, record.Version, read.Version))
-	}
-	target := m.o.Data.App(read.ID, read.Version)
-	wasRunning := false
-	if old != nil {
-		if m.o.Changed != nil {
-			m.o.Changed(read.ID, false)
-		}
-		state, _ := old.State()
-		wasRunning = state == Running && old.Manifest.Run.Static == nil
-		_ = old.Stop(ctx)
-		old.closeFronts(ctx, "")
-		old.log.close()
-	}
-	if err := m.place(staging, target, read.ID); err != nil {
-		return nil, err
-	}
-	next := Record{Version: read.Version, Installed: time.Now().UTC().Format(time.RFC3339), Always: record.Always,
-		Tools: record.Tools}
-	if installed && record.Version != read.Version {
-		next.Previous = record.Version
-	}
-	app, err := m.newApp(ctx, read, target)
-	if err != nil {
-		return nil, err
-	}
-	m.records.Apps[read.ID] = next
-	if err := m.saveApps(); err != nil {
-		return nil, err
-	}
-	if err := m.savePorts(); err != nil {
-		return nil, err
-	}
-	m.apps[read.ID] = app
-	m.pruneVersions(read.ID, next)
-	if err := m.openFronts(ctx, app); err != nil {
-		app.frontErr = err.Error()
-	}
-	switch {
-	case system:
-	case installed:
-		m.note(read.ID, read.Name, "updated", fmt.Sprintf("Updated from %s to %s.", record.Version, read.Version))
-	default:
-		m.note(read.ID, read.Name, "installed", fmt.Sprintf("Installed %s %s.", read.Name, read.Version))
-	}
-	if wasRunning || next.Always {
-		go func() { _ = app.Ensure(context.WithoutCancel(ctx)) }()
-	}
-	return app, nil
-}
-
 func (m *Manager) note(id, name, kind, text string) {
 	if m.o.Note != nil {
 		m.o.Note(id, name, kind, text)
-	}
-}
-
-// place moves an unpacked package into apps/<id>/<version>, and makes the app's data and private folders.
-func (m *Manager) place(staging, target, id string) error {
-	if err := os.RemoveAll(target); err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
-		return err
-	}
-	if err := os.Rename(staging, target); err != nil {
-		return err
-	}
-	if err := paths.Folder(m.o.Data.AppData(id)); err != nil {
-		return err
-	}
-	return paths.Private(m.o.Account.AppPrivate(id))
-}
-
-// pruneVersions removes an app's versions but the current one and the one before it.
-func (m *Manager) pruneVersions(id string, record Record) {
-	entries, _ := os.ReadDir(filepath.Join(m.o.Data.Apps(), id))
-	for _, entry := range entries {
-		if entry.Name() != record.Version && entry.Name() != record.Previous {
-			_ = os.RemoveAll(filepath.Join(m.o.Data.Apps(), id, entry.Name()))
-		}
 	}
 }
 

@@ -93,9 +93,12 @@ type Server struct {
 
 	doorPort atomic.Int64 // the door's port while it is open, read by its requests without the lock
 
-	mu    sync.Mutex
-	door  *http.Server
-	onLAN []func(ctx context.Context, on bool) error // what else follows the LAN switch: the apps' lan fronts
+	// lanSwitch is held through a whole LAN switch, the door and everything that follows it, so two switches at once
+	// apply one after the other and the last asked for is what holds.
+	lanSwitch sync.Mutex
+	mu        sync.Mutex
+	door      *http.Server
+	onLAN     []func(ctx context.Context, on bool) error // what else follows the LAN switch: the apps' lan fronts
 }
 
 // Prepare checks the folders and claims the data folder. It returns nil and prints the start-up line itself when
@@ -275,8 +278,10 @@ func (s *Server) OnLAN(follow func(ctx context.Context, on bool) error) {
 	s.onLAN = append(s.onLAN, follow)
 }
 
-// SetLAN opens or closes the door, and everything that follows the LAN switch.
+// SetLAN opens or closes the door, and everything that follows the LAN switch, one switch at a time.
 func (s *Server) SetLAN(ctx context.Context, on bool) error {
+	s.lanSwitch.Lock()
+	defer s.lanSwitch.Unlock()
 	s.mu.Lock()
 	followers := append([]func(context.Context, bool) error{}, s.onLAN...)
 	var err error

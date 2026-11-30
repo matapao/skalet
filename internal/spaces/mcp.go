@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"slices"
 	"strings"
-	"sync"
 	"time"
 
 	"skalet.app/skalet/internal/jsonrpc"
@@ -26,15 +25,6 @@ type MCPDoor struct {
 	Guides []Guide
 	// AppGuides are one app's own skills, for an agent in that app's space: never another app's. nil: none.
 	AppGuides func(app string) []Guide
-	mu        sync.Mutex
-	agents    map[string]*agentSession // by grant
-}
-
-type agentSession struct {
-	mu     sync.Mutex
-	conn   *agentConn
-	member *Member
-	seq    int64
 }
 
 var mcpVersions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
@@ -80,18 +70,6 @@ func write(w http.ResponseWriter, body []byte) {
 	_, _ = w.Write(body) // #nosec G705 -- JSON with its own content type
 }
 
-func (d *MCPDoor) session(token string) *agentSession {
-	d.mu.Lock()
-	defer d.mu.Unlock()
-	if d.agents == nil {
-		d.agents = map[string]*agentSession{}
-	}
-	if d.agents[token] == nil {
-		d.agents[token] = &agentSession{conn: newAgentConn()}
-	}
-	return d.agents[token]
-}
-
 func (d *MCPDoor) call(token string, g *Grant, s *Space, m *jsonrpc.Message) (any, *jsonrpc.Error) {
 	switch m.Method {
 	case "initialize":
@@ -134,7 +112,7 @@ func (d *MCPDoor) call(token string, g *Grant, s *Space, m *jsonrpc.Message) (an
 		}
 		_ = json.Unmarshal(m.Params, &p)
 		if p.URI == "space://"+s.ID+"/state" {
-			view, _ := json.Marshal(d.session(token).conn.view())
+			view, _ := json.Marshal(g.session.conn.view())
 			return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "application/json", "text": string(view)}}}, nil
 		}
 		for _, guide := range d.guides(s.App) {
@@ -177,28 +155,35 @@ func result(value any, isError bool) map[string]any {
 }
 
 func (d *MCPDoor) tool(token string, g *Grant, s *Space, name string, arguments json.RawMessage) map[string]any {
-	session := d.session(token)
+	session := g.session
 	session.mu.Lock()
 	defer session.mu.Unlock()
-	if name != "space_join" && session.member == nil {
+	member, ended := session.joined()
+	if ended {
+		return result(map[string]any{"error": "This grant has ended."}, true)
+	}
+	if name != "space_join" && member == nil {
 		return result(map[string]any{"error": "Call space_join first."}, true)
 	}
 	switch name {
 	case "space_join":
-		if session.member == nil {
+		if member == nil {
 			ticket, err := s.Ticket(g.name, g.role, Agent, codeTicket)
 			if err != nil {
 				return result(map[string]any{"error": err.Error()}, true)
 			}
-			member, failure := s.Join(Credential{Ticket: ticket}, []string{"leader.v1"}, false, session.conn, nil)
+			joined, failure := s.Join(Credential{Ticket: ticket}, []string{"leader.v1"}, false, session.conn, nil)
 			if failure != nil {
 				return result(map[string]any{"error": failure.Message}, true)
 			}
-			session.member = member
-			g.member = member
+			if !session.take(joined) { // the grant ended as the agent joined
+				s.Leave(joined)
+				return result(map[string]any{"error": "This grant has ended."}, true)
+			}
+			member = joined
 		}
 		view := session.conn.view()
-		view["member"] = session.member.self()
+		view["member"] = member.self()
 		view["rules"] = nullable(s.RulesID)
 		return result(view, false)
 	case "space_act":
@@ -210,7 +195,7 @@ func (d *MCPDoor) tool(token string, g *Grant, s *Space, name string, arguments 
 		}
 		tick, ack := session.conn.positions()
 		session.seq = max(session.seq, ack) + 1
-		s.Act(session.member, session.seq, p.Action)
+		s.Act(member, session.seq, p.Action)
 		rejection, view := session.conn.outcome(session.seq, tick)
 		if rejection != nil {
 			return result(map[string]any{"rejected": rejection}, true)
@@ -227,7 +212,6 @@ func (d *MCPDoor) tool(token string, g *Grant, s *Space, name string, arguments 
 		timeout := time.Duration(min(max(p.TimeoutMs, 1000), 25_000)) * time.Millisecond
 		return result(session.conn.wait(p.Since, s.limits.AgentInterval, time.Now().Add(timeout)), false)
 	case "space_leave":
-		s.Leave(session.member)
 		d.K.Revoke(token)
 		return result(map[string]any{"left": true}, false)
 	}

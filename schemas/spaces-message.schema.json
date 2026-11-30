@@ -1,17 +1,33 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/spaces-message.json",
-  "title": "The params of what a member sends after its hello: space.act, space.send, space.time",
+  "title": "What a member sends after its hello, its method and its params: space.act, space.send or space.time, each with its own params",
+  "type": "object",
   "oneOf": [
     {
-      "title": "space.act",
+      "properties": { "method": { "const": "space.act" }, "params": { "$ref": "#/$defs/act" } },
+      "required": ["method", "params"],
+      "additionalProperties": false
+    },
+    {
+      "properties": { "method": { "const": "space.send" }, "params": { "$ref": "#/$defs/send" } },
+      "required": ["method", "params"],
+      "additionalProperties": false
+    },
+    {
+      "properties": { "method": { "const": "space.time" }, "params": { "$ref": "#/$defs/time" } },
+      "required": ["method", "params"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "act": {
       "type": "object",
       "properties": { "seq": { "type": "integer", "minimum": 1, "maximum": 2147483647 }, "action": true },
       "required": ["seq", "action"],
       "additionalProperties": false
     },
-    {
-      "title": "space.send",
+    "send": {
       "type": "object",
       "properties": {
         "to": { "anyOf": [{ "enum": ["all", "leader"] }, { "type": "integer", "minimum": 1, "maximum": 253 }] },
@@ -21,12 +37,11 @@
       "required": ["to", "channel", "data"],
       "additionalProperties": false
     },
-    {
-      "title": "space.time",
+    "time": {
       "type": "object",
       "properties": { "t": { "type": "number" } },
       "required": ["t"],
       "additionalProperties": false
     }
-  ]
+  }
 }

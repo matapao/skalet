@@ -130,7 +130,8 @@ func (c *agentConn) viewLocked() map[string]any {
 func (c *agentConn) wait(since int64, interval time.Duration, deadline time.Time) map[string]any {
 	for {
 		c.mu.Lock()
-		ready := c.closed != "" || (c.tick > since && time.Since(c.served) >= interval)
+		newer, waited := c.tick > since, time.Since(c.served)
+		ready := c.closed != "" || (newer && waited >= interval)
 		changed := c.changed
 		if ready || !time.Now().Before(deadline) {
 			c.served = time.Now()
@@ -139,9 +140,9 @@ func (c *agentConn) wait(since int64, interval time.Duration, deadline time.Time
 			return view
 		}
 		c.mu.Unlock()
-		wake := time.Until(deadline)
-		if c.tick > since {
-			wake = min(wake, interval-time.Since(c.served))
+		wake := time.Until(deadline) // from what was read under the lock: the space may change both meanwhile
+		if newer {
+			wake = min(wake, interval-waited)
 		}
 		select {
 		case <-changed:

@@ -27,8 +27,9 @@ type sse struct {
 	data []byte
 }
 
-// readEvents reads server-sent events until the stream ends.
-func readEvents(body io.Reader, events chan<- sse) {
+// readEvents reads server-sent events until the stream ends, or until ctx does: its reader has gone, and an event
+// that waits for it never will be taken.
+func readEvents(ctx context.Context, body io.Reader, events chan<- sse) {
 	defer close(events)
 	reader := bufio.NewReaderSize(body, 64<<10)
 	var event sse
@@ -40,7 +41,11 @@ func readEvents(body io.Reader, events chan<- sse) {
 		switch {
 		case text == "" && raw.Len() > len(line):
 			event.raw = append([]byte{}, raw.Bytes()...)
-			events <- event
+			select {
+			case events <- event:
+			case <-ctx.Done():
+				return
+			}
 			event, raw = sse{}, bytes.Buffer{}
 		case text == "":
 			raw.Reset()
@@ -151,7 +156,9 @@ func (s *Server) assistantTurn(w http.ResponseWriter, r *http.Request) {
 	writeEvent(w, "turn", map[string]string{"turn": turn})
 	flush()
 	events := make(chan sse, 16)
-	go readEvents(response.Body, events)
+	reading, stop := context.WithCancel(r.Context())
+	defer stop() // whatever ends the turn here, the reader ends too
+	go readEvents(reading, response.Body, events)
 	for {
 		select {
 		case event, ok := <-events:

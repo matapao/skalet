@@ -240,7 +240,15 @@ func handle(c *wsConn, space *Space, member *Member, m *jsonrpc.Message, link fu
 		}
 	}
 	params := func(out any) bool {
-		if _, err := schemas.Parse("spaces-message", m.Params); err != nil || json.Unmarshal(m.Params, out) != nil {
+		// The params are held to their own method's shape: another method's, valid there, is refused here.
+		message, err := json.Marshal(struct {
+			Method string          `json:"method"`
+			Params json.RawMessage `json:"params"`
+		}{m.Method, m.Params})
+		if err == nil {
+			_, err = schemas.Parse("spaces-message", message)
+		}
+		if err != nil || json.Unmarshal(m.Params, out) != nil {
 			if m.IsRequest() {
 				c.Text(jsonrpc.Failure(m.ID, jsonrpc.Invalid(jsonrpc.InvalidParams, "Invalid params.")))
 			}

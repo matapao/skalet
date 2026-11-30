@@ -45,9 +45,8 @@ framework. This file is for the people and coding agents who change Skalet.
   and so does a core test file whose process still runs a second after its tests, naming what it left open
   (`core/test/setup.mjs`). A test closes what it opens; a race's own limit on a wait is
   `delay(ms, value, { ref: false })` from `node:timers/promises`, which doesn't hold the process.
-- Go parsers of outside input have fuzz targets (`FuzzXxx`, whose seeds `go test` runs); explore with
-  `go test -run '^$' -fuzz '^FuzzRead$' ./internal/ws`. `fuzz.yml` fuzzes each weekly. TypeScript parsers have
-  fast-check properties.
+- Go parsers of outside input have fuzz targets (`FuzzXxx`, whose seeds `go test` runs; `fuzz.yml` fuzzes each weekly);
+  explore with `go test -run '^$' -fuzz '^FuzzRead$' ./internal/ws`. TypeScript parsers have fast-check properties.
 
 ## Layout
 
@@ -112,7 +111,8 @@ framework. This file is for the people and coding agents who change Skalet.
   sandbox can't start; an app built on Skalet without the core decides for itself. Skalet never runs as root or an
   elevated administrator (`device.Privileged`, before `serve` or `spaces` makes anything): a container gives it a user.
 - Skalet's binary enforces nothing on the runtimes: no settings, sandbox or tool limits. The core does that, inside
-  each app that uses it and in the engine.
+  each app that uses it and in the engine. Every app's service runs as Skalet's own OS user and can reach what that
+  user can: apps that don't trust each other need the OS to keep them apart (a user or VM each).
 - Skalet installs no inference server and looks for none: the owner adds an endpoint (a name, an address, and a key if
   it takes one; plain http only to this computer or a private network), and Skalet checks it then, at that address
   only: `GET /v1/models`, and requests no model can run to `/v1/messages` and `/v1/responses`. It maps one way for

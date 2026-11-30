@@ -61,6 +61,7 @@ type Front struct {
 	target   Target
 	o        Options
 	server   *http.Server
+	conns    *web.Tracked // every connection, the WebSockets among them, which Close ends too
 }
 
 // Open binds the front's port and serves it: on 127.0.0.1 for the owner, on every interface for guests.
@@ -73,19 +74,23 @@ func Open(ctx context.Context, app, listener, audience string, port int, target 
 	if err != nil {
 		return nil, err
 	}
-	f := &Front{App: app, Listener: listener, Audience: audience, Port: got, target: target, o: o}
+	f := &Front{App: app, Listener: listener, Audience: audience, Port: got, target: target, o: o,
+		conns: web.Track(web.Limit(socket, 256))}
 	f.server = &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
-	go func() { _ = f.server.Serve(web.Limit(socket, 256)) }()
+	go func() { _ = f.server.Serve(f.conns) }()
 	return f, nil
 }
 
-// Close stops the front, letting requests in flight finish for a moment.
+// Close stops the front, letting requests in flight finish for a moment, then ends every connection it still has:
+// a WebSocket (Spaces', or one passed on to the app) goes with it, as Shutdown leaves those open. A guest connected
+// over a lan front is disconnected when the LAN goes off.
 func (f *Front) Close(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if f.server.Shutdown(ctx) != nil {
 		_ = f.server.Close()
 	}
+	f.conns.CloseAll()
 }
 
 func (f *Front) hosts() []string {

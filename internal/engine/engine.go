@@ -17,8 +17,8 @@ import (
 	"skalet.app/skalet/internal/paths"
 )
 
-// ID is the engine's id among the apps: one of Skalet's own.
-const ID = "skalet-engine"
+// ID is the engine's id among the apps: one of Skalet's own, which every app manager keeps for it.
+const ID = apps.EngineID
 
 // entry is the bundle's name in the engine's package.
 const entry = "engine.mjs"
@@ -48,15 +48,15 @@ func manifest(version string) []byte {
 	return data
 }
 
-// Install puts the engine, as bundle holds it, among the apps, unless the same engine is there already.
+// Install puts the engine, as bundle holds it, among the apps, unless the same engine is there already: the same
+// skalet.json, which says what program starts, and the same bundle, byte for byte. Anything else there is replaced
+// before the engine starts or is handed the owner's tools.
 func Install(ctx context.Context, m *apps.Manager, data paths.Data, version string, bundle []byte) error {
 	if len(bundle) == 0 {
 		return errors.New("this Skalet was built without its engine")
 	}
-	if a, err := m.Get(ID); err == nil && a.Manifest.Version == version {
-		if installed, err := os.ReadFile(filepath.Join(a.Dir, entry)); err == nil && bytes.Equal(installed, bundle) { // #nosec G304 -- the engine's own folder
-			return nil
-		}
+	if a, err := m.Get(ID); err == nil && a.Manifest.Version == version && same(a.Dir, version, bundle) {
+		return nil
 	}
 	if err := os.MkdirAll(data.Staging(), 0o700); err != nil {
 		return err
@@ -74,4 +74,14 @@ func Install(ctx context.Context, m *apps.Manager, data paths.Data, version stri
 	}
 	_, err = m.InstallSystem(ctx, dir)
 	return err
+}
+
+// same is whether the engine installed in dir is this binary's: its manifest and its bundle, byte for byte.
+func same(dir, version string, bundle []byte) bool {
+	installed, err := os.ReadFile(filepath.Join(dir, "skalet.json")) // #nosec G304 -- the engine's own folder
+	if err != nil || !bytes.Equal(installed, manifest(version)) {
+		return false
+	}
+	installed, err = os.ReadFile(filepath.Join(dir, entry)) // #nosec G304 -- the engine's own folder
+	return err == nil && bytes.Equal(installed, bundle)
 }

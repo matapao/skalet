@@ -3096,27 +3096,44 @@ function sendChunks(net, type, to, id, bytes) {
       net.begin().varint(id).varint(i).varint(n).raw(bytes.subarray(i * size, (i + 1) * size))
     );
 }
+var TRANSFER_BYTES = 64 << 20;
 var Assembler = class {
   #id = -1;
   #next = 0;
   #w = new Writer(1024);
-  /** Adds a chunk; returns the whole once its last chunk is in. A newer transfer replaces one in progress. */
+  #limit;
+  constructor(limit = TRANSFER_BYTES) {
+    this.#limit = limit;
+  }
+  /**
+   * Adds a chunk; returns the whole once its last chunk is in. A newer transfer replaces one in progress; one that can
+   * no longer complete (a chunk out of order, malformed, or past the limit) is dropped with its bytes.
+   */
   add(r) {
     const id = r.varint(), i = r.varint(), n = r.varint();
     if (i === 0) {
+      this.release();
       this.#id = id;
-      this.#next = 0;
-      this.#w.reset();
     }
-    if (id !== this.#id || i !== this.#next || i >= n) return null;
-    this.#w.raw(r.rest());
+    if (id !== this.#id) return null;
+    const bytes = r.rest();
+    if (r.overrun || i !== this.#next || i >= n || this.#w.pos + bytes.length > this.#limit) {
+      this.release();
+      return null;
+    }
+    this.#w.raw(bytes);
     this.#next++;
     if (this.#next < n) return null;
-    this.#id = -1;
     const whole2 = this.#w.view().slice();
-    this.#w.buf = new Uint8Array(1024);
-    this.#w.reset();
+    this.release();
     return whole2;
+  }
+  /** Drops the transfer in progress and its bytes: no transfer now will complete, as when the leader changes. */
+  release() {
+    this.#id = -1;
+    this.#next = 0;
+    if (this.#w.buf.length > 1024) this.#w = new Writer(1024);
+    else this.#w.reset();
   }
 };
 
@@ -3175,6 +3192,7 @@ var Lockstep = class {
     if (h === this.#leaderId && leader === this.#leading) return;
     this.#leaderId = h;
     this.#leading = leader;
+    this.#asm.release();
     this.#wants.clear();
     this.#sums.clear();
     this.#theirs.clear();
@@ -3233,6 +3251,7 @@ var Lockstep = class {
     this.#changes = [];
     this.#wants.clear();
     this.#loaded = true;
+    this.#asm.release();
     this.#leading = true;
     this.#leaderId = 0;
     this.#delay = 0;
@@ -3440,6 +3459,7 @@ var Log = class {
     if (h === this.#leaderId && leader === this.#leading) return;
     this.#leaderId = h;
     this.#leading = leader;
+    this.#asm.release();
     if (leader) {
       this.#loaded = true;
       this.#early = [];
@@ -3483,6 +3503,7 @@ var Log = class {
     this.#leading = true;
     this.#leaderId = 0;
     this.#loaded = true;
+    this.#asm.release();
     this.#early = [];
     for (const id of this.#members) {
       if (id === me) continue;
