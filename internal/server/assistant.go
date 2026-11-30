@@ -84,8 +84,12 @@ func (s *Server) engineRequest(ctx context.Context, method, path string, body []
 	if body != nil {
 		request.Header.Set("content-type", "application/json")
 	}
-	return http.DefaultClient.Do(request) // #nosec G704 -- as above
+	return engineClient.Do(request) // #nosec G704 -- as above
 }
+
+// engineClient carries the engine's proxy token, so it never follows a redirect: Go's own client keeps a custom header
+// such as x-skalet-proxy on the next request, wherever the redirect sends it.
+var engineClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // assistantRuntimes are the runtimes as the engine sees them, with the models and efforts each offers.
 func (s *Server) assistantRuntimes(w http.ResponseWriter, r *http.Request) {
