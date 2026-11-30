@@ -12,7 +12,10 @@ import (
 )
 
 // standIn is a computer that notes what it is asked to do and changes nothing.
-type standIn struct{ did []string }
+type standIn struct {
+	did   []string
+	asked system.Asked // who skalet system was told the owner is
+}
 
 func (h *standIn) Run(command []string) (string, error) {
 	h.did = append(h.did, strings.Join(command, " "))
@@ -35,6 +38,11 @@ func (h *standIn) Discard(p system.Placed) error {
 	return nil
 }
 func (h *standIn) Record(r system.Record) error { h.did = append(h.did, "record "+r.Path); return nil }
+func (h *standIn) Shared(s system.Shared) error {
+	h.did = append(h.did, "shared "+s.Under+"/"+s.Name+" "+s.Owner.User)
+	return nil
+}
+func (h *standIn) Claim(c system.Claim) error { h.did = append(h.did, "claim "+c.Path); return nil }
 
 // standInSystem points skalet system at a Linux computer that has every program and changes nothing, with an
 // administrator's rights or without, for one test.
@@ -42,11 +50,15 @@ func standInSystem(t *testing.T, admin bool) *standIn {
 	t.Helper()
 	h := &standIn{}
 	layout, look, host, read, health, was := systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged
+	regular := systemRegular
 	t.Cleanup(func() {
 		systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged = layout, look, host, read, health, was
+		systemRegular = regular
 	})
+	systemRegular = func(path string) bool { return path == "/opt/Skalet/skalet-desktop" }
 	systemLayout = func() system.Layout { return system.LayoutFor("linux", func(string) string { return "" }) }
-	systemLook = func(l system.Layout) system.State {
+	systemLook = func(l system.Layout, asked system.Asked) system.State {
+		h.asked = asked
 		return system.Look(l, "/opt/skalet", system.Lookups{
 			Run:    func([]string) (string, error) { return "", nil },
 			Exists: func(path string) bool { return path != l.Service },

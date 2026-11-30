@@ -194,9 +194,26 @@ func (Machine) Folder(p Placed) error { return placeFolder(p) }
 // Discard takes a placed file away, from the folder that holds it (place.go).
 func (Machine) Discard(p Placed) error { return discard(p) }
 
+// Shared places Skalet's program and its folder, the owner's (place.go).
+func (Machine) Shared(s Shared) error { return placeShared(s) }
+
 // absolute is whether path is absolute on Unix or on Windows, whichever system the plan is for.
 func absolute(path string) bool {
 	return strings.HasPrefix(path, "/") || (len(path) > 2 && path[1] == ':' && path[2] == '\\')
+}
+
+// KeepLog keeps what an install or uninstall said, whole, at Layout.SetupLog, where the desktop app reads why a setup
+// failed: readable by anyone (0644), as no step prints a secret. Its folder is made where it is missing; one that is a
+// link is refused, as an administrator writes there.
+func KeepLog(l Layout, said []byte) error {
+	folder := dir(l.SetupLog)
+	if err := os.MkdirAll(folder, 0o755); err != nil { // #nosec G301 -- Skalet's folder or /var/log, which anyone reads
+		return err
+	}
+	if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
+		return fmt.Errorf("%s isn't a folder (a link, or a file): the setup log isn't kept there", folder)
+	}
+	return writeWhole(l.SetupLog, said, 0o644)
 }
 
 // WriteShared writes a file anyone on the computer may read (0644), whole: the launcher's address, with no secret.

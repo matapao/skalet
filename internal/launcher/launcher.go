@@ -33,7 +33,13 @@ type Options struct {
 	Busy func() int
 	// Owner asks every request for the owner's token while Skalet runs as its own user; nil when it runs as the person.
 	Owner *owner.Gate
+	// Restart has Skalet stop as on a signal and start again from its program (RestartPath); nil where it can't.
+	Restart func()
 }
+
+// RestartPath is where the owner asks Skalet to start again from its program: POST, with the owner's token where Skalet
+// runs as its own user, once their desktop app replaced the program with a newer one. It answers 202, then stops.
+const RestartPath = "/api/owner/restart"
 
 // Launcher is the owner's handler. Other parts of Skalet add their API routes to it with Handle.
 type Launcher struct {
@@ -82,6 +88,7 @@ func New(o Options) *Launcher {
 		web.Reply(w, http.StatusOK, l.status())
 	})
 	l.mux.HandleFunc("POST /api/settings", l.changeSettings)
+	l.mux.HandleFunc("POST "+RestartPath, l.restart)
 	return l
 }
 
@@ -126,6 +133,16 @@ func (l *Launcher) changeSettings(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	web.Reply(w, http.StatusOK, l.status())
+}
+
+// restart answers that Skalet starts again, then asks it to: it stops once this answer is sent, as on a signal.
+func (l *Launcher) restart(w http.ResponseWriter, r *http.Request) {
+	if l.o.Restart == nil {
+		http.NotFound(w, r)
+		return
+	}
+	web.Reply(w, http.StatusAccepted, map[string]bool{"restarting": true})
+	l.o.Restart()
 }
 
 // prove answers a client that will send the owner's token only to the Skalet that holds its hash: an HMAC of its nonce

@@ -39,10 +39,20 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 		add(Step{What: "Stop Skalet if it runs, so its program can be replaced", MayFail: true,
 			Command: run("schtasks.exe", "/End", "/TN", taskName)})
 	}
-	add(Step{What: "Make the folder for Skalet's program, the administrators'", MakeDir: dir(l.Program)})
+	// Skalet's folder in ProgramData, which any user may have made first, is the administrators' alone before
+	// anything of Skalet's goes in it: the record, the launcher's address, the owner's token's hash and the task.
+	add(Step{What: "Make Skalet's folder the administrators' alone, whoever made it first",
+		Claim: &Claim{Path: l.Base, System32: l.System32}})
+	programs := dir(l.Program)
+	add(Step{What: "Make the folder for Skalet's program", MakeDir: programs})
 	if !strings.EqualFold(s.Executable, l.Program) {
 		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
 	}
+	add(Step{What: "Give it the rights of Program Files again, with no one else's added",
+		Command: run("icacls.exe", programs, "/reset", "/T", "/C", "/Q")})
+	add(Step{What: "Let " + s.Person.Name + " change Skalet's program there, so their desktop app updates it with no " +
+		"administrator; skalet, as every user, only reads and runs it",
+		Command: run("icacls.exe", programs, "/grant:r", s.Person.Name+":(OI)(CI)M", "/C", "/Q")})
 	if !s.UserExists {
 		add(recordStep(l, Made{User: l.User}, false))
 	}
@@ -61,8 +71,8 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 		Command: run("icacls.exe", l.Run, "/inheritance:r", "/grant:r", l.User+":(OI)(CI)M",
 			sidSystem+":(OI)(CI)F", sidAdmins+":(OI)(CI)F", sidUsers+":(OI)(CI)RX")})
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{})...)
-	add(Step{What: "Write the task's definition", Write: &Write{Path: l.Service, Mode: 0o644, Data: WindowsTask(l),
-		UTF16: true}})
+	add(Step{What: "Write the task's definition" + s.Node.said(), Write: &Write{Path: l.Service, Mode: 0o644,
+		Data: WindowsTask(l, s.Node), UTF16: true}})
 	add(Step{What: "Have Windows start Skalet as skalet at every boot",
 		Command: run("schtasks.exe", "/Create", "/TN", taskName, "/XML", l.Service, "/F")})
 	add(Step{What: "Start it now", Command: run("schtasks.exe", "/Run", "/TN", taskName)})
@@ -96,8 +106,16 @@ func windowsUninstall(l Layout, s State) Plan {
 
 // WindowsTask is the scheduled task: Skalet as skalet, by S4U (no password stored, local resources only), at boot,
 // with the least privilege, started again a minute after it fails, and never stopped for running long. Its folders are
-// the defaults in skalet's own profile, which Windows loads for the task: a task can't set the environment.
-func WindowsTask(l Layout) []byte {
+// the defaults in skalet's own profile, which Windows loads for the task: a task can't set the environment, so n goes
+// in serve's arguments, each path in quotes, as Windows' command lines take them.
+func WindowsTask(l Layout, n Node) []byte {
+	args := ""
+	if n.Program != "" {
+		args = ` --node "` + xmlText(n.Program) + `"`
+		if n.Electron {
+			args += " --node-electron"
+		}
+	}
 	return []byte(`<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -131,7 +149,7 @@ func WindowsTask(l Layout) []byte {
   <Actions Context="Skalet">
     <Exec>
       <Command>` + l.Program + `</Command>
-      <Arguments>serve --announce "` + l.Launcher + `"</Arguments>
+      <Arguments>serve --announce "` + l.Launcher + `"` + args + `</Arguments>
       <WorkingDirectory>` + l.Base + `</WorkingDirectory>
     </Exec>
   </Actions>

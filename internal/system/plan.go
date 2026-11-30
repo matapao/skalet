@@ -36,6 +36,10 @@ type Step struct {
 	Discard *Placed
 	// Record is Skalet's record of the user and group install made (Made).
 	Record *Record
+	// Shared is the folder of Skalet's program and the program in it, given to the owner (Shared).
+	Shared *Shared
+	// Claim makes a folder anyone may have made first an administrator's alone, before anything goes in it (Claim).
+	Claim *Claim
 }
 
 // Write is a file a step writes.
@@ -70,6 +74,9 @@ type Host interface {
 	Folder(p Placed) error
 	Discard(p Placed) error
 	Record(r Record) error
+	// Shared places Skalet's program and its folder, the owner's; Claim makes a folder an administrator's alone.
+	Shared(s Shared) error
+	Claim(c Claim) error
 }
 
 // shown is a command as the person reads it: each argument quoted where it needs to be, and the password as what it is.
@@ -123,6 +130,12 @@ func Print(p Plan, out io.Writer) {
 		case step.Record != nil:
 			_, _ = fmt.Fprintf(out, "     write %s (0644): the user %s and the group %s, with their ids\n",
 				step.Record.Path, step.Record.Made.User, orNone(step.Record.Made.Group))
+		case step.Shared != nil:
+			printShared(*step.Shared, out)
+		case step.Claim != nil:
+			_, _ = fmt.Fprintf(out, "     make %s, and all in it, the administrators' alone, whoever made it: refused if "+
+				"it or anything in it is a link; its owner Administrators; its rights SYSTEM and Administrators full, "+
+				"Users read, none inherited (icacls)\n", step.Claim.Path)
 		}
 		if step.MayFail {
 			_, _ = fmt.Fprintln(out, "     (a failure here means there was nothing to do)")
@@ -192,9 +205,28 @@ func take(step Step, host Host) error {
 		return host.Discard(*step.Discard)
 	case step.Record != nil:
 		return host.Record(*step.Record)
+	case step.Shared != nil:
+		return host.Shared(*step.Shared)
+	case step.Claim != nil:
+		return host.Claim(*step.Claim)
 	}
 	return errors.New("a step with nothing to do")
 }
+
+// printShared says how the program and its folder are placed, as --dry-run prints it.
+func printShared(s Shared, out io.Writer) {
+	folder := join(s.Under, s.Name)
+	if s.From == "" {
+		_, _ = fmt.Fprintf(out, "     give %s (0755) and its folder %s (0755) to %s, from %s as it is, never through "+
+			"a link\n", join(folder, s.File), folder, ownerName(s.Owner), s.Under)
+		return
+	}
+	_, _ = fmt.Fprintf(out, "     copy %s to %s (0755), its folder %s (0755), both %s, from %s as it is, never "+
+		"through a link\n", s.From, join(folder, s.File), folder, ownerName(s.Owner), s.Under)
+}
+
+// ownerName is an owner as --dry-run prints it.
+func ownerName(o Owner) string { return o.User + ":" + o.Group + "'s" }
 
 // ownedBy says whose a placed folder is, as --dry-run prints it.
 func ownedBy(o Owner) string {

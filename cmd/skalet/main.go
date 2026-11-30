@@ -37,7 +37,8 @@ Commands:
   spaces --manifest <skalet.json> [--url listener=http://host:port]
                          Spaces for an app that hosts itself: prints its start line, serves until stopped
                          (SKALET_EXIT_WITH_STDIN=1: until stdin closes)
-  system install|uninstall|status [--dry-run] [--purge]
+  system install|uninstall|status [--dry-run] [--purge] [--owner NAME] [--owner-local DIR] [--node PATH]
+                [--node-electron] [--keep-log]
                          Skalet as a service of its own OS user, started at boot: install and uninstall ask for an
                          administrator and say every step first; --dry-run prints them and changes nothing
   mcp                    Skalet's own MCP server, over stdio: for an agent, here or over SSH, that manages it
@@ -117,11 +118,16 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	announceTo := flags.String("announce", "", "write the launcher's address to this file, for anyone here to read")
 	asMe := flags.Bool("as-me", false, "run as you rather than Skalet's own user: your choice, logged at every start "+
 		"(also SKALET_AS_ME=1)")
+	nodeProgram := flags.String("node", "", "the Node the engine and Node apps run on (also SKALET_NODE; this wins)")
+	nodeElectron := flags.Bool("node-electron", false, "--node is Electron, run as Node (also SKALET_NODE_ELECTRON=1)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("unknown argument %q; see skalet help", flags.Arg(0))
+	}
+	if err := giveNode(*nodeProgram, *nodeElectron); err != nil {
+		return err
 	}
 	if err := refusePrivileged(); err != nil {
 		return err
@@ -139,5 +145,11 @@ func serve(args []string, stdout, stderr io.Writer) error {
 			stop()
 		}()
 	}
-	return server.Run(ctx, o, announce(*announceTo, stderr))
+	err := server.Run(ctx, o, announce(*announceTo, stderr))
+	if errors.Is(err, server.ErrRestart) {
+		// The owner asked for a restart (POST /api/owner/restart): everything is stopped and the folder released, and
+		// Skalet starts again from its program, which their desktop app may have just replaced.
+		return restartSelf()
+	}
+	return err
 }
