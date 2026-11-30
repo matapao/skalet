@@ -8,9 +8,9 @@
 // A check runs where its tool is installed and says so where it isn't; with --strict a missing tool fails.
 // --skip=<tool,…> leaves tools out. Locally nothing about the project leaves this computer: pnpm audit, which posts every
 // package name to the registry, runs in CI only, and OSV-Scanner reads a downloaded database. What each looks at:
-// - the lockfile: one YAML document, every package from the registry with nothing but its hash;
+// - the lockfiles git tracks: each one YAML document, every package from the registry with nothing but its hash;
 // - hidden characters: format and invisible characters in tracked text files ("Trojan Source", hidden prompts);
-// - licences: every package that ships with this one carries a licence on the list below;
+// - licences: every package that ships with each folder below carries a licence on the list below;
 // - Betterleaks: secrets in every commit (.gitleaks.toml, if there is one);
 // - Semgrep: this repository's own rules; with --live, Semgrep's registry rules too (a `nosemgrep` line says why);
 // - zizmor (offline; with --live, its audits of the actions' repositories) and actionlint: the workflows themselves;
@@ -27,7 +27,15 @@ const SEMGREP_LOCAL = []; // the repository's own rules, at the code's revision:
 const SEMGREP_REGISTRY = ['p/default', 'p/typescript', 'p/nodejs', 'p/golang']; // Semgrep's, as they are today: --live only
 const SEMGREP_OFF = []; // rule ids turned off everywhere: prefer a `nosemgrep` line with its reason
 const DOCKERFILES = ['Dockerfile'];
-const PNPM_PROJECTS = ['.', 'desktop', 'engine']; // folders with a pnpm-lock.yaml of their own
+// Folders whose production dependencies ship, each installed with its own lockfile: the root's go into the binary's web
+// build, the others are packages, the desktop app and the engine's bundle. Each one's licences are checked. A package one
+// links (the engine and the SDK link the core and the UI) is read in its own folder.
+const SHIPPING = ['.', 'core', 'ui', 'sdk', 'desktop', 'engine'];
+// The owner's packages a lockfile may take from a folder, not the registry, with why. Every other lockfile entry comes
+// from the registry with its hash; which lockfiles are read is git's answer (every pnpm-lock.yaml it tracks).
+const FROM_FOLDER = {
+  '@skalet/ui': "ui's package test installs the package it packed, from a folder beside its consumer",
+};
 const SHELL_SCRIPTS = [];
 // Licences a package that ships with this one may carry (SPDX). Development tools are not checked.
 const LICENCES = [
@@ -45,7 +53,10 @@ const LICENCES = [
   'CC-BY-4.0',
 ];
 // A package the owner chose under other terms, by name, with why: { 'name': 'reason' }.
-const LICENCE_EXCEPTIONS = {};
+const LICENCE_EXCEPTIONS = {
+  '@anthropic-ai/claude-agent-sdk':
+    "Anthropic's terms (SEE LICENSE IN README.md): the core's Claude Code runtime needs it; nothing here passes it on, as each install takes it from the registry and the engine's bundle holds it out (engine/scripts/build.mjs)",
+};
 // ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────
 
 // Versions of the Go tools, run with the Go that is installed, so they always read its standard library.
@@ -74,7 +85,8 @@ const pnpmCommand = (args) => {
   return [execpath || 'pnpm', args];
 };
 const pnpm = (args) => run(...pnpmCommand(args));
-const pnpmOut = (args) => spawnSync(...pnpmCommand(args), { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+const pnpmOut = (args, cwd = root) =>
+  spawnSync(...pnpmCommand(args), { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
 // Characters that change what a line shows, or show nothing: every format character (bidirectional controls, zero
 // widths, the tag characters a hidden message is written in) and every default-ignorable one (variation selectors,
@@ -88,12 +100,34 @@ function emojiPart(chars, i) {
   return false;
 }
 
+/** Whether a lockfile entry is one of FROM_FOLDER's packages, taken from a folder inside the project. */
+function fromFolder(entry, line) {
+  const folder = /^ {4}resolution: \{directory: ([^,}]+), type: directory\}$/.exec(line)?.[1];
+  const name = /^(.+)@file:/.exec(entry)?.[1];
+  return (
+    folder !== undefined &&
+    name !== undefined &&
+    Object.hasOwn(FROM_FOLDER, name) &&
+    !path.isAbsolute(folder) &&
+    !folder.split(/[\\/]/).includes('..')
+  );
+}
+
 /** Each lockfile one YAML document, each package from the registry with nothing but its hash, no other registry named,
  *  and no hidden characters in tracked text files. A lockfile written as two documents has the project's packages only
  *  in the second, and a scanner that reads the first finds none of them and says all is well. */
 function sources() {
   const problems = [];
-  for (const project of PNPM_PROJECTS) {
+  // Every lockfile git tracks, so one added later is checked with no change here.
+  const projects = spawnSync('git', ['ls-files', '-z', '--', 'pnpm-lock.yaml', '**/pnpm-lock.yaml'], {
+    cwd: root,
+    encoding: 'utf8',
+  })
+    .stdout.split('\0')
+    .filter(Boolean)
+    .map((file) => path.dirname(file));
+  if (!projects.includes('.')) problems.push('no pnpm-lock.yaml at the root: the lockfiles were not found');
+  for (const project of projects) {
     const at = (file) => path.join(project, file);
     const lock = readFileSync(path.join(root, at('pnpm-lock.yaml')), 'utf8');
     if (lock.startsWith('---'))
@@ -105,10 +139,15 @@ function sources() {
     if (start < 0 || end < start) problems.push(`${at('pnpm-lock.yaml')} has no packages to check`);
     let entry = '';
     for (const line of lock.slice(start, end).split('\n')) {
-      if (/^ {2}\S/.test(line)) entry = line.trim().replace(/:$/, '');
+      if (/^ {2}\S/.test(line))
+        entry = line
+          .trim()
+          .replace(/:$/, '')
+          .replace(/^'(.*)'$/, '$1');
       else if (
         line.startsWith('    resolution: ') &&
-        !/^ {4}resolution: \{integrity: sha512-[A-Za-z0-9+/]+={0,2}\}$/.test(line)
+        !/^ {4}resolution: \{integrity: sha512-[A-Za-z0-9+/]+={0,2}\}$/.test(line) &&
+        !fromFolder(entry, line)
       )
         problems.push(`${at('pnpm-lock.yaml')}: ${entry} comes from ${line.slice(16)}`);
     }
@@ -141,11 +180,16 @@ function sources() {
   return problems.length === 0;
 }
 
-/** Every package that ships with this one under a licence on the list. pnpm can list them but has no way to fail. */
+/** Every package that ships with these under a licence on the list, read from each one's installed tree (a package not
+ *  installed is listed as Unknown, which fails). pnpm can list them but has no way to fail. */
 function licences() {
-  const out = pnpmOut(['licenses', 'list', '--prod', '--json']);
+  return SHIPPING.map((project) => licencesOf(project)).every(Boolean);
+}
+
+function licencesOf(project) {
+  const out = pnpmOut(['licenses', 'list', '--prod', '--json'], path.join(root, project));
   if (out.status !== 0) {
-    console.error(out.stderr);
+    console.error(`${project}: ${out.stderr || out.stdout}`);
     return false;
   }
   const allowed = new Set(LICENCES);
@@ -160,7 +204,7 @@ function licences() {
       ? []
       : pkgs
           .filter((p) => !Object.hasOwn(LICENCE_EXCEPTIONS, p.name))
-          .map((p) => `${spdx}: ${p.name}@${p.versions?.join(',') ?? p.version}`),
+          .map((p) => `${project}: ${spdx}: ${p.name}@${p.versions?.join(',') ?? p.version}`),
   );
   for (const line of refused) console.error(line);
   return refused.length === 0;

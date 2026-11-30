@@ -45,6 +45,15 @@ jobs:
           node-version-file: .nvmrc
       # pnpm audit signatures and the licence check read the installed packages.
       - run: pnpm install --frozen-lockfile
+      # The licence check reads each folder that ships (SHIPPING in scripts/check-security.mjs) in its own installed tree,
+      # where a package not installed has no licence to read, which fails it. Production packages only; none of their
+      # scripts run.
+      - name: What ships, each from its own lockfile
+        run: |
+          set -euo pipefail
+          for folder in core ui sdk desktop engine; do
+            pnpm --dir "$folder" install --frozen-lockfile --prod --ignore-scripts
+          done
 
       - name: Tools, each checked against its release's checksum
         run: |

@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { DatabaseSync } from 'node:sqlite';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { abortedWith, fail, NotSent, reasonOf } from './errors.js';
-import { canonicalJson, hash, normalizeJson } from './json.js';
+import { canonicalJson, deepFrozen, hash, normalizeJson } from './json.js';
 import type { appLimits } from './limits.js';
 import {
   approvalId,
@@ -376,8 +376,11 @@ export function openStore(db: DatabaseSync, limits: typeof appLimits) {
     const item = review(owner, id);
     if (item.state !== 'pending') fail('INVALID_STATE', 'Approval is not pending');
     if (item.runStatus === 'cancelled') fail('RUN_ENDED', 'Run was cancelled');
+    // The approved packet, parsed from its row and frozen through: verify and send get this one value, which neither
+    // can change, so what leaves is what was approved.
+    const approved = deepFrozen(item.write);
     const { verify } = resolve(item.run, item.tool);
-    if (verify) await verify(item.write);
+    if (verify) await verify(approved);
     // What changed while verify ran counts: the run, the policy and the caller are asked again, and nothing waits
     // from here to the compare-and-set.
     if (runStatus(item.run.id) === 'cancelled') fail('RUN_ENDED', 'Run was cancelled');
@@ -387,7 +390,7 @@ export function openStore(db: DatabaseSync, limits: typeof appLimits) {
     let value: CallToolResult;
     try {
       // Send the snapshot the person saw, including the original attachment bytes.
-      value = await send(item.write, id, signal);
+      value = await send(approved, id, signal);
     } catch (error) {
       // One its adapter says never left has failed; any other may have arrived, and waits for the host's word.
       const never = error instanceof NotSent;

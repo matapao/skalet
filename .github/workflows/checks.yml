@@ -160,6 +160,11 @@ jobs:
           pnpm typecheck
           pnpm lint
           pnpm test:coverage
+      # What Skalet embeds and installs is the committed bundle, so it must be engine/'s build, byte for byte, of the
+      # core built here, as the web build is web/'s.
+      - name: The committed engine build is engine/'s
+        working-directory: engine
+        run: pnpm build --check
 
   core:
     name: Core (${{ matrix.os }})

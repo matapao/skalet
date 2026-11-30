@@ -37,6 +37,15 @@ export function normalizeJson(value: unknown, seen = new Set<object>()): JsonVal
   }
 }
 
+/** A value frozen through, so nothing that holds it can change it: an approved packet, as it is verified and sent. */
+export function deepFrozen<T>(value: T): T {
+  if (value !== null && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const inner of Object.values(value)) deepFrozen(inner);
+    Object.freeze(value);
+  }
+  return value;
+}
+
 /** Two of an object's entries in the order of their keys, compared as `<` compares strings. */
 function byKey([a]: [string, unknown], [b]: [string, unknown]): number {
   if (a < b) return -1;
