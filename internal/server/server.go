@@ -87,6 +87,8 @@ type Server struct {
 	Inference *inference.Store
 	// owner are the owner's tools, which only Skalet's engine is given.
 	owner *ownerTools
+	// restart is the owner's request to start again from Skalet's program (Restart), which ends Run.
+	restart chan struct{}
 
 	launcherPort int
 	launcher     *http.Server
@@ -121,7 +123,8 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 	if err := paths.Apart(dataDir, accountDir); err != nil {
 		return nil, nil, err
 	}
-	s := &Server{o: o, Data: paths.Data(dataDir), Account: paths.Account(accountDir), Boot: lock.NewBoot()}
+	s := &Server{o: o, Data: paths.Data(dataDir), Account: paths.Account(accountDir), Boot: lock.NewBoot(),
+		restart: make(chan struct{}, 1)}
 	claim, err := lock.Take(s.Data.Claim(), lock.Owner{PID: os.Getpid(), Boot: s.Boot, Skalet: version.Version})
 	if err != nil {
 		return nil, nil, err
@@ -142,7 +145,7 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Node: node,
 		Note: func(kind, text string) { s.Activity.Note("runtimes", "Runtimes", kind, text) }})
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
-		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy, Owner: o.Owner})
+		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy, Owner: o.Owner, Restart: s.Restart})
 	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts, Apps: s.doorApps})
 	return s, claim, nil
 }
@@ -184,7 +187,8 @@ func probe(ctx context.Context, address string) (*launcher.Health, error) {
 	return &health, nil
 }
 
-// Run starts Skalet and serves until ctx ends. ready, when given, runs once everything listens.
+// Run starts Skalet and serves until ctx ends, or until the owner asks it to start again: then it ends with ErrRestart,
+// once everything stopped. ready, when given, runs once everything listens.
 func Run(ctx context.Context, o Options, ready func(*Server)) error {
 	s, claim, err := Prepare(ctx, o)
 	if errors.Is(err, errExisting) {
@@ -215,8 +219,12 @@ func Run(ctx context.Context, o Options, ready func(*Server)) error {
 	if o.Open {
 		openBrowser(ctx, web.Loopback(s.launcherPort)+"/")
 	}
-	<-ctx.Done()
-	return nil
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-s.restart:
+		return ErrRestart
+	}
 }
 
 func optional(value string) *string {

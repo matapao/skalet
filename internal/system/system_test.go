@@ -36,6 +36,11 @@ func (h *host) OwnerToken(t OwnerToken) error {
 func (h *host) Folder(p Placed) error  { h.did = append(h.did, "folder "+p.Full()); return nil }
 func (h *host) Discard(p Placed) error { h.did = append(h.did, "discard "+p.Full()); return nil }
 func (h *host) Record(r Record) error  { h.did = append(h.did, "record "+r.Path); return nil }
+func (h *host) Shared(s Shared) error {
+	h.did = append(h.did, "shared "+s.Under+" "+s.Name)
+	return nil
+}
+func (h *host) Claim(c Claim) error { h.did = append(h.did, "claim "+c.Path); return nil }
 
 // --dry-run shows every step: each command as the person would type it, each file's text, the password as what it
 // is and never a value, and what the plan leaves.
@@ -132,7 +137,7 @@ func TestLookFindsWhatIsThere(t *testing.T) {
 		t.Errorf("Windows: %+v", win)
 	}
 	record := func(path string) ([]byte, error) {
-		if path != "/usr/local/lib/skalet/own-user.json" {
+		if path != "/etc/skalet/own-user.json" {
 			return nil, os.ErrNotExist
 		}
 		return []byte(`{"user":"skalet","uid":"990","group":"skalet","gid":"989"}`), nil

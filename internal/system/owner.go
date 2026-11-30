@@ -2,6 +2,7 @@ package system
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 
 	"skalet.app/skalet/internal/owner"
@@ -51,32 +52,61 @@ func ownerHash(l Layout, skalet Owner) Placed {
 	return Placed{Under: under, Path: path, Owner: skalet}
 }
 
-// FindPerson is who runs install: on Unix the person sudo ran it for (SUDO_USER, SUDO_UID, SUDO_GID), else this
-// process's own user, never root alone; on Windows this process's user, whose LOCALAPPDATA holds their account folder.
-// home is a user's home folder by name.
-func FindPerson(goos string, env func(string) string, home func(name string) (string, error),
-	current func() (name, uid, gid string, err error)) (Person, error) {
-	if goos == "windows" {
-		local := env("LOCALAPPDATA")
-		if local == "" {
-			return Person{}, errors.New("LOCALAPPDATA isn't set: run skalet system install from your own account's " +
-				"terminal, run as administrator")
-		}
-		local = strings.TrimRight(local, `\`)
-		return Person{Name: env("USERNAME"), Home: local, Account: winJoin(local, shownName)}, nil
+// Asked is who install or uninstall was told the owner is: --owner, by login name, and on Windows --owner-local, that
+// person's LOCALAPPDATA. The desktop app says both, so the token goes to the person who asked for Skalet, whoever
+// typed an administrator's password for it: macOS's Installer runs its script as root, and Windows' elevation may be
+// another account's.
+type Asked struct{ Name, Local string }
+
+// Accounts are how FindPerson knows a person: their ids and their home by name, their name by uid, and this
+// process's own user.
+type Accounts struct {
+	IDs     func(name string) (uid, gid string, err error)
+	Name    func(uid string) (string, error)
+	Home    func(name string) (string, error)
+	Current func() (name, uid, gid string, err error)
+}
+
+// nameChars bounds a login name: macOS's and Linux's are 32 at most, and a Windows account with its domain fits too.
+const nameChars = 104
+
+// loginName is whether a login name can be the owner's: no path, no option, nothing a system's tools read apart.
+func loginName(goos, name string) bool {
+	if name == "" || len(name) > nameChars || name[0] == '-' || name[0] == '.' {
+		return false
 	}
-	name, uid, gid := env("SUDO_USER"), env("SUDO_UID"), env("SUDO_GID")
-	if name == "" || uid == "" || gid == "" {
-		var err error
-		if name, uid, gid, err = current(); err != nil {
-			return Person{}, err
+	for _, r := range name {
+		ok := r == '.' || r == '_' || r == '-' || ('0' <= r && r <= '9') || ('a' <= r && r <= 'z') || ('A' <= r && r <= 'Z')
+		if goos == "windows" {
+			ok = ok || r == ' ' || r == '\\' || r > 127
 		}
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// FindPerson is who installs, for the owner's token. On Unix: the person --owner names; else the one sudo ran it for
+// (SUDO_USER, SUDO_UID, SUDO_GID); else the one pkexec ran it for (PKEXEC_UID, by uid); else this process's own user;
+// never root. On Windows: --owner and --owner-local together, else this process's user, whose LOCALAPPDATA holds
+// their account folder.
+func FindPerson(goos string, asked Asked, env func(string) string, a Accounts) (Person, error) {
+	if goos == "windows" {
+		return windowsPerson(asked, env)
+	}
+	if asked.Local != "" {
+		return Person{}, errors.New("--owner-local is for Windows, where it names the owner's LOCALAPPDATA")
+	}
+	name, uid, gid, err := unixPerson(asked, env, a)
+	if err != nil {
+		return Person{}, err
 	}
 	if uid == "0" {
-		return Person{}, errors.New("skalet system install gives the owner's token to the person who runs it: run it " +
-			"with sudo from your own account, never as root alone")
+		return Person{}, errors.New("skalet system install gives the owner's token to a person, never to root: run " +
+			"it with sudo from your own account, or name the owner with --owner")
 	}
-	folder, err := home(name)
+	folder, err := a.Home(name)
 	if err != nil || folder == "" {
 		return Person{}, errors.New("the home folder of " + name + " isn't known, for the owner's token")
 	}
@@ -85,6 +115,57 @@ func FindPerson(goos string, env func(string) string, home func(name string) (st
 		account = folder + "/Library/Application Support/" + shownName
 	}
 	return Person{Name: name, UID: uid, GID: gid, Home: folder, Account: account}, nil
+}
+
+// unixPerson is the owner's name and ids on Unix, in FindPerson's order.
+func unixPerson(asked Asked, env func(string) string, a Accounts) (name, uid, gid string, err error) {
+	if asked.Name != "" {
+		if !loginName("unix", asked.Name) {
+			return "", "", "", fmt.Errorf("--owner %q isn't a login name", asked.Name)
+		}
+		if uid, gid, err = a.IDs(asked.Name); err != nil {
+			return "", "", "", fmt.Errorf("--owner %s: no such user here", asked.Name)
+		}
+		return asked.Name, uid, gid, nil
+	}
+	if name, uid, gid = env("SUDO_USER"), env("SUDO_UID"), env("SUDO_GID"); name != "" && uid != "" && gid != "" {
+		return name, uid, gid, nil
+	}
+	if uid = env("PKEXEC_UID"); uid != "" {
+		if name, err = a.Name(uid); err != nil {
+			return "", "", "", fmt.Errorf("pkexec ran this for user %s, who isn't known here", uid)
+		}
+		if _, gid, err = a.IDs(name); err != nil {
+			return "", "", "", fmt.Errorf("pkexec ran this for %s, whose group isn't known here", name)
+		}
+		return name, uid, gid, nil
+	}
+	return a.Current()
+}
+
+// windowsPerson is the owner on Windows: --owner with --owner-local, else this process's user.
+func windowsPerson(asked Asked, env func(string) string) (Person, error) {
+	name, local := asked.Name, asked.Local
+	if name != "" || local != "" {
+		if name == "" || local == "" {
+			return Person{}, errors.New("--owner and --owner-local go together on Windows: the owner's name and their " +
+				"LOCALAPPDATA")
+		}
+		if !loginName("windows", name) {
+			return Person{}, fmt.Errorf("--owner %q isn't a login name", name)
+		}
+		if !absolute(local) || strings.HasPrefix(local, "/") {
+			return Person{}, fmt.Errorf("--owner-local %s isn't an absolute folder", local)
+		}
+	} else {
+		name, local = env("USERNAME"), env("LOCALAPPDATA")
+		if local == "" {
+			return Person{}, errors.New("LOCALAPPDATA isn't set: run skalet system install from your own account's " +
+				"terminal, run as administrator")
+		}
+	}
+	local = strings.TrimRight(local, `\`)
+	return Person{Name: name, Home: local, Account: winJoin(local, shownName)}, nil
 }
 
 // ownerSteps make the owner's token before Skalet's service first starts, as it runs only with the token's hash there:

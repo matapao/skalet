@@ -11,6 +11,10 @@
 		<string>--announce</string>
 		<string>/Library/Application Support/Skalet/run/launcher</string>
 	</array>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>app.skalet.desktop</string>
+	</array>
 	<key>UserName</key>
 	<string>_skalet</string>
 	<key>GroupName</key>

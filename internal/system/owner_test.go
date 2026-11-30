@@ -12,11 +12,35 @@ import (
 	"skalet.app/skalet/internal/owner"
 )
 
+// accountsOf are a computer's accounts by name: "me" (501, 20) and "you" (1001, 1001), at home in /Users.
+func accountsOf(current func() (string, string, string, error)) Accounts {
+	ids := map[string][2]string{"me": {"501", "20"}, "you": {"1001", "1001"}}
+	return Accounts{
+		IDs: func(name string) (string, string, error) {
+			if id, ok := ids[name]; ok {
+				return id[0], id[1], nil
+			}
+			return "", "", errors.New("unknown")
+		},
+		Name: func(uid string) (string, error) {
+			for name, id := range ids {
+				if id[0] == uid {
+					return name, nil
+				}
+			}
+			return "", errors.New("unknown")
+		},
+		Home:    func(name string) (string, error) { return "/Users/" + name, nil },
+		Current: current,
+	}
+}
+
+func never() (string, string, string, error) { return "", "", "", errors.New("not asked") }
+
 func TestThePersonIsWhoSudoRanInstallFor(t *testing.T) {
 	env := map[string]string{"SUDO_USER": "me", "SUDO_UID": "501", "SUDO_GID": "20"}
-	home := func(name string) (string, error) { return "/Users/" + name, nil }
-	never := func() (string, string, string, error) { return "", "", "", errors.New("not asked") }
-	p, err := FindPerson("darwin", func(k string) string { return env[k] }, home, never)
+	a := accountsOf(never)
+	p, err := FindPerson("darwin", Asked{}, func(k string) string { return env[k] }, a)
 	want := Person{Name: "me", UID: "501", GID: "20", Home: "/Users/me",
 		Account: "/Users/me/Library/Application Support/Skalet"}
 	if err != nil || p != want {
@@ -25,38 +49,90 @@ func TestThePersonIsWhoSudoRanInstallFor(t *testing.T) {
 	if p.Token() != want.Account+"/owner-token" {
 		t.Fatalf("the token's file: %s", p.Token())
 	}
-	p, err = FindPerson("linux", func(k string) string { return env[k] }, func(string) (string, error) {
-		return "/home/me", nil
-	}, never)
+	linux := a
+	linux.Home = func(string) (string, error) { return "/home/me", nil }
+	p, err = FindPerson("linux", Asked{}, func(k string) string { return env[k] }, linux)
 	if err != nil || p.Account != "/home/me/.config/Skalet" {
 		t.Fatalf("Linux: %+v %v", p, err)
 	}
 	// Without sudo, as in --dry-run: this process's own user.
-	p, err = FindPerson("linux", func(string) string { return "" }, func(string) (string, error) { return "/home/you", nil },
-		func() (string, string, string, error) { return "you", "1001", "1001", nil })
+	p, err = FindPerson("linux", Asked{}, func(string) string { return "" },
+		accountsOf(func() (string, string, string, error) { return "you", "1001", "1001", nil }))
 	if err != nil || p.Name != "you" || p.UID != "1001" {
 		t.Fatalf("without sudo: %+v %v", p, err)
 	}
-	if _, err := FindPerson("linux", func(string) string { return "" }, home,
-		func() (string, string, string, error) { return "root", "0", "0", nil }); err == nil ||
-		!strings.Contains(err.Error(), "never as root alone") {
+	if _, err := FindPerson("linux", Asked{}, func(string) string { return "" },
+		accountsOf(func() (string, string, string, error) { return "root", "0", "0", nil })); err == nil ||
+		!strings.Contains(err.Error(), "never to root") {
 		t.Fatalf("root alone: %v", err)
 	}
-	if _, err := FindPerson("linux", func(k string) string { return env[k] },
-		func(string) (string, error) { return "", errors.New("unknown") }, never); err == nil {
+	unknown := a
+	unknown.Home = func(string) (string, error) { return "", errors.New("unknown") }
+	if _, err := FindPerson("linux", Asked{}, func(k string) string { return env[k] }, unknown); err == nil {
 		t.Fatal("a person with no known home")
 	}
 }
 
-func TestOnWindowsThePersonIsThisProcesssUser(t *testing.T) {
+// --owner names the person whatever ran install (macOS's Installer runs its script as root, with no sudo); pkexec's
+// PKEXEC_UID names them by uid where sudo didn't.
+func TestTheOwnerAskedForAndPkexecsPerson(t *testing.T) {
+	asRoot := accountsOf(func() (string, string, string, error) { return "root", "0", "0", nil })
+	sudo := map[string]string{"SUDO_USER": "me", "SUDO_UID": "501", "SUDO_GID": "20"}
+	p, err := FindPerson("darwin", Asked{Name: "you"}, func(k string) string { return sudo[k] }, asRoot)
+	if err != nil || p.Name != "you" || p.UID != "1001" || p.GID != "1001" || p.Home != "/Users/you" {
+		t.Fatalf("--owner you: %+v %v", p, err)
+	}
+	pkexec := map[string]string{"PKEXEC_UID": "501"}
+	p, err = FindPerson("linux", Asked{}, func(k string) string { return pkexec[k] }, asRoot)
+	if err != nil || p.Name != "me" || p.UID != "501" || p.GID != "20" {
+		t.Fatalf("pkexec: %+v %v", p, err)
+	}
+	for _, c := range []struct {
+		asked Asked
+		env   map[string]string
+		says  string
+	}{
+		{Asked{Name: "nobody"}, nil, "no such user"},
+		{Asked{Name: "../Groups/admin"}, nil, "isn't a login name"},
+		{Asked{Name: "-x"}, nil, "isn't a login name"},
+		{Asked{Name: "me", Local: "/x"}, nil, "--owner-local is for Windows"},
+		{Asked{}, map[string]string{"PKEXEC_UID": "7"}, "isn't known"},
+		{Asked{}, map[string]string{"PKEXEC_UID": "0"}, "isn't known"},
+	} {
+		_, err := FindPerson("linux", c.asked, func(k string) string { return c.env[k] }, asRoot)
+		if err == nil || !strings.Contains(err.Error(), c.says) {
+			t.Errorf("%+v %v: %v", c.asked, c.env, err)
+		}
+	}
+	root := asRoot
+	root.IDs = func(string) (string, string, error) { return "0", "0", nil }
+	if _, err := FindPerson("linux", Asked{Name: "root"}, func(string) string { return "" }, root); err == nil ||
+		!strings.Contains(err.Error(), "never to root") {
+		t.Errorf("--owner root: %v", err)
+	}
+}
+
+func TestOnWindowsThePersonIsThisProcesssUserOrTheOneAskedFor(t *testing.T) {
 	env := map[string]string{"LOCALAPPDATA": `C:\Users\me\AppData\Local\`, "USERNAME": "me"}
-	p, err := FindPerson("windows", func(k string) string { return env[k] }, nil, nil)
+	p, err := FindPerson("windows", Asked{}, func(k string) string { return env[k] }, Accounts{})
 	if err != nil || p.Account != `C:\Users\me\AppData\Local\Skalet` || p.Token() != p.Account+`\owner-token` ||
 		p.placed(owner.TokenFile).Full() != p.Token() {
 		t.Fatalf("%+v %v", p, err)
 	}
-	if _, err := FindPerson("windows", func(string) string { return "" }, nil, nil); err == nil {
+	if _, err := FindPerson("windows", Asked{}, func(string) string { return "" }, Accounts{}); err == nil {
 		t.Fatal("no LOCALAPPDATA, and no refusal")
+	}
+	// An administrator's elevation: the environment is theirs, the owner the person who asked.
+	p, err = FindPerson("windows", Asked{Name: "Ann Lee", Local: `D:\Profiles\ann\AppData\Local`},
+		func(k string) string { return env[k] }, Accounts{})
+	if err != nil || p.Name != "Ann Lee" || p.Account != `D:\Profiles\ann\AppData\Local\Skalet` {
+		t.Fatalf("asked: %+v %v", p, err)
+	}
+	for _, asked := range []Asked{{Name: "ann"}, {Local: `C:\x`}, {Name: "ann", Local: "relative"},
+		{Name: "ann", Local: "/c/x"}, {Name: "a|b", Local: `C:\x`}} {
+		if _, err := FindPerson("windows", asked, func(k string) string { return env[k] }, Accounts{}); err == nil {
+			t.Errorf("%+v taken", asked)
+		}
 	}
 }
 

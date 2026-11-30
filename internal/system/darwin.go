@@ -3,6 +3,7 @@ package system
 import (
 	"errors"
 	"strconv"
+	"strings"
 )
 
 // The programs macOS's own steps take, where macOS keeps them.
@@ -12,11 +13,13 @@ const (
 	macLaunchctl = "/bin/launchctl"
 )
 
-// macRefused is what a Directory Services step says when macOS refuses it (eDSPermissionError, -14120). On macOS 26.5
-// a root process elevated through osascript's "with administrator privileges" could make a user's record but neither
-// change nor delete it, so Skalet never goes that way. The contexts expected to be allowed, still to be tried on a
-// clean Mac: Terminal with sudo (perhaps only once Terminal has Full Disk Access), and the postinstall script of a
-// signed installer package, which macOS's Installer runs as root. It names the whole command and this step's own.
+// macRefused is what a Directory Services step says when macOS refuses it (eDSPermissionError, -14120), for a person
+// in a terminal. On macOS 26.5 a root process elevated through osascript's "with administrator privileges" could make
+// a user's record but neither change nor delete it, so Skalet never goes that way. macOS's Installer may: the script of
+// an installer package, which its package_script_service runs as root, made a group and a user with every attribute,
+// changed one later, and deleted both (macOS 26.5, 2026-11-30). That is how the desktop app sets Skalet up on a Mac:
+// an installer package of its own whose script runs skalet system install --owner. Terminal with sudo is the other
+// way, perhaps only once Terminal has Full Disk Access. It names the whole command and this step's own.
 func macRefused(action string, command []string) string {
 	return "macOS refused to change its users from this program; an osascript prompt for administrator rights is " +
 		"refused too. In Terminal, run: sudo skalet system " + action + ". To take only this step: sudo " +
@@ -54,11 +57,9 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 	}
 	p := Plan{Action: "install", Layout: l}
 	add := func(step Step) { p.Steps = append(p.Steps, step) }
-	add(Step{What: "Make Skalet's folder and the folder of its program, the administrator's",
-		Command: []string{macInstall, "-d", "-m", "0755", "-o", "root", "-g", "wheel", l.Base, dir(l.Program)}})
-	if s.Executable != l.Program {
-		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
-	}
+	add(Step{What: "Make Skalet's folder, the administrator's",
+		Command: []string{macInstall, "-d", "-m", "0755", "-o", "root", "-g", "wheel", l.Base}})
+	add(programStep(l, s))
 	add(recordStep(l, Made{User: l.User, UID: strconv.Itoa(id), Group: l.Group, GID: strconv.Itoa(gid)}, false))
 	// Every attribute set as the record is made, never left to change later: a role account made by sysadminctl
 	// gets /var/empty, /usr/bin/false and the staff group, which root here could not change afterwards.
@@ -85,7 +86,8 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 	add(Step{What: "Make the folder of the launcher's address, which anyone on this Mac may read",
 		Command: []string{macInstall, "-d", "-m", "0755", "-o", l.User, "-g", l.Group, l.Run}})
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{User: strconv.Itoa(id), Group: strconv.Itoa(gid)})...)
-	add(Step{What: "Write the LaunchDaemon", Write: &Write{Path: l.Service, Mode: 0o644, Data: MacPlist(l)}})
+	add(Step{What: "Write the LaunchDaemon" + s.Node.said(), Write: &Write{Path: l.Service, Mode: 0o644,
+		Data: MacPlist(l, s.Node)}})
 	add(Step{What: "Stop Skalet if it runs, to start it with this program", MayFail: true,
 		Command: []string{macLaunchctl, "bootout", "system/" + macLabel}})
 	add(Step{What: "Start Skalet now and at every boot",
@@ -120,17 +122,26 @@ func darwinUninstall(l Layout, s State, purge bool) Plan {
 		add(Step{What: "Remove the group " + l.Group + ", which install made", Command: command,
 			Refused: macRefused("uninstall", command)})
 	}
-	add(Step{What: "Remove Skalet's program, and its record", Remove: dir(l.Program)})
+	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
+	add(Step{What: "Remove Skalet's record of its user and group", Remove: l.Record})
 	add(Step{What: "Remove the launcher's address", Remove: l.Run})
 	p.Steps, p.Notes = keepOrPurge(p.Steps, l.Base, purge)
 	p.Notes = append(left, p.Notes...)
 	return p
 }
 
-// MacPlist is the LaunchDaemon: Skalet as its own user, its folders in its environment (HOME among them, so the
-// runtimes' folders and sign-ins live under Skalet's own home, not /var/empty), started at boot and again if it ends
-// by failing. Umask 63 is 0077: what it makes is its own.
-func MacPlist(l Layout) []byte {
+// desktopApp is the desktop app's bundle identifier (its appId): the LaunchDaemon names it, so macOS's notice of a new
+// background item, and Login Items in System Settings, show the app rather than a bare program.
+const desktopApp = "app.skalet.desktop"
+
+// MacPlist is the LaunchDaemon: Skalet as its own user, given n, its folders in its environment (HOME among them, so
+// the runtimes' folders and sign-ins live under Skalet's own home, not /var/empty), started at boot and again if it
+// ends by failing. Umask 63 is 0077: what it makes is its own.
+func MacPlist(l Layout, n Node) []byte {
+	var args strings.Builder
+	for _, arg := range n.args() {
+		args.WriteString("\n\t\t<string>" + xmlText(arg) + "</string>")
+	}
 	return []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -142,7 +153,11 @@ func MacPlist(l Layout) []byte {
 		<string>` + l.Program + `</string>
 		<string>serve</string>
 		<string>--announce</string>
-		<string>` + l.Launcher + `</string>
+		<string>` + l.Launcher + `</string>` + args.String() + `
+	</array>
+	<key>AssociatedBundleIdentifiers</key>
+	<array>
+		<string>` + desktopApp + `</string>
 	</array>
 	<key>UserName</key>
 	<string>` + l.User + `</string>

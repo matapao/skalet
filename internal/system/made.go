@@ -8,11 +8,11 @@ import (
 )
 
 // Install makes Skalet's user and group only where there are none of their names, and keeps a record of what it made
-// (Made), beside Skalet's program, where only an administrator writes. An account of the same name that install
+// (Made), where only an administrator writes (Layout.Record). An account of the same name that install
 // didn't make, a person's or another service's, is never taken over: install refuses, and says how to go on. Uninstall
 // removes only the user and group the record names, with the ids they have now, and leaves any other with a note.
 
-// madeFile is the record's name, in the folder of Skalet's program.
+// madeFile is the record's name, in a folder only an administrator changes: never the program's, which is the owner's.
 const madeFile = "own-user.json"
 
 // madeBytes bounds the record read: four short fields.
@@ -35,8 +35,8 @@ type Record struct {
 	Lookup bool
 }
 
-// madePath is where the record is: beside Skalet's program.
-func madePath(l Layout) string { return join(dir(l.Program), madeFile) }
+// madePath is where the record is.
+func madePath(l Layout) string { return l.Record }
 
 // readMade is the record, or nil where there is none to read.
 func readMade(data []byte, err error) *Made {

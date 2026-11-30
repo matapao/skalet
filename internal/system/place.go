@@ -46,6 +46,10 @@ const (
 	placedFileMode   = 0o600
 )
 
+// sharedMode is the folder of Skalet's program and the program: anyone reads and runs them, as Skalet's own user does,
+// and only their owner changes them.
+const sharedMode = 0o755
+
 // ids are an Owner's numbers, as the step runs; set is false for none.
 type ids struct {
 	uid, gid int
@@ -196,6 +200,12 @@ func placeFile(p Placed, data []byte) error {
 	}
 	defer func() { _ = root.Close() }()
 	name := names[len(names)-1]
+	return writeIn(root, name, data, o, placedFileMode)
+}
+
+// writeIn writes a file whole in a folder held open: new under a random name, given its owner and mode while it is
+// open, then renamed over name, which replaces a link there rather than follows it.
+func writeIn(root *os.Root, name string, data []byte, o ids, mode os.FileMode) error {
 	random := make([]byte, 8)
 	if _, err := rand.Read(random); err != nil {
 		return err
@@ -206,7 +216,7 @@ func placeFile(p Placed, data []byte) error {
 		return err
 	}
 	defer func() { _ = root.Remove(temp) }() // gone once renamed; else what is left of it
-	err = writeHeld(file, data, o)
+	err = writeHeld(file, data, o, mode)
 	if closeErr := file.Close(); err == nil {
 		err = closeErr
 	}
@@ -217,7 +227,7 @@ func placeFile(p Placed, data []byte) error {
 }
 
 // writeHeld writes an open file and gives it its owner and mode on itself.
-func writeHeld(file *os.File, data []byte, o ids) error {
+func writeHeld(file *os.File, data []byte, o ids, mode os.FileMode) error {
 	if _, err := file.Write(data); err != nil {
 		return err
 	}
@@ -226,10 +236,78 @@ func writeHeld(file *os.File, data []byte, o ids) error {
 			return err
 		}
 	}
-	if err := file.Chmod(placedFileMode); err != nil {
+	if err := file.Chmod(mode); err != nil {
 		return err
 	}
 	return file.Sync()
+}
+
+// Shared is Skalet's program in its own folder, both the owner's: their desktop app replaces the program as Skalet
+// updates, with no administrator, while Skalet's own user reads and runs it and changes nothing (0755). Its folder is
+// in an administrator's folder (Under), opened as it is and held, so no one swaps it on the way; it and the program are
+// given their owner on themselves, never by path, whoever had them before.
+type Shared struct {
+	Under string // the folder that holds the program's folder: an administrator's that no one else changes
+	Name  string // the program's folder's name in it
+	File  string // the program's name in its folder
+	From  string // the program to copy there; "" keeps the one there, given to the owner
+	Owner Owner
+}
+
+// placeShared places the program's folder and the program, the owner's, from Under as it is.
+func placeShared(s Shared) error {
+	o, err := lookup(s.Owner)
+	if err != nil {
+		return err
+	}
+	for _, name := range []string{s.Name, s.File} {
+		if names, err := parts(name); err != nil || len(names) != 1 {
+			return fmt.Errorf("%q is no name of a file in a folder", name)
+		}
+	}
+	under, err := os.OpenRoot(s.Under)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = under.Close() }()
+	if err := holds(under, o, false, false, s.Under); err != nil {
+		return err
+	}
+	_ = under.Mkdir(s.Name, sharedMode)
+	shown := join(s.Under, s.Name)
+	if info, err := under.Lstat(s.Name); err != nil || !info.IsDir() {
+		return fmt.Errorf("%s isn't a folder (a link, or a file): Skalet's program isn't placed there", shown)
+	}
+	folder, err := under.OpenRoot(s.Name)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = folder.Close() }()
+	if o.set {
+		if err := folder.Chown(".", o.uid, o.gid); err != nil {
+			return err
+		}
+	}
+	if err := folder.Chmod(".", sharedMode); err != nil {
+		return err
+	}
+	if s.From == "" {
+		if info, err := folder.Lstat(s.File); err != nil || !info.Mode().IsRegular() {
+			return fmt.Errorf("%s isn't Skalet's program (a link, or nothing): it isn't given to its owner",
+				join(shown, s.File))
+		}
+		if o.set {
+			if err := folder.Lchown(s.File, o.uid, o.gid); err != nil {
+				return err
+			}
+		}
+		return folder.Chmod(s.File, sharedMode)
+	}
+	data, err := os.ReadFile(s.From) // #nosec G304 -- this skalet, which install copies
+	if err != nil {
+		return err
+	}
+	return writeIn(folder, s.File, data, o, sharedMode)
 }
 
 // discard removes a placed file: its folders opened from Under, and the file itself, a link there taken away as a

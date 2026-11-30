@@ -2,6 +2,7 @@ package system
 
 import (
 	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -23,9 +24,9 @@ func layout(goos string) Layout { return LayoutFor(goos, windowsEnv) }
 // Each system's service definition is exactly its golden file (go test ./internal/system -update writes them).
 func TestServiceDefinitionsAreTheirGoldenFiles(t *testing.T) {
 	for name, got := range map[string][]byte{
-		"skalet.service":         LinuxUnit(layout("linux")),
-		"app.skalet.serve.plist": MacPlist(layout("darwin")),
-		"task.xml":               WindowsTask(layout("windows")),
+		"skalet.service":         LinuxUnit(layout("linux"), Node{}),
+		"app.skalet.serve.plist": MacPlist(layout("darwin"), Node{}),
+		"task.xml":               WindowsTask(layout("windows"), Node{}),
 	} {
 		golden := filepath.Join("testdata", name)
 		if *update {
@@ -113,6 +114,11 @@ func commands(p Plan) [][]string {
 			out = append(out, []string{"record", step.Record.Path, "ids looked up"})
 		case step.Record != nil:
 			out = append(out, []string{"record", step.Record.Path, step.Record.Made.UID + ":" + step.Record.Made.GID})
+		case step.Shared != nil:
+			s := step.Shared
+			out = append(out, []string{"shared", s.Under, s.Name, s.File, s.From, s.Owner.User + ":" + s.Owner.Group})
+		case step.Claim != nil:
+			out = append(out, []string{"claim", step.Claim.Path, step.Claim.System32})
 		}
 	}
 	return out
@@ -125,13 +131,13 @@ func TestLinuxInstallMakesTheUserTheFoldersAndTheUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := [][]string{
-		{"/usr/bin/install", "-d", "-m", "0755", "/usr/local/lib/skalet"},
-		{"write", "/usr/local/lib/skalet/skalet", "/home/me/skalet"},
-		{"record", "/usr/local/lib/skalet/own-user.json", ":"},
+		{"shared", "/usr/local/lib", "skalet", "skalet", "/home/me/skalet", "1000:1000"},
+		{"/usr/bin/install", "-d", "-m", "0755", "/etc/skalet"},
+		{"record", "/etc/skalet/own-user.json", ":"},
 		{"/usr/sbin/groupadd", "--system", "skalet"},
 		{"/usr/sbin/useradd", "--system", "--gid", "skalet", "--home-dir", "/var/lib/skalet", "--no-create-home",
 			"--shell", "/usr/sbin/nologin", "--comment", "Skalet", "skalet"},
-		{"record", "/usr/local/lib/skalet/own-user.json", "ids looked up"},
+		{"record", "/etc/skalet/own-user.json", "ids looked up"},
 		{"/usr/bin/install", "-d", "-m", "0700", "-o", "skalet", "-g", "skalet", "/var/lib/skalet"},
 		{"folder", "/var/lib/skalet/data", "skalet:skalet"},
 		{"folder", "/var/lib/skalet/account", "skalet:skalet"},
@@ -152,12 +158,17 @@ func TestLinuxInstallMakesTheUserTheFoldersAndTheUnit(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range commands(again) {
-		if c[0] == "write" && c[2] != "" || strings.HasSuffix(c[0], "useradd") || strings.HasSuffix(c[0], "groupadd") {
+		if c[0] == "write" && c[2] != "" || c[0] == "shared" && c[4] != "" || strings.HasSuffix(c[0], "useradd") ||
+			strings.HasSuffix(c[0], "groupadd") {
 			t.Errorf("a second install makes %q again", c)
 		}
 	}
-	if got := commands(again)[1]; got[0] != "/usr/sbin/usermod" {
+	if got := commands(again)[2]; got[0] != "/usr/sbin/usermod" {
 		t.Errorf("a second install sets the user with usermod, got %q", got)
+	}
+	if got := commands(again)[0]; !reflect.DeepEqual(got, []string{"shared", "/usr/local/lib", "skalet", "skalet", "",
+		"1000:1000"}) {
+		t.Errorf("a second install from the program there gives it to the owner again: %q", got)
 	}
 }
 
@@ -197,6 +208,7 @@ func TestLinuxUninstallTakesAwayWhatInstallMadeAndKeepsTheData(t *testing.T) {
 		{"/usr/sbin/userdel", "skalet"},
 		{"/usr/sbin/groupdel", "skalet"},
 		{"remove", "/usr/local/lib/skalet"},
+		{"remove", "/etc/skalet"},
 	}
 	if got := commands(p); !reflect.DeepEqual(got, want) {
 		t.Errorf("plan:\n%q\nwant:\n%q", got, want)
@@ -267,7 +279,7 @@ func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 			t.Errorf("a Directory Services step says nothing when macOS refuses it: %q", step.Command)
 		}
 	}
-	if !joined["record /Library/Application Support/Skalet/bin/own-user.json 451:451"] {
+	if !joined["record /Library/Application Support/Skalet/own-user.json 451:451"] {
 		t.Errorf("no record of the user and group install makes, with their ids, in %q", all)
 	}
 	gone := commands(darwinUninstall(l, madeHere(l, State{Installed: true, UserExists: true, GroupExists: true,
@@ -279,6 +291,7 @@ func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 		{"/usr/bin/dscl", ".", "-delete", "/Users/_skalet"},
 		{"/usr/bin/dscl", ".", "-delete", "/Groups/_skalet"},
 		{"remove", "/Library/Application Support/Skalet/bin"},
+		{"remove", "/Library/Application Support/Skalet/own-user.json"},
 		{"remove", "/Library/Application Support/Skalet/run"},
 		{"remove", "/Library/Application Support/Skalet"},
 	}
@@ -320,10 +333,16 @@ func TestWindowsInstallMakesAStandardUserAndABootTask(t *testing.T) {
 		t.Fatal(err)
 	}
 	all := commands(p)
-	if all[0][0] != "mkdir" || all[1][0] != "write" || all[2][0] != "record" {
-		t.Errorf("first the program, then the record of the user install makes: %q", all[:3])
+	if all[0][0] != "claim" || all[0][1] != `C:\ProgramData\Skalet` || all[1][0] != "mkdir" || all[2][0] != "write" ||
+		all[5][0] != "record" {
+		t.Errorf("first Skalet's folder claimed, then the program, then the record of the user install makes: %q",
+			all[:6])
 	}
-	user := all[3]
+	if strings.Join(all[3], " ") != `C:\WINDOWS\System32\icacls.exe C:\Program Files\Skalet /reset /T /C /Q` ||
+		strings.Join(all[4], " ") != `C:\WINDOWS\System32\icacls.exe C:\Program Files\Skalet /grant:r me:(OI)(CI)M /C /Q` {
+		t.Errorf("the program's folder, the owner's to change: %q", all[3:5])
+	}
+	user := all[6]
 	if user[0] != `C:\WINDOWS\System32\net.exe` || user[3] != password || user[4] != "/add" {
 		t.Errorf("the user: %q", user)
 	}
@@ -337,8 +356,8 @@ func TestWindowsInstallMakesAStandardUserAndABootTask(t *testing.T) {
 	}
 	again := commands(must(windowsInstall(l, madeHere(l, State{Executable: l.Program, UserExists: true,
 		Installed: true}))))
-	if again[0][1] != "/End" || strings.Contains(strings.Join(again[2], " "), password) {
-		t.Errorf("a second install stops the task first and makes no new password: %q", again[:3])
+	if again[0][1] != "/End" || again[1][0] != "claim" || strings.Contains(fmt.Sprint(again), password) {
+		t.Errorf("a second install stops the task first and makes no new password: %q", again)
 	}
 	gone := commands(windowsUninstall(l, madeHere(l, State{Installed: true, UserExists: true})))
 	if gone[2][1] != `C:\ProgramData\Skalet\owner-token.sha256` || gone[3][len(gone[3])-1] != "/delete" ||

@@ -25,6 +25,8 @@ type State struct {
 	// Person is who installs, whose account folder gets the owner's token; PersonProblem says why there is none.
 	Person        Person
 	PersonProblem string
+	// Node is the Node install gives the service (--node), as CheckNode took it; none gives it the one on its PATH.
+	Node Node
 }
 
 // Where Linux distributions keep each program: the first that exists is the one run.
@@ -76,11 +78,9 @@ func linuxInstall(l Layout, s State) (Plan, error) {
 	}
 	p := Plan{Action: "install", Layout: l}
 	add := func(step Step) { p.Steps = append(p.Steps, step) }
-	add(Step{What: "Make the folder for Skalet's program, the administrator's",
-		Command: []string{t["install"], "-d", "-m", "0755", dir(l.Program)}})
-	if s.Executable != l.Program {
-		add(Step{What: "Copy this skalet there", Write: &Write{Path: l.Program, Mode: 0o755, From: s.Executable}})
-	}
+	add(programStep(l, s))
+	add(Step{What: "Make the folder of Skalet's record, the administrator's",
+		Command: []string{t["install"], "-d", "-m", "0755", dir(l.Record)}})
 	if !s.UserExists || !s.GroupExists {
 		add(recordStep(l, Made{User: l.User, Group: l.Group}, false))
 	}
@@ -106,7 +106,8 @@ func linuxInstall(l Layout, s State) (Plan, error) {
 		add(Step{What: "Make its " + placed.Path + " folder, its own and private (0700)", Folder: &placed})
 	}
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, skalet)...)
-	add(Step{What: "Write the service's unit", Write: &Write{Path: l.Service, Mode: 0o644, Data: LinuxUnit(l)}})
+	add(Step{What: "Write the service's unit" + s.Node.said(), Write: &Write{Path: l.Service, Mode: 0o644,
+		Data: LinuxUnit(l, s.Node)}})
 	add(Step{What: "Have systemd read it", Command: []string{t["systemctl"], "daemon-reload"}})
 	add(Step{What: "Start Skalet at every boot", Command: []string{t["systemctl"], "enable", unitName}})
 	add(Step{What: "Start it now, or again with this program", Command: []string{t["systemctl"], "restart", unitName}})
@@ -136,7 +137,8 @@ func linuxUninstall(l Layout, s State, purge bool) (Plan, error) {
 		add(Step{What: "Remove the group skalet, which install made", Command: []string{t["groupdel"], l.Group},
 			MayFail: true})
 	}
-	add(Step{What: "Remove Skalet's program, and its record", Remove: dir(l.Program)})
+	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
+	add(Step{What: "Remove Skalet's record of its user and group", Remove: dir(l.Record)})
 	p.Steps, p.Notes = keepOrPurge(p.Steps, l.Home, purge)
 	p.Notes = append(left, p.Notes...)
 	return p, nil
@@ -150,6 +152,25 @@ func keepOrPurge(steps []Step, folder string, purge bool) ([]Step, []string) {
 	return steps, []string{fmt.Sprintf("Skalet's folders stay in %s, with the apps' data and the runtimes' sign-ins: "+
 		"skalet system uninstall --purge removes them too.", folder)}
 }
+
+// programStep puts this skalet in its own folder, both the owner's (Shared); a second install from the program there
+// gives that one, and its folder, to the owner again.
+func programStep(l Layout, s State) Step {
+	folder := dir(l.Program)
+	shared := Shared{Under: dir(folder), Name: base(folder), File: base(l.Program), From: s.Executable,
+		Owner: Owner{User: s.Person.UID, Group: s.Person.GID}}
+	what := "Put this skalet in its own folder, " + s.Person.Name + "'s, so their desktop app updates it with no " +
+		"administrator; Skalet's own user only reads and runs it"
+	if s.Executable == l.Program {
+		shared.From = ""
+		what = "Give Skalet's program and its folder to " + s.Person.Name + ", so their desktop app updates it with no " +
+			"administrator; Skalet's own user only reads and runs it"
+	}
+	return Step{What: what, Shared: &shared}
+}
+
+// base is a path's last name, on any system.
+func base(path string) string { return path[strings.LastIndexAny(path, `/\`)+1:] }
 
 // dir is the folder a path is in, on any system (a Windows path keeps its backslashes).
 func dir(path string) string {
@@ -165,8 +186,12 @@ func dir(path string) string {
 // Bubblewrap needs user namespaces, so RestrictNamespaces and PrivateUsers are left out, and a bubblewrap installed
 // setuid needs new privileges, so NoNewPrivileges is left out; MemoryDenyWriteExecute would stop Node's JIT, which
 // the runtimes and Skalet's engine run on. What it does set keeps Skalet off the people's homes and the system's own
-// files, with a private /tmp and a /run/skalet anyone may read, for the launcher's address.
-func LinuxUnit(l Layout) []byte {
+// files, with a private /tmp and a /run/skalet anyone may read, for the launcher's address. It gives serve n.
+func LinuxUnit(l Layout, n Node) []byte {
+	var args strings.Builder
+	for _, arg := range n.args() {
+		args.WriteString(" " + systemdArg(arg))
+	}
 	return []byte(`[Unit]
 Description=Skalet, a host for web apps
 Documentation=https://github.com/matapao/skalet
@@ -177,7 +202,7 @@ Wants=network-online.target
 Type=simple
 User=` + l.User + `
 Group=` + l.Group + `
-ExecStart=` + l.Program + ` serve --announce ` + l.Launcher + `
+ExecStart=` + l.Program + ` serve --announce ` + l.Launcher + args.String() + `
 WorkingDirectory=` + l.Home + `
 Environment=HOME=` + l.Home + `
 Environment=SKALET_DATA=` + l.Data + `
