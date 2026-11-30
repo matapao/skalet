@@ -25,6 +25,19 @@ const isRecord = (v: unknown): v is Record<string, unknown> => !!v && typeof v =
 const step = (key: string | number) => `/${String(key).replace(/~/g, '~0').replace(/\//g, '~1')}`;
 const unstep = (segment: string) => segment.replace(/~1/g, '/').replace(/~0/g, '~');
 
+/** The segments a data model's path may not name: JavaScript reads them as an object's prototype, so a write through
+ *  one would change every object of the process that applies it. */
+const UNSAFE = new Set(['__proto__', 'constructor', 'prototype']);
+
+/** Whether a data model's path (a JSON Pointer) names a segment no write may go through. */
+export function unsafePath(path: string): boolean {
+  return path
+    .split('/')
+    .slice(1)
+    .map(unstep)
+    .some((segment) => UNSAFE.has(segment));
+}
+
 /** Whether two JSON values are the same, key order aside. */
 export function sameJson(a: unknown, b: unknown): boolean {
   if (a === b) return true;
@@ -131,10 +144,14 @@ export function surfaceDelta(before: SurfaceState | undefined, next: SurfaceStat
 function written(data: Record<string, unknown> | undefined, w: Write): Record<string, unknown> {
   const segments = w.path === '/' || w.path === '' ? [] : w.path.slice(1).split('/').map(unstep);
   if (!segments.length) return isRecord(w.value) ? structuredClone(w.value) : {};
+  // checkMessages refuses these first; here as well, so no caller can write through a prototype
+  if (segments.some((segment) => UNSAFE.has(segment))) throw new Error(`no write goes through ${w.path}`);
   const root = structuredClone(data ?? {});
   let at: Record<string, unknown> | unknown[] = root;
   for (const [i, segment] of segments.slice(0, -1).entries()) {
-    const held: unknown = Array.isArray(at) ? at[Number(segment)] : at[segment];
+    // only what the model holds of its own: never a value inherited from a prototype
+    let held: unknown;
+    if (Object.hasOwn(at, segment)) held = Array.isArray(at) ? at[Number(segment)] : at[segment];
     let made = held as Record<string, unknown> | unknown[];
     if (held === null || typeof held !== 'object') made = /^\d+$/.test(segments[i + 1]) ? [] : {}; // a container, as A2UI makes it
     if (Array.isArray(at)) at[Number(segment)] = made;

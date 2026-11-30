@@ -3,7 +3,7 @@
 // sends back of what the person did or of what it could not draw (client-to-server). Shared by the server and the
 // renderer, so nothing else here.
 import { A2uiClientMessageSchema, A2uiMessageListSchema } from '@a2ui/web_core/v0_9';
-import type { A2uiMessage } from './surface-stream.js';
+import { unsafePath, type A2uiMessage } from './surface-stream.js';
 import { withinSurfaceLimits } from './surface-limits.js';
 
 /** A message a window sends back, as A2UI defines it: the person's action in a surface, or an error of the window's. */
@@ -37,9 +37,17 @@ export function checkMessages(messages: unknown): Checked<A2uiMessage[]> {
   if (jsonLength(messages) > MAX_BATCH_CHARS || !withinSurfaceLimits(messages))
     return { ok: false, errors: ['/: the messages exceed the rendering limits; send fewer, or a smaller surface'] };
   const parsed = A2uiMessageListSchema.safeParse(messages);
-  return parsed.success
-    ? { ok: true, value: structuredClone(messages) as A2uiMessage[] }
-    : { ok: false, errors: said(parsed.error.issues) };
+  if (!parsed.success) return { ok: false, errors: said(parsed.error.issues) };
+  // a path through __proto__, constructor or prototype would write to every object of the process that applies it
+  const unsafe = (messages as { updateDataModel?: { path?: unknown } }[]).flatMap((m, i) => {
+    const path = m.updateDataModel?.path;
+    return typeof path === 'string' && unsafePath(path)
+      ? [`/${i}/updateDataModel/path: ${path} names __proto__, constructor or prototype, which no write goes through`]
+      : [];
+  });
+  return unsafe.length
+    ? { ok: false, errors: unsafe }
+    : { ok: true, value: structuredClone(messages) as A2uiMessage[] };
 }
 
 /** A client-to-server message (an action, or an error), as A2UI's schema reads it; refused when it is wrong or large. */

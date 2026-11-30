@@ -14,8 +14,10 @@ import {
   surfaceIdOf,
   surfacesAfter,
   type SurfaceState,
+  unsafePath,
 } from '../src/surface-stream.js';
 import { BASIC_CATALOG, surfaceOf } from '../src/catalog-id.js';
+import { checkMessages } from '../src/a2ui-check.js';
 import { byId, heldOf, stockProcessor } from './stock-a2ui.js';
 
 function state(s: SurfaceState | undefined): SurfaceState {
@@ -211,4 +213,28 @@ test('messages for many surfaces apply each to its own; a surface deleted leaves
   assert.deepEqual(fewer.get('b')?.data, { n: 2 });
   assert.deepEqual([...after.keys()], ['a', 'b'], 'the map given is left as it was');
   assert.equal(surfaceIdOf({ version: 'v0.9' }), undefined);
+});
+
+test("no data model path goes through a prototype: checkMessages refuses it, and the write itself won't take it", () => {
+  const made = surfaceOf('s', BASIC_CATALOG, [{ id: 'root', component: 'Text', text: 'x' }]);
+  for (const path of ['/__proto__/polluted', '/a/constructor/prototype/polluted', '/prototype', '/x/~1/__proto__']) {
+    const at = path.replace('/~1/', '/').split('/').slice(1); // what the pointer names, as A2UI reads it
+    const named = at.some((segment) => ['__proto__', 'constructor', 'prototype'].includes(segment));
+    const checked = checkMessages([...made, { version: 'v0.9', updateDataModel: { surfaceId: 's', path, value: 1 } }]);
+    assert.equal(checked.ok, !named, path);
+    if (!checked.ok) assert.match(checked.errors.join('\n'), /names __proto__, constructor or prototype/);
+  }
+  // applied without a check, as a host could: refused, and nothing anywhere changed
+  assert.throws(
+    () =>
+      applyMessages(undefined, [
+        ...made,
+        { version: 'v0.9', updateDataModel: { surfaceId: 's', path: '/__proto__/polluted', value: 1 } },
+      ] as never),
+    /no write goes through \/__proto__\/polluted/,
+  );
+  assert.equal(({} as Record<string, unknown>).polluted, undefined, 'no object of this process has it');
+  assert.equal(unsafePath('/results/r3'), false);
+  assert.equal(unsafePath('/results/__proto__'), true);
+  assert.equal(unsafePath('/results/~0constructor'), false, '~0 is ~: the segment is ~constructor');
 });
