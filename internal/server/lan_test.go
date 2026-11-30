@@ -38,3 +38,24 @@ func TestLANSwitchesAtOnceLeaveTheDoorAndItsFollowersAgreeing(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// The door's port is free once the LAN is off: turned on again at once, it opens on the same port, which a listener
+// left for the server's goroutine to close would still hold (doorSocket).
+func TestTheDoorOpensAgainAtOnceOnItsOwnPort(t *testing.T) {
+	r := start(t)
+	if err := r.server.SetLAN(context.Background(), true); err != nil {
+		t.Fatal(err)
+	}
+	r.server.o.DoorPort = r.server.DoorPort() // the same port each time, as the door's default is
+	for round := range 100 {
+		if err := r.server.SetLAN(context.Background(), false); err != nil {
+			t.Fatal(err)
+		}
+		if err := r.server.SetLAN(context.Background(), true); err != nil {
+			t.Fatalf("round %d: the door's port isn't free again: %v", round, err)
+		}
+	}
+	if err := r.server.SetLAN(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+}

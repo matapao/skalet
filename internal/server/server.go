@@ -98,7 +98,10 @@ type Server struct {
 	lanSwitch sync.Mutex
 	mu        sync.Mutex
 	door      *http.Server
-	onLAN     []func(ctx context.Context, on bool) error // what else follows the LAN switch: the apps' lan fronts
+	// doorSocket is the door's listener, closed with it: a Shutdown that ran before Serve's goroutine began leaves it
+	// to that goroutine, which would free the port only later, so turning the LAN on again at once would find it held.
+	doorSocket net.Listener
+	onLAN      []func(ctx context.Context, on bool) error // what else follows the LAN switch: the apps' lan fronts
 }
 
 // Prepare checks the folders and claims the data folder. It returns nil and prints the start-up line itself when
@@ -286,12 +289,14 @@ func (s *Server) SetLAN(ctx context.Context, on bool) error {
 	followers := append([]func(context.Context, bool) error{}, s.onLAN...)
 	var err error
 	var closing *http.Server
+	var closingSocket net.Listener
 	changed := (on && s.door == nil) || (!on && s.door != nil)
 	switch {
 	case on && s.door == nil:
 		err = s.openDoor(ctx)
 	case !on && s.door != nil:
 		closing, s.door = s.door, nil
+		closingSocket, s.doorSocket = s.doorSocket, nil
 	}
 	s.mu.Unlock()
 	if s.Activity != nil && changed && err == nil {
@@ -303,7 +308,7 @@ func (s *Server) SetLAN(ctx context.Context, on bool) error {
 	}
 	if closing != nil {
 		// Its requests still in flight finish on the port they came by, so the port goes only once they have.
-		closeServer(ctx, closing)
+		closeServer(ctx, closing, closingSocket)
 		s.doorPort.Store(0)
 	}
 	if err != nil {
@@ -327,7 +332,8 @@ func (s *Server) openDoor(ctx context.Context) error {
 	s.doorPort.Store(int64(got))
 	s.door = &http.Server{Handler: s.Door, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 20 * time.Second,
 		IdleTimeout: 5 * time.Second}
-	go func(server *http.Server) { _ = server.Serve(web.Limit(socket, 256)) }(s.door)
+	s.doorSocket = web.Limit(socket, 256)
+	go func(server *http.Server, socket net.Listener) { _ = server.Serve(socket) }(s.door, s.doorSocket)
 	return nil
 }
 
@@ -350,22 +356,27 @@ func (s *Server) shutdown(ctx context.Context) {
 		s.Apps.Close(ctx)
 	}
 	s.mu.Lock()
-	door := s.door
-	s.door = nil
+	door, doorSocket := s.door, s.doorSocket
+	s.door, s.doorSocket = nil, nil
 	s.mu.Unlock()
 	if door != nil {
-		closeServer(ctx, door)
+		closeServer(ctx, door, doorSocket)
 		s.doorPort.Store(0)
 	}
 	if s.launcher != nil {
-		closeServer(ctx, s.launcher)
+		closeServer(ctx, s.launcher, nil)
 	}
 }
 
-func closeServer(ctx context.Context, server *http.Server) {
+// closeServer stops server, letting requests in flight finish for a moment, and closes socket, its listener, so its
+// port is free once it returns (doorSocket).
+func closeServer(ctx context.Context, server *http.Server, socket net.Listener) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if server.Shutdown(ctx) != nil {
 		_ = server.Close()
+	}
+	if socket != nil {
+		_ = socket.Close() // closed already when Serve had begun; that second close does nothing
 	}
 }

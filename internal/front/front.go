@@ -83,13 +83,15 @@ func Open(ctx context.Context, app, listener, audience string, port int, target 
 
 // Close stops the front, letting requests in flight finish for a moment, then ends every connection it still has:
 // a WebSocket (Spaces', or one passed on to the app) goes with it, as Shutdown leaves those open. A guest connected
-// over a lan front is disconnected when the LAN goes off.
+// over a lan front is disconnected when the LAN goes off. Its port is free once Close returns: the listener is closed
+// here too, as a Shutdown that ran before Serve's goroutine began leaves it to that goroutine, to close it later.
 func (f *Front) Close(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()
 	if f.server.Shutdown(ctx) != nil {
 		_ = f.server.Close()
 	}
+	_ = f.conns.Close() // closed already when Serve had begun; that second close does nothing
 	f.conns.CloseAll()
 }
 

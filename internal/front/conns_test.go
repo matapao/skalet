@@ -75,3 +75,19 @@ func TestClosingAFrontEndsEveryWebSocketItCarries(t *testing.T) {
 		base = "ws://127.0.0.1:" + strconv.Itoa(f.Port)
 	}
 }
+
+// A front closed is a port free: the LAN turned off and on again at once opens the same port, which a listener left
+// for the server's goroutine to close (one Shutdown ran before it served) would still hold.
+func TestAFrontClosedAtOnceFreesItsPort(t *testing.T) {
+	f := open(t, http.NotFoundHandler())
+	port := f.Port
+	f.Close(context.Background())
+	o := Options{Name: func() string { return "skalet-test" }, Hosts: func() []string { return nil }}
+	for round := range 200 {
+		again, err := Open(context.Background(), "test", "main", "owner", port, &service{}, o)
+		if err != nil {
+			t.Fatalf("round %d: the port of a front just closed isn't free: %v", round, err)
+		}
+		again.Close(context.Background())
+	}
+}
