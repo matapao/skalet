@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"sync"
 	"time"
 
@@ -24,20 +25,23 @@ type Options struct {
 	Account paths.Account
 	// Node runs npm's wrapper of a runtime's program, a .js file: the Node apps run on, its program and its variables.
 	Node func(ctx context.Context) (program string, env []string, ok bool)
-	// Note records what happened, for the launcher's sessions: kind is signed-in or sign-in-failed.
+	// Note records what happened, for the launcher's sessions: kind is signed-in, sign-in-failed, installed or
+	// install-failed.
 	Note func(kind, text string)
 }
 
-// Runtimes are the drivers at work: the statuses checked, and the sign-ins under way.
+// Runtimes are the drivers at work: the statuses checked, the sign-ins and the installs under way.
 type Runtimes struct {
-	o    Options
-	bins []string // systemBins, but in tests
-	home func() string
+	o         Options
+	bins      []string // systemBins, but in tests
+	home      func() string
+	installer func(*Driver) ([]string, error) // systemCommand, but in tests
 
 	mu       sync.Mutex
 	checking map[string]*sync.Mutex // one check at a time for each runtime
 	checked  map[string]checked
-	signIns  map[string]*signIn // the last sign-in of each runtime, under way or ended
+	signIns  map[string]*signIn  // the last sign-in of each runtime, under way or ended
+	installs map[string]*install // the last install of each runtime from here, under way or ended
 }
 
 type checked struct {
@@ -47,8 +51,8 @@ type checked struct {
 
 // New makes the drivers ready to work.
 func New(o Options) *Runtimes {
-	h := &Runtimes{o: o, bins: systemBins, checking: map[string]*sync.Mutex{}, checked: map[string]checked{},
-		signIns: map[string]*signIn{}}
+	h := &Runtimes{o: o, bins: systemBins, installer: systemCommand, checking: map[string]*sync.Mutex{},
+		checked: map[string]checked{}, signIns: map[string]*signIn{}, installs: map[string]*install{}}
 	h.home = func() string {
 		home, _ := os.UserHomeDir()
 		return home
@@ -60,18 +64,21 @@ func New(o Options) *Runtimes {
 }
 
 // Status is what the launcher shows of one runtime. It never carries a credential: only where the program is, whether
-// the owner is signed in, and the page and code of a sign-in under way.
+// the owner is signed in, the page and code of a sign-in under way, and how its last install from here went.
 type Status struct {
-	ID        string      `json:"id"`
-	Name      string      `json:"name"`
-	Program   *string     `json:"program"`
-	Chosen    bool        `json:"chosen"` // the owner showed Skalet where it is
-	Version   *string     `json:"version"`
-	SignedIn  *bool       `json:"signedIn"` // null: not known
-	Problem   *string     `json:"problem"`
-	Install   string      `json:"install"`
-	Elsewhere bool        `json:"elsewhere"` // it can sign in from another device
-	SignIn    *SignInView `json:"signIn"`
+	ID          string       `json:"id"`
+	Name        string       `json:"name"`
+	Program     *string      `json:"program"`
+	Chosen      bool         `json:"chosen"` // the owner showed Skalet where it is
+	Version     *string      `json:"version"`
+	SignedIn    *bool        `json:"signedIn"` // null: not known
+	Problem     *string      `json:"problem"`
+	Install     string       `json:"install"`
+	Maker       string       `json:"maker"`       // whose installer installs it: Anthropic's, OpenAI's
+	Installable bool         `json:"installable"` // its maker's installer runs on this system
+	Elsewhere   bool         `json:"elsewhere"`   // it can sign in from another device
+	SignIn      *SignInView  `json:"signIn"`
+	InstallRun  *InstallView `json:"installRun"` // its last install from here, under way or ended
 }
 
 // List is every runtime's status, each checked at most every statusTime.
@@ -102,6 +109,7 @@ func (h *Runtimes) Status(ctx context.Context, d *Driver) Status {
 	lock.Unlock()
 	status := last.status
 	status.SignIn = h.signInView(d)
+	status.InstallRun = h.installView(d)
 	return status
 }
 
@@ -120,7 +128,8 @@ func (h *Runtimes) forget(d *Driver) {
 
 // check finds a runtime's program, asks its version, and asks it whether the owner is signed in.
 func (h *Runtimes) check(ctx context.Context, d *Driver) Status {
-	status := Status{ID: d.ID, Name: d.Name, Install: d.Install, Elsewhere: d.elsewhere != nil}
+	status := Status{ID: d.ID, Name: d.Name, Install: d.Install, Maker: d.installer.maker,
+		Installable: installable(runtime.GOOS), Elsewhere: d.elsewhere != nil}
 	problem := func(text string) Status {
 		status.Problem = &text
 		return status

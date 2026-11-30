@@ -23,6 +23,8 @@ type Driver struct {
 	Name    string
 	Install string // where its maker says how to install it, which the launcher links while it is missing
 
+	installer installer // its maker's own installer, which the launcher offers while it is missing
+
 	version   *regexp.Regexp             // what its --version says, as the core's PROGRAMS[program].version
 	folder    func(paths.Account) string // its folder in the account folder
 	folderVar string                     // the variable that names that folder to it
@@ -40,6 +42,9 @@ type Driver struct {
 // ClaudeCode is Anthropic's runtime, signed in with a Claude account.
 var ClaudeCode = &Driver{ID: "claude-code", Program: "claude", Name: "Claude Code",
 	Install: "https://github.com/anthropics/claude-code",
+	// Anthropic's documented install (code.claude.com/docs/en/setup): into the home's .local/bin, where find looks first.
+	installer: installer{maker: "Anthropic", unix: "curl -fsSL https://claude.ai/install.sh | bash", shell: "/bin/bash",
+		windows: "irm https://claude.ai/install.ps1 | iex"},
 	version: regexp.MustCompile(`(?i)\(Claude Code\)`),
 	folder:  paths.Account.Claude, folderVar: "CLAUDE_CONFIG_DIR", pathVar: "SKALET_CLAUDE_PATH",
 	ready: func(string) error { return nil },
@@ -53,6 +58,10 @@ var ClaudeCode = &Driver{ID: "claude-code", Program: "claude", Name: "Claude Cod
 // Codex is OpenAI's runtime, signed in with a ChatGPT account.
 var Codex = &Driver{ID: "codex", Program: "codex", Name: "Codex",
 	Install: "https://github.com/openai/codex",
+	// OpenAI's documented install (its README): into the home's .local/bin, and on Windows into LOCALAPPDATA's
+	// Programs\OpenAI\Codex\bin, each where find looks first.
+	installer: installer{maker: "OpenAI", unix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", shell: "/bin/sh",
+		windows: "irm https://chatgpt.com/codex/install.ps1 | iex"},
 	version: regexp.MustCompile(`(?im)^codex(-cli)?\s+\d`),
 	folder:  paths.Account.Codex, folderVar: "CODEX_HOME", pathVar: "SKALET_CODEX_PATH",
 	ready: codexConfig,

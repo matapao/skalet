@@ -594,6 +594,32 @@ async function renderInference(container) {
   );
 }
 
+// web/launcher/runtime-install.ts
+var installNote = (maker) => `Skalet runs ${maker}'s own installer, as ${maker} publishes it.`;
+function installStep(runtime) {
+  const run = runtime.installRun;
+  if (run?.state === "running")
+    return {
+      kind: "running",
+      text: `Installing ${runtime.name} with ${runtime.maker}'s own installer\u2026`,
+      said: run.said
+    };
+  if (runtime.program) {
+    if (run?.state === "done") return { kind: "done", text: `Installed with ${runtime.maker}'s own installer.` };
+    return { kind: "none" };
+  }
+  if (!runtime.installable) return { kind: "none" };
+  if (run?.state === "failed")
+    return {
+      kind: "failed",
+      error: run.error ?? "The install didn't finish.",
+      said: run.said,
+      label: "Try again",
+      note: installNote(runtime.maker)
+    };
+  return { kind: "offer", label: `Install ${runtime.name}`, note: installNote(runtime.maker) };
+}
+
 // web/launcher/runtimes.ts
 var POLL_MS = 2e3;
 var polls = /* @__PURE__ */ new Map();
@@ -659,6 +685,26 @@ function signInBox(runtime, signIn, show) {
   box.append(button2("Cancel", () => api(path2(runtime, "/sign-in"), void 0, "DELETE").then(show)));
   return box;
 }
+function installBox(step) {
+  const said = (text) => text ? el("pre", { class: "said" }, text) : null;
+  switch (step.kind) {
+    case "offer":
+      return el("p", { class: "muted" }, step.note);
+    case "running":
+      return el("div", { class: "sign-in" }, el("p", {}, step.text), said(step.said));
+    case "failed": {
+      const box = el("div", { class: "sign-in" }, el("p", { class: "problem" }, step.error));
+      if (step.said && step.said !== step.error)
+        box.append(el("details", {}, el("summary", {}, "What the installer said"), said(step.said)));
+      box.append(el("p", { class: "muted" }, step.note));
+      return box;
+    }
+    case "done":
+      return el("p", { class: "muted" }, step.text);
+    case "none":
+      return null;
+  }
+}
 function where(runtime, show) {
   const input = el("input", {
     type: "text",
@@ -694,26 +740,32 @@ function row(runtime, show) {
   const about = runtime.program ? el("p", { class: "muted" }, (runtime.version ?? "") + " \xB7 " + runtime.program) : null;
   const buttons = el("div", { class: "row" });
   const waiting = runtime.signIn?.state === "waiting";
+  const step = installStep(runtime);
+  if (step.kind === "offer" || step.kind === "failed")
+    buttons.append(button2(step.label, () => api(path2(runtime, "/install"), {}).then(show), "primary"));
   if (runtime.program && runtime.version && !runtime.signedIn && !waiting) {
     const start2 = (elsewhere) => () => api(path2(runtime, "/sign-in"), { elsewhere }).then(show);
     buttons.append(button2("Sign in", start2(false), "primary"));
     if (runtime.elsewhere) buttons.append(button2("Sign in from another device", start2(true)));
   }
-  if (!runtime.program) {
+  if (!runtime.program && step.kind !== "running") {
     buttons.append(
       el(
         "a",
         { href: runtime.install, target: "_blank", rel: "noopener noreferrer", class: "button" },
-        "How to install"
+        step.kind === "none" ? "How to install" : "How to install it yourself"
       )
     );
   }
   const item = el("li", { id: "runtime-" + runtime.id }, name, about, buttons.childElementCount ? buttons : null);
+  const installing = installBox(step);
+  if (installing) item.append(installing);
   const signIn = runtime.signIn && signInBox(runtime, runtime.signIn, show);
   if (signIn) item.append(signIn);
   item.append(where(runtime, show));
   return item;
 }
+var underWay = (runtime) => runtime.signIn?.state === "waiting" || runtime.installRun?.state === "running";
 function poll(id, show, after = POLL_MS) {
   clearTimeout(polls.get(id));
   polls.set(
@@ -727,10 +779,10 @@ async function renderRuntimes(box) {
   const { runtimes: runtimes2 } = await api("/api/runtimes");
   const show = (runtime) => {
     document.getElementById("runtime-" + runtime.id)?.replaceWith(row(runtime, show));
-    if (runtime.signIn?.state === "waiting") poll(runtime.id, show);
+    if (underWay(runtime)) poll(runtime.id, show);
   };
   box.replaceChildren(el("ul", { class: "runtimes" }, ...runtimes2.map((runtime) => row(runtime, show))));
-  for (const runtime of runtimes2) if (runtime.signIn?.state === "waiting") poll(runtime.id, show);
+  for (const runtime of runtimes2) if (underWay(runtime)) poll(runtime.id, show);
 }
 
 // web/launcher/settings.ts

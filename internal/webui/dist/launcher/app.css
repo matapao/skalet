@@ -609,6 +609,14 @@ dialog::backdrop {
   background: var(--paper);
   border-radius: 10px;
 }
+.said {
+  margin: 0;
+  max-height: 12rem;
+  overflow: auto;
+  justify-self: stretch;
+  font-size: 0.75rem;
+  white-space: pre-wrap;
+}
 .one-time {
   font-size: 1.25rem;
   letter-spacing: 0.08em;
