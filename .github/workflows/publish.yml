@@ -1,6 +1,7 @@
 name: Publish
 # A package's version tag releases that version once Checks and Security have passed: core/v0.8.2 for @skalet/core
-# (core/), ui/v0.3.0 for @skalet/ui (ui/), sdk/v0.1.3 for skalet (sdk/). Checks and Security run with read access only;
+# (core/), ui/v0.3.0 for @skalet/ui (ui/), sdk/v0.1.3 for skalet (sdk/). Checks aren't run again: the tagged commit is
+# on main, and its own Checks run there passed (waited for while it runs); Security runs live. Both read only;
 # the jobs that can write run no tests and install only what the lockfiles name. `release` builds and packs the package
 # once (the SDK's links to the core and the UI, its optional peers, are left out), attests that tarball (GitHub artifact
 # attestations), and attaches it to the tag's GitHub release with its attestation (<tgz>.sigstore.json, the Sigstore
@@ -19,7 +20,37 @@ concurrency:
 
 jobs:
   checks:
-    uses: ./.github/workflows/checks.yml
+    name: Checks passed on main
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    permissions:
+      contents: read # whether the tagged commit is on main
+      actions: read # its Checks runs
+    steps:
+      - name: The tagged commit is on main, and its Checks run there passed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          status="$(gh api "repos/$GITHUB_REPOSITORY/compare/main...$GITHUB_SHA" --jq .status)"
+          case "$status" in identical | behind) ;; *)
+            echo "::error::$GITHUB_REF_NAME's commit isn't on main ($status): tag a commit main has."; exit 1 ;;
+          esac
+          # Its Checks run on main: from the push that ended at it, or one started by hand on main at it. Waited for
+          # while it runs, up to the job's own limit.
+          runs="repos/$GITHUB_REPOSITORY/actions/workflows/checks.yml/runs?head_sha=$GITHUB_SHA&branch=main&per_page=20"
+          for _ in $(seq 1 110); do
+            latest="$(gh api "$runs" --jq '[.workflow_runs[] | select(.event == "push" or .event == "workflow_dispatch")]
+              | sort_by(.created_at) | last | if . then "\(.status) \(.conclusion) \(.html_url)" else "" end')"
+            case "$latest" in
+              "completed success "*) echo "Checks passed: ${latest##* }"; exit 0 ;;
+              completed*) echo "::error::Checks on main for this commit ended unpassed: ${latest##* }"; exit 1 ;;
+              "") echo "No Checks run on main for $GITHUB_SHA yet" ;;
+              *) echo "Checks on main for this commit: ${latest%% *}" ;;
+            esac
+            sleep 30
+          done
+          echo "::error::No passed Checks run on main for $GITHUB_SHA: run Checks on main by hand at it, or tag the commit whose Checks passed."
+          exit 1
   security:
     uses: ./.github/workflows/security.yml
     with:

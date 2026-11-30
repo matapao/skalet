@@ -1,8 +1,9 @@
 name: Checks
 # Every push to main, pull request and merge: `pnpm check --coverage` (the one gate, as people and agents run it), the
-# committed web build, the binaries for every target and the container, the Go tests on macOS and Windows, and the
-# desktop shell, the core and the UI. The last job, Checks, is the one required check: it fails unless every other
-# job passed, but the UI's Linux run, which isn't required yet.
+# committed web build, the binaries for every target and the container, the Go tests on Windows, and the desktop shell,
+# the core and the UI. No job runs on macOS, whose runners cost about ten times Linux's: `pnpm check:mac` runs those
+# checks on a Mac before a push to main or a release tag (AGENTS.md). The last job, Checks, is the one required check:
+# it fails unless every other job passed.
 on:
   push:
     branches: [main]
@@ -77,12 +78,8 @@ jobs:
           docker stop --time 10 skalet-serve
 
   systems:
-    name: Go tests (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+    name: Go tests (Windows)
+    runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -99,9 +96,10 @@ jobs:
       - run: go vet ./...
       - run: go test -shuffle=on -count=1 ./...
 
+  # Its windows and its packed app are driven on a Mac, by `pnpm check:mac`.
   desktop:
-    name: Desktop shell (macOS)
-    runs-on: macos-latest
+    name: Desktop shell
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -120,18 +118,13 @@ jobs:
         run: |
           pnpm install --frozen-lockfile
           go build -o bin/skalet ./cmd/skalet
-      # Its windows show on the runner's screen while Playwright drives them.
-      - name: Build, lint, test, pack and test the packed app
+      - name: Typecheck, lint and test, with the coverage floors
         working-directory: desktop
         run: |
           pnpm install --frozen-lockfile
-          pnpm electron:fetch
           pnpm typecheck
           pnpm lint
           pnpm test:coverage
-          pnpm test:e2e
-          pnpm pack:app
-          pnpm test:packed
 
   engine:
     name: Sidebar engine
@@ -166,14 +159,10 @@ jobs:
         working-directory: engine
         run: pnpm build --check
 
+  # Each agent's sandbox settings are a system's own: Linux's run here, macOS's in `pnpm check:mac`.
   core:
-    name: Core (${{ matrix.os }})
-    strategy:
-      fail-fast: false
-      matrix:
-        # Each agent's sandbox settings are a system's own: Linux's and macOS's both run.
-        os: [ubuntu-24.04, macos-latest]
-    runs-on: ${{ matrix.os }}
+    name: Core
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -213,8 +202,8 @@ jobs:
           pnpm test
 
   ui:
-    name: UI on macOS
-    runs-on: macos-15
+    name: UI
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -230,7 +219,7 @@ jobs:
         working-directory: ui
         run: |
           pnpm install --frozen-lockfile
-          pnpm browsers
+          pnpm browsers --with-deps
           pnpm typecheck
           pnpm lint
           pnpm test:coverage
@@ -241,7 +230,7 @@ jobs:
   # Electron 45's, with the whole suite.
   ui-runtime:
     name: UI's provider on Node ${{ matrix.runtime }}
-    runs-on: macos-15
+    runs-on: ubuntu-24.04
     timeout-minutes: 45
     strategy:
       fail-fast: false
@@ -261,7 +250,7 @@ jobs:
           node-version-file: .nvmrc
       - run: pnpm install --frozen-lockfile
         working-directory: ui
-      - run: pnpm browsers
+      - run: pnpm browsers --with-deps
         working-directory: ui
         if: matrix.suite
       - run: pnpm build:test

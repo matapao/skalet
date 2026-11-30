@@ -19,7 +19,8 @@ framework. This file is for the people and coding agents who change Skalet.
   `check:go` (gofmt, go mod, standard library only, vet, golangci-lint, deadcode, nilaway) and `test` (Go with
   `-race -shuffle=on -count=1`, then node:test over `test/` and `web/`; the contract tests build the binary themselves).
 - CI runs `pnpm check --coverage`, with floors: TypeScript 80 % of lines, 70 % of branches, 75 % of functions; Go 74 %
-  of statements across packages (`scripts/coverage-go.mjs`; raise it, never lower it).
+  of statements across packages (`scripts/coverage-go.mjs`; raise it, never lower it). CI has no macOS runners (their
+  cost): on a Mac, `pnpm check:mac` before a push to main or a release tag (the core there, the shell's windows).
 - `pnpm check:security` after changing dependencies, workflows, the Dockerfile or code that handles secrets (each
   lockfile one YAML document, hidden characters, licences, secrets, zizmor, actionlint, hadolint); `--live` adds
   OSV-Scanner, Semgrep and govulncheck.
@@ -32,9 +33,8 @@ framework. This file is for the people and coding agents who change Skalet.
   `--sequence.seed=<seed>` to rerun; the tests in a file keep their order), `pnpm test:package` (the packed SDK in a
   browser consumer), `pnpm check:package`, and `node --test scripts/test-runtime.mjs` after a build, on Node 22.0.0
   and 24 (`engines.node`). Their floors: the core's 80/70/75; the UI's lines 78, branches 79, functions 85 as measured
-  (`vitest.config.ts`): raise them, never lower them. In `sdk/`: `pnpm typecheck`,
-  `pnpm lint`, `pnpm test` (Node runs its TypeScript as it is) and `pnpm build`; `test/sdk.test.ts` runs an app on it in
-  a real Skalet.
+  (`vitest.config.ts`): raise them, never lower them. In `sdk/`: `pnpm typecheck`, `pnpm lint`, `pnpm test` (Node runs
+  its TypeScript as it is) and `pnpm build`; `test/sdk.test.ts` runs an app on it in a real Skalet.
 - Tests are deterministic. They run in random order with the seed printed; rerun one with
   `node --test --test-random-seed=<seed> …` or `go test -shuffle=<seed> …`. Every TypeScript test process starts with
   `test/setup.ts` (the shell's and the engine's own in their `test/`): TZ=UTC, fast-check's fixed seed
@@ -183,10 +183,10 @@ transport passes.
   Add it to `schemas/` and a scenario.
 
 Releasing: a tag names a package and its version, `core/v0.8.2`, `ui/v0.3.0` or `sdk/v0.1.3`, and the version in its
-`package.json` (the core's `VERSION` in `core/src/server.ts` too, which a test holds to it). The Publish workflow
-(`publish.yml`) runs Checks and Security, packs the package once, attests the tarball and attaches it to the tag's
-release with its attestation and SBOM, then, once the owner approves the `npm` environment, publishes that same
-tarball by npm's trusted publishing. The person pushes the tag. A tarball's address keeps the tag's slash
+`package.json` (the core's `VERSION` in `core/src/server.ts` too, which a test holds to it). The person pushes the tag,
+after `pnpm check:mac`. The Publish workflow (`publish.yml`) waits for the commit's Checks on main, runs Security, packs
+the package once, attests the tarball and attaches it to the tag's release with its attestation and SBOM, then, once the
+owner approves the `npm` environment, publishes it by trusted publishing. A tarball's address keeps the tag's slash
 (`…/releases/download/core/v0.8.2/skalet-core-0.8.2.tgz`): encoded (`core%2Fv0.8.2`), Node's ESM loader refuses it under pnpm.
 
 ## Don't
