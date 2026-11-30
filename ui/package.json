@@ -53,14 +53,14 @@
     "@modelcontextprotocol/core": "2.4.0",
     "@modelcontextprotocol/ext-apps": "2.0.4",
     "@types/node": "24.19.2",
-    "@vitest/coverage-v8": "5.1.0",
+    "@vitest/coverage-v8": "5.1.1",
     "esbuild": "0.28.2",
-    "fast-check": "4.10.3",
-    "knip": "6.46.1",
-    "playwright": "1.65.0",
+    "fast-check": "4.11.0",
+    "knip": "6.48.0",
+    "playwright": "1.65.1",
     "publint": "0.3.25",
     "typescript": "7.0.2",
-    "vitest": "5.1.0"
+    "vitest": "5.1.1"
   },
   "dependencies": {
     "@a2ui/lit": "0.15.0",
