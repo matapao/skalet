@@ -76,6 +76,7 @@ function compile(raw: unknown): Compiled {
     else if (key === 'minProperties' || key === 'maxProperties') s[key] = count(v, key);
     else if (key === 'pattern') {
       if (typeof v !== 'string') throw new Error('pattern: expected a pattern');
+      // nosemgrep: javascript.lang.security.audit.detect-non-literal-regexp.detect-non-literal-regexp -- a pattern of the app's own tool schemas, in its own package; Skalet checked the same input with RE2 first
       s.pattern = new RegExp(v, 'u');
     } else if (key === 'x-skalet-prepare') {
       if (v !== 'trim') throw new Error('x-skalet-prepare: expected trim');

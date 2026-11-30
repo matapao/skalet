@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -42,8 +43,12 @@ func TestServeRefusesAnyoneButSkaletsOwnUserUnlessTheyChooseIt(t *testing.T) {
 	if code := run([]string{"serve", "--data", data, "--port", "0", "--door-port", "0"}, &out, &errs); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
-	for _, want := range []string{"won't run as me: Skalet runs as its own user, skalet, which sudo skalet system " +
-		"install sets up", "skalet serve --as-me, or SKALET_AS_ME=1, which Skalet logs at every start"} {
+	install := "sudo skalet system install" // as each system sets Skalet's user up
+	if runtime.GOOS == "windows" {
+		install = "skalet system install, from a terminal run as administrator"
+	}
+	for _, want := range []string{"won't run as me: Skalet runs as its own user, skalet, which " + install + " sets up",
+		"skalet serve --as-me, or SKALET_AS_ME=1, which Skalet logs at every start"} {
 		if !strings.Contains(errs.String(), want) {
 			t.Errorf("no %q in %q", want, errs.String())
 		}

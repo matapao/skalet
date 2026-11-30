@@ -45,6 +45,12 @@ jobs:
         with:
           languages: ${{ matrix.language }}
           build-mode: ${{ matrix.build-mode }}
+          # The two bundles the repository commits are built from sources CodeQL reads itself (engine/src, web/), and the
+          # rest of them is dependencies' code, which the dependency checks (OSV-Scanner, pnpm audit) cover.
+          config: |
+            paths-ignore:
+              - internal/engine/dist
+              - internal/webui/dist
           queries: security-extended
       - uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934 # v4.39.5
         with:

@@ -118,7 +118,7 @@ export async function openApp(app: ElectronApplication, page: Page, address: str
     location.href = 'https://example.com/from-the-app';
   });
   await until(
-    async () => (await opened(app)).includes('https://example.com/from-the-app'),
+    async () => (await opened(app)).some((url) => url === 'https://example.com/from-the-app'),
     "the app page's link in the browser",
   );
   assert.equal(new URL(shown.url()).origin, local.origin, 'the app page stayed on its page');
