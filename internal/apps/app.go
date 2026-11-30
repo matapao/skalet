@@ -160,6 +160,7 @@ func (a *App) run(ctx, start context.Context, cancel context.CancelFunc, ready c
 	a.mu.Lock()
 	if err != nil {
 		a.failed(ctx, err, ready)
+		a.mu.Unlock()
 		return
 	}
 	if a.state != Starting { // stopped as it became healthy: it ends here, before Stop goes on
@@ -167,6 +168,7 @@ func (a *App) run(ctx, start context.Context, cancel context.CancelFunc, ready c
 		proc.stop(stopGrace)
 		a.mu.Lock()
 		a.failed(ctx, a.stoppedStarting(), ready)
+		a.mu.Unlock()
 		return
 	}
 	a.starting, a.state = nil, Running
@@ -176,7 +178,7 @@ func (a *App) run(ctx, start context.Context, cancel context.CancelFunc, ready c
 	a.exited(ctx, proc)
 }
 
-// failed ends a start that came to nothing: a crash, unless Stop ended it; a.mu is held, and released.
+// failed ends a start that came to nothing: a crash, unless Stop ended it. a.mu is held, and its caller releases it.
 func (a *App) failed(ctx context.Context, err error, ready chan struct{}) {
 	a.starting, a.readyErr = nil, err
 	a.proc, a.backends = nil, nil
@@ -184,7 +186,6 @@ func (a *App) failed(ctx context.Context, err error, ready chan struct{}) {
 		a.crashedLocked(ctx, err.Error())
 	}
 	close(ready)
-	a.mu.Unlock()
 }
 
 func (a *App) stoppedStarting() error {
