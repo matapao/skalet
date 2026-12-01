@@ -1,3 +1,5 @@
+//go:build !first
+
 package inference
 
 import (
@@ -69,7 +71,7 @@ func TestAKeyIsAPrivateFileOfTheAccountFolder(t *testing.T) {
 	if !e.Key || !e.Formats.AnthropicMessages || e.URL != gateway.URL || len(e.ID) != 10 || e.Problem != "" {
 		t.Fatalf("%+v", e)
 	}
-	file := account.InferenceKey(e.ID)
+	file := keyFile(account, e.ID)
 	got, err := os.ReadFile(file) // #nosec G304 -- the test's own folder
 	if err != nil || string(got) != secret {
 		t.Fatal(err)

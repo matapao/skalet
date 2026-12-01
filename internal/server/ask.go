@@ -19,7 +19,7 @@ type Answer struct {
 
 // ask answers the owner's request in the sidebar, kept in Skalet's own session with the answer. Until an assistant
 // app takes requests in words, Skalet knows a few plain ones by rule, not from a model: open, start, stop or restart
-// an app, and let guests in or keep them out.
+// an app, and those the parts of its build know.
 func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	data, err := web.ReadJSON(r, 4096)
 	if err != nil {
@@ -41,22 +41,28 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	web.Reply(w, http.StatusOK, answer)
 }
 
-// help is what Skalet says it can do.
-const help = "I can open, start, stop and restart an app, and let guests on this network in or keep them out. " +
-	"Try “open Notes” or “let guests in”."
+// help is what Skalet says it can do itself; the parts of its build say what they do after it.
+const help = "I can open, start, stop and restart an app. Try “open Notes”."
+
+// helpAll is Skalet's own help, and the parts'.
+func (s *Server) helpAll() string {
+	if parts := s.partsHelp(); parts != "" {
+		return help + " " + parts
+	}
+	return help
+}
 
 func (s *Server) answer(ctx context.Context, text string) Answer {
 	words := strings.Fields(strings.ToLower(strings.Trim(text, ".!? ")))
 	if len(words) == 0 {
-		return Answer{Reply: help}
+		return Answer{Reply: s.helpAll()}
 	}
 	switch strings.Join(words, " ") {
 	case "help", "what can you do", "hi", "hello":
-		return Answer{Reply: help}
-	case "let guests in", "guests on", "network on", "open the network":
-		return s.lan(ctx, true)
-	case "keep guests out", "guests off", "network off", "close the network":
-		return s.lan(ctx, false)
+		return Answer{Reply: s.helpAll()}
+	}
+	if answer, ok := s.partAsk(ctx, strings.Join(words, " ")); ok {
+		return answer
 	}
 	verb, rest := words[0], strings.Join(words[1:], " ")
 	switch verb {
@@ -120,19 +126,4 @@ func (s *Server) appNamed(named string) (*apps.App, string) {
 		names[i] = a.Manifest.Name
 	}
 	return nil, "Which one: " + strings.Join(names, ", ") + "?"
-}
-
-// lan turns the network on or off for guests, as the settings' switch does: kept, then done.
-func (s *Server) lan(ctx context.Context, on bool) Answer {
-	setting, _ := json.Marshal(map[string]bool{"lan": on})
-	if _, _, err := s.Settings.Apply(setting); err != nil {
-		return Answer{Reply: "The network: " + err.Error()}
-	}
-	if err := s.SetLAN(ctx, on); err != nil {
-		return Answer{Reply: "The network: " + err.Error()}
-	}
-	if !on {
-		return Answer{Reply: "Guests are kept out: only this device reaches Skalet."}
-	}
-	return Answer{Reply: "Guests on this network can now open the apps meant for them, at " + s.DoorURL() + "."}
 }

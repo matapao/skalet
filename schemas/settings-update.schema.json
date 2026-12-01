@@ -4,10 +4,45 @@
   "title": "POST /api/settings: what the owner changes",
   "type": "object",
   "properties": {
-    "name": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$" },
-    "lan": { "type": "boolean" },
-    "suggestions": { "type": "boolean" }
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+    },
+    "suggestions": {
+      "description": "Skalet's own suggestions on or off, or one app's",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "skalet": {
+              "type": "boolean"
+            }
+          },
+          "required": ["skalet"],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "app": {
+              "$ref": "#/$defs/app"
+            },
+            "on": {
+              "type": "boolean"
+            }
+          },
+          "required": ["app", "on"],
+          "additionalProperties": false
+        }
+      ]
+    }
   },
   "minProperties": 1,
-  "additionalProperties": false
+  "additionalProperties": false,
+  "$defs": {
+    "app": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    }
+  }
 }

@@ -173,18 +173,15 @@ func TestItIntroducesItselfListsItsToolsAndServesTheSkills(t *testing.T) {
 func TestEachToolAsksTheLauncherWhatTheCLIWould(t *testing.T) {
 	view := `{"id":"notes","name":"Notes","version":"0.1.0","state":"running","listeners":[],"runtimes":[]}`
 	f := &fakeLauncher{answers: map[string]func(string) (int, string){
-		"GET /api/health":                                fixed(200, `{"skalet":"0.9.0","boot":"b","pid":1,"name":"box","busy":0}`),
-		"GET /api/settings":                              fixed(200, `{"name":"box","lan":false,"door":null,"suggestions":true}`),
-		"GET /api/apps":                                  fixed(200, `{"apps":[`+view+`]}`),
-		"POST /api/apps":                                 fixed(201, view),
-		"DELETE /api/apps/notes?purge=true":              fixed(204, ``),
-		"POST /api/apps/notes/start":                     fixed(200, view),
-		"POST /api/apps/notes/stop":                      fixed(200, view),
-		"POST /api/apps/notes/restart":                   fixed(200, view),
-		"POST /api/settings":                             fixed(200, `{"name":"box","lan":true,"door":"http://192.168.1.2:4101","suggestions":true}`),
-		"POST /api/inference/endpoints":                  fixed(201, `{"id":"0123456789","name":"Here","url":"http://127.0.0.1:11434","key":false,"formats":{},"models":[],"checkedAt":"t"}`),
-		"POST /api/inference/endpoints/0123456789/check": fixed(200, `{"id":"0123456789","name":"Here","url":"http://127.0.0.1:11434","key":false,"formats":{},"models":[],"checkedAt":"t"}`),
-		"DELETE /api/inference/endpoints/0123456789":     fixed(204, ``),
+		"GET /api/health":                   fixed(200, `{"skalet":"0.9.0","boot":"b","pid":1,"name":"box","busy":0}`),
+		"GET /api/settings":                 fixed(200, `{"name":"box","suggestions":{"skalet":true,"off":[]}}`),
+		"GET /api/apps":                     fixed(200, `{"apps":[`+view+`]}`),
+		"POST /api/apps":                    fixed(201, view),
+		"DELETE /api/apps/notes?purge=true": fixed(204, ``),
+		"POST /api/apps/notes/start":        fixed(200, view),
+		"POST /api/apps/notes/stop":         fixed(200, view),
+		"POST /api/apps/notes/restart":      fixed(200, view),
+		"POST /api/settings":                fixed(200, `{"name":"box","suggestions":{"skalet":false,"off":[]}}`),
 	}}
 	a := session(t, f,
 		call(1, "skalet_info", `{}`),
@@ -194,10 +191,7 @@ func TestEachToolAsksTheLauncherWhatTheCLIWould(t *testing.T) {
 		call(5, "start_app", `{"id":"notes"}`),
 		call(6, "stop_app", `{"id":"notes"}`),
 		call(7, "restart_app", `{"id":"notes"}`),
-		call(8, "set_settings", `{"lan":true}`),
-		call(9, "add_endpoint", `{"name":"Here","url":"http://127.0.0.1:11434"}`),
-		call(10, "check_endpoint", `{"id":"0123456789"}`),
-		call(11, "remove_endpoint", `{"id":"0123456789"}`),
+		call(8, "set_settings", `{"suggestions":{"skalet":false}}`),
 	)
 	for id, answer := range a {
 		if body, isError := text(t, answer); isError {
@@ -209,9 +203,8 @@ func TestEachToolAsksTheLauncherWhatTheCLIWould(t *testing.T) {
 		t.Errorf("skalet_info: %s", info)
 	}
 	want := map[string]string{
-		"POST /api/apps":                `{"force":true,"source":"/srv/notes"}`,
-		"POST /api/settings":            `{"lan":true}`,
-		"POST /api/inference/endpoints": `{"name":"Here","url":"http://127.0.0.1:11434"}`,
+		"POST /api/apps":     `{"force":true,"source":"/srv/notes"}`,
+		"POST /api/settings": `{"suggestions":{"skalet":false}}`,
 	}
 	for _, r := range f.requests() {
 		if body, ok := want[r.method+" "+r.path]; ok && r.body != body {
@@ -225,10 +218,10 @@ func TestArgumentsThatArentRightAreRefusedBeforeAnythingIsAsked(t *testing.T) {
 	a := session(t, f,
 		call(1, "install_app", `{}`),
 		call(2, "install_app", `{"source":"relative/path"}`),
-		call(3, "add_endpoint", `{"name":"Gateway","url":"https://gateway.example","key":"sk-secret"}`),
+		call(3, "set_settings", `{"suggestions":true}`),
 		call(4, "remove_app", `{"id":"Not An Id"}`),
 		call(5, "nope", `{}`),
-		call(6, "set_inference_choice", `{"app":"notes","runtime":"cursor","allowed":[]}`),
+		call(6, "set_settings", `{}`),
 		`{"jsonrpc":"2.0","id":7,"method":"tools/call","params":"not an object"}`,
 	)
 	for id := range 6 {
@@ -236,9 +229,6 @@ func TestArgumentsThatArentRightAreRefusedBeforeAnythingIsAsked(t *testing.T) {
 		if !isError {
 			t.Errorf("call %d went through: %s", id+1, body)
 		}
-	}
-	if body, _ := text(t, a["3"]); strings.Contains(body, "sk-secret") {
-		t.Error("a refused key is said back")
 	}
 	if a["7"]["error"] == nil {
 		t.Error("a call without its params is answered")
@@ -309,46 +299,6 @@ func TestAppLogsGivesTheLastLinesAsked(t *testing.T) {
 	}
 	if second, _ := text(t, a["2"]); !strings.Contains(second, `"log": "line 497\nline 498\nline 499"`) {
 		t.Errorf("three lines: %s", second)
-	}
-}
-
-func TestSettingOneRuntimesChoiceKeepsTheAppsOthers(t *testing.T) {
-	view := `{"endpoints":[],"runtimes":{},"apps":[{"id":"notes","name":"Notes","runtimes":{
-		"claude-code":{"allowed":[{"provider":"aaaaaaaaaa","name":"Gateway","url":"https://g.example","model":"claude-x","supported":true}],
-			"default":{"provider":"aaaaaaaaaa","name":"Gateway","url":"https://g.example","model":"claude-x","supported":true}},
-		"codex":{"allowed":[],"default":null}}}]}`
-	var put string
-	f := &fakeLauncher{answers: map[string]func(string) (int, string){
-		"GET /api/inference": fixed(200, view),
-		"PUT /api/inference/apps/notes": func(body string) (int, string) {
-			put = body
-			return 200, view
-		},
-	}}
-	a := session(t, f,
-		call(1, "set_inference_choice", `{"app":"notes","runtime":"codex","allowed":[{"endpoint":"bbbbbbbbbb","model":"gpt-oss:20b"}],"default":{"endpoint":"bbbbbbbbbb","model":"gpt-oss:20b"}}`),
-		call(2, "set_inference_choice", `{"app":"other","runtime":"codex","allowed":[]}`),
-		call(3, "inference_choices", `{"app":"notes"}`),
-	)
-	if body, isError := text(t, a["1"]); isError {
-		t.Fatal(body)
-	}
-	var sent struct {
-		Runtimes map[string]runtimeBody `json:"runtimes"`
-	}
-	if err := json.Unmarshal([]byte(put), &sent); err != nil {
-		t.Fatal(err)
-	}
-	claude, codex := sent.Runtimes["claude-code"], sent.Runtimes["codex"]
-	if len(claude.Allowed) != 1 || claude.Default == nil || claude.Default.Model != "claude-x" ||
-		len(codex.Allowed) != 1 || codex.Default.Endpoint != "bbbbbbbbbb" {
-		t.Fatalf("sent: %s", put)
-	}
-	if body, isError := text(t, a["2"]); !isError || body != "No app other asks for a runtime." {
-		t.Errorf("another app: %q", body)
-	}
-	if body, _ := text(t, a["3"]); !strings.Contains(body, `"claude-x"`) {
-		t.Errorf("the choices: %s", body)
 	}
 }
 

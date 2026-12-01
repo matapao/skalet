@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/network.json",
+  "title": "The network part's settings: parts.network in state/settings.json",
+  "type": "object",
+  "properties": {
+    "lan": {
+      "type": "boolean",
+      "description": "whether guests on the network reach the door and apps' lan listeners"
+    }
+  },
+  "additionalProperties": false
+}

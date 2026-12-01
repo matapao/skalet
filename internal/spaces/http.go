@@ -22,7 +22,7 @@ import (
 type Front struct {
 	K        *Kernel
 	App      func() App
-	Audience string // the front's: "owner" or "lan"
+	Audience string // the front's, as the manifest names it: the owner's, or another's
 	Listener string // the front's listener
 	// Link is a listener's address on host ("" for this device's own on its network) with its join path.
 	Link       func(listener, host string) string
@@ -86,10 +86,10 @@ func (f *Front) upgrade(w http.ResponseWriter, r *http.Request) {
 	go f.serve(context.WithoutCancel(r.Context()), conn, f.host(r))
 }
 
-// host is the host a guest's page came by, for links that page hands on; "" on an owner front, whose links are the
-// device's own address on its network.
+// host is the host the page of an audience other than the owner's came by, for links that page hands on; "" on an
+// owner front, whose links are where each audience reaches this device.
 func (f *Front) host(r *http.Request) string {
-	if f.Audience == manifest.LAN {
+	if f.Audience != manifest.Owner {
 		return hostnameOf(r.Host)
 	}
 	return ""
@@ -125,9 +125,9 @@ func (f *Front) open(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	by := manifest.Owner
-	if f.Audience == manifest.LAN {
+	if f.Audience != manifest.Owner {
 		by, _, _ = net.SplitHostPort(r.RemoteAddr)
-		if listener, ok := app.Listeners[o.Listener]; !ok || listener.Audience != manifest.LAN {
+		if listener, ok := app.Listeners[o.Listener]; !ok || listener.Audience != f.Audience {
 			web.ReplyError(w, web.Fail(http.StatusForbidden, "Guests open spaces for guests' listeners only."))
 			return
 		}

@@ -62,3 +62,17 @@ test("another system's binary is never packed", (t) => {
   binary(path.join(repo, 'bin', 'skalet'), 'linux', 'elf', 3000);
   assert.throws(() => stageSkalet(path.join(repo, 'staged'), repo, ARM64_MAC), /No skalet for darwin\/arm64/);
 });
+
+test('the first variant is packed with a binary built as first, never the full one', (t) => {
+  const repo = checkout(t, 1000);
+  binary(path.join(repo, 'bin', 'skalet'), 'mac', 'full', 3000);
+  const first = { ...ARM64_MAC, variant: 'first' } as const;
+  assert.throws(
+    () => stageSkalet(path.join(repo, 'staged'), repo, first),
+    /No skalet-first for darwin\/arm64.*--variant first/,
+  );
+  binary(path.join(repo, 'bin', 'skalet-darwin-arm64-first'), 'mac', 'first', 2000);
+  const into = path.join(repo, 'staged');
+  assert.equal(stageSkalet(into, repo, first), path.join(repo, 'bin', 'skalet-darwin-arm64-first'));
+  assert.ok(readFileSync(path.join(into, 'skalet')).toString('latin1').endsWith('first'));
+});

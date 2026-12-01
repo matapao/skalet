@@ -1,0 +1,126 @@
+{
+  "extends": "admin",
+  "at": "/$defs",
+  "add": {
+    "inference_endpoints": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "check_endpoint": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{10}$",
+          "description": "the endpoint's id"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "add_endpoint": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "what the owner calls it"
+        },
+        "url": {
+          "type": "string",
+          "minLength": 8,
+          "maxLength": 2048,
+          "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
+          "description": "its base address, which /v1/... goes after: http to this computer or a private network, https anywhere"
+        }
+      },
+      "required": ["name", "url"],
+      "additionalProperties": false
+    },
+    "remove_endpoint": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{10}$",
+          "description": "the endpoint's id"
+        }
+      },
+      "required": ["id"],
+      "additionalProperties": false
+    },
+    "inference_choices": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "one app's id; every app when not given"
+        }
+      },
+      "additionalProperties": false
+    },
+    "set_inference_choice": {
+      "type": "object",
+      "properties": {
+        "app": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "the app's id"
+        },
+        "runtime": {
+          "enum": ["claude-code", "codex"],
+          "description": "the runtime of that app"
+        },
+        "allowed": {
+          "type": "array",
+          "maxItems": 64,
+          "description": "the models of the owner's endpoints this runtime of this app may use; none: its own default",
+          "items": {
+            "type": "object",
+            "properties": {
+              "endpoint": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{10}$"
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 512
+              }
+            },
+            "required": ["endpoint", "model"],
+            "additionalProperties": false
+          }
+        },
+        "default": {
+          "description": "one of allowed, which its runs use when they name none; null: the runtime's own default",
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "endpoint": {
+                  "type": "string",
+                  "pattern": "^[0-9a-f]{10}$"
+                },
+                "model": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 512
+                }
+              },
+              "required": ["endpoint", "model"],
+              "additionalProperties": false
+            }
+          ]
+        }
+      },
+      "required": ["app", "runtime", "allowed"],
+      "additionalProperties": false
+    }
+  }
+}

@@ -25,10 +25,10 @@ type Options struct {
 	Boot     string
 	Port     func() int
 	Settings *settings.Store
-	// SetLAN turns the door and the apps' lan fronts on or off.
-	SetLAN func(ctx context.Context, on bool) error
-	// Door is the door's address while the LAN is on, else "".
-	Door func() string
+	// Status adds the build's parts' own fields to GET /api/settings; nil for none.
+	Status func(status map[string]any)
+	// Changed applies what the parts' fields of an update ask, once the update is kept; nil for none.
+	Changed func(ctx context.Context, update settings.Update) error
 	// Busy is the apps' work in progress, which the desktop shell asks about before it quits.
 	Busy func() int
 	// Owner asks every request for the owner's token while Skalet runs as its own user; nil when it runs as the person.
@@ -55,14 +55,6 @@ type Health struct {
 	PID    int    `json:"pid"`
 	Name   string `json:"name"`
 	Busy   int    `json:"busy"`
-}
-
-// Status is GET and POST /api/settings.
-type Status struct {
-	Name        string  `json:"name"`
-	LAN         bool    `json:"lan"`
-	Door        *string `json:"door"`
-	Suggestions bool    `json:"suggestions"`
 }
 
 // New makes the launcher.
@@ -106,11 +98,12 @@ func (l *Launcher) HandleTokened(pattern string, handler http.HandlerFunc) {
 	l.tokened.Store(path, true)
 }
 
-func (l *Launcher) status() Status {
+// status is GET and POST /api/settings: the name, the suggestions, and the build's parts' own fields.
+func (l *Launcher) status() map[string]any {
 	current := l.o.Settings.Get()
-	status := Status{Name: current.Name, LAN: current.LAN, Suggestions: current.Suggestions}
-	if door := l.o.Door(); door != "" {
-		status.Door = &door
+	status := map[string]any{"name": current.Name, "suggestions": current.Suggestions}
+	if l.o.Status != nil {
+		l.o.Status(status)
 	}
 	return status
 }
@@ -121,13 +114,13 @@ func (l *Launcher) changeSettings(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, err)
 		return
 	}
-	next, update, err := l.o.Settings.Apply(data)
+	_, update, err := l.o.Settings.Apply(data)
 	if err != nil {
 		web.ReplyError(w, err)
 		return
 	}
-	if update.LAN != nil {
-		if err := l.o.SetLAN(r.Context(), next.LAN); err != nil {
+	if l.o.Changed != nil {
+		if err := l.o.Changed(r.Context(), update); err != nil {
 			web.ReplyError(w, err)
 			return
 		}

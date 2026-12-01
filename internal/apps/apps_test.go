@@ -47,7 +47,7 @@ func manager(t *testing.T) (*Manager, paths.Data) {
 		t.Fatal(err)
 	}
 	m, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0",
-		Name: func() string { return "skalet-test" }, Hosts: func() []string { return []string{"127.0.0.1"} }})
+		Name: func() string { return "skalet-test" }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -170,7 +170,7 @@ func TestPortsAreAnAppsForGood(t *testing.T) {
 	port := first.Ports["main"]
 	m.Close(context.Background())
 	again, err := Open(context.Background(), Options{Data: data, Account: m.o.Account, Version: "0.1.0",
-		Name: func() string { return "" }, Hosts: func() []string { return nil }, Offline: true})
+		Name: func() string { return "" }, Offline: true})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -197,7 +197,7 @@ func TestSkaletsOwnAppsAreItsAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0", System: []string{"own"},
-		Name: func() string { return "skalet-test" }, Hosts: func() []string { return []string{"127.0.0.1"} }})
+		Name: func() string { return "skalet-test" }})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,7 +256,7 @@ func TestAnOwnAppSkaletCantReadIsInstalledAgain(t *testing.T) {
 	}
 	open := func() (*Manager, error) {
 		return Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0", System: []string{"own"},
-			Name: func() string { return "skalet-test" }, Hosts: func() []string { return []string{"127.0.0.1"} }})
+			Name: func() string { return "skalet-test" }})
 	}
 	m, err := open()
 	if err != nil {

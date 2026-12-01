@@ -110,7 +110,7 @@ test("a failed start is reported with Skalet's own message", async () => {
 test('a launcher off loopback, or a line the schema refuses, is refused, and that Skalet is stopped', async () => {
   const refused = [
     ['elsewhere', /"launcher" is not plain http on 127\.0\.0\.1 with a port/],
-    ['unlike', /start-up line is not one this shell reads: it has no "door"/],
+    ['unlike', /start-up line is not one this shell reads: it has no "pid"/],
   ] as const;
   for (const [behaviour, reason] of refused) {
     const { options, pid } = fake(behaviour);

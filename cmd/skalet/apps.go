@@ -230,7 +230,7 @@ func offline(ctx context.Context, data paths.Data, command, arg string, force, p
 	}
 	defer claim.Release()
 	m, err := apps.Open(ctx, apps.Options{Data: data, Account: paths.Account(account), Version: version.Version,
-		Name: func() string { return "" }, Hosts: func() []string { return nil }, Offline: true})
+		Name: func() string { return "" }, Offline: true})
 	if err != nil {
 		return err
 	}

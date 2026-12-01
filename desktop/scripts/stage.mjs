@@ -7,7 +7,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 
 /** Go's names for Node's systems and processors, as the binaries' file names have them. */
-/** @typedef {{ os: 'darwin' | 'linux' | 'win32', cpu: 'arm64' | 'x64' }} Target A system and processor, as Node names them. */
+/** @typedef {{ os: 'darwin' | 'linux' | 'win32', cpu: 'arm64' | 'x64', variant?: 'full' | 'first' }} Target A system
+ *  and processor, as Node names them, and the variant of the build (full when not said). */
 
 /** @type {Record<Target['os'], string>} */
 const GOOS = { darwin: 'darwin', linux: 'linux', win32: 'windows' };
@@ -52,18 +53,23 @@ function sourcesChanged(repo) {
   return newest;
 }
 
-/** The skalet binary for a target ({ os, cpu }, as Node names them), from the repository's bin/: the newer of the
- *  two, and refused when it is older than the Go sources. */
+/** The skalet binary for a target ({ os, cpu, variant }, as Node names them), from the repository's bin/: the newer of
+ *  the two the variant's build names (first's carry -first, scripts/build-binaries.mjs), and refused when it is older
+ *  than the Go sources. */
 /** @param {string} repo @param {Target} target @returns {string} */
-function skaletBinary(repo, { os, cpu }) {
+function skaletBinary(repo, { os, cpu, variant = 'full' }) {
   const exe = os === 'win32' ? '.exe' : '';
+  const suffix = variant === 'full' ? '' : '-' + variant;
   const target = `${GOOS[os]}/${GOARCH[cpu]}`;
-  const build = `in the repository, run pnpm build:binaries ${target}, or on such a machine go build -o bin/skalet ./cmd/skalet`;
-  const found = [`skalet-${GOOS[os]}-${GOARCH[cpu]}${exe}`, `skalet${exe}`]
+  const build =
+    variant === 'full'
+      ? `in the repository, run pnpm build:binaries ${target}, or on such a machine go build -o bin/skalet ./cmd/skalet`
+      : `in the repository, run pnpm build:binaries --variant ${variant} ${target}`;
+  const found = [`skalet-${GOOS[os]}-${GOARCH[cpu]}${suffix}${exe}`, `skalet${suffix}${exe}`]
     .map((name) => path.join(repo, 'bin', name))
     .filter((file) => fs.existsSync(file) && machine(file).os === os && machine(file).cpu === cpu)
     .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
-  if (!found) throw new Error(`No skalet for ${target} in bin/: ${build}.`);
+  if (!found) throw new Error(`No skalet${suffix} for ${target} in bin/: ${build}.`);
   if (fs.statSync(found).mtimeMs < sourcesChanged(repo))
     throw new Error(`${path.relative(repo, found)} is older than the Go sources: ${build}.`);
   return found;

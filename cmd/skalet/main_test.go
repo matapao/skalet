@@ -19,7 +19,7 @@ func TestSkaletWontServeWithTheSystemsOwnRights(t *testing.T) {
 	data := filepath.Join(t.TempDir(), "data")
 	manifest := filepath.Join(t.TempDir(), "skalet.json")
 	for _, args := range [][]string{
-		{"serve", "--data", data, "--port", "0", "--door-port", "0"},
+		{"serve", "--data", data, "--port", "0"},
 		{"spaces", "--manifest", manifest},
 	} {
 		var out, errs bytes.Buffer

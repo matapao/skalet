@@ -45,8 +45,31 @@ jobs:
           pnpm --dir ui install --frozen-lockfile
           pnpm --dir sdk install --frozen-lockfile
       - run: pnpm check --coverage
-      - name: The committed web build is web/'s
+      - name: The committed web build is web/'s, every variant's
         run: pnpm build --check
+
+  # The first variant, which people use first, built with its parts only (the build tag first): vetted and tested on
+  # its own, its binary built. The full variant, main's own set, is the rest of these checks.
+  first:
+    name: The first variant
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet -tags first ./...
+      - run: go test -race -shuffle=on -count=1 -tags first ./...
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build:binaries --variant first linux/amd64
 
   build:
     name: Binaries and the container
@@ -324,7 +347,7 @@ jobs:
   checks:
     name: Checks
     if: always()
-    needs: [check, build, systems, system-user, desktop, engine, core, core-node24, ui, ui-runtime, sdk]
+    needs: [check, first, build, systems, system-user, desktop, engine, core, core-node24, ui, ui-runtime, sdk]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

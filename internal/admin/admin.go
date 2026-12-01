@@ -1,10 +1,10 @@
 // Package admin is Skalet's own MCP server, over stdio (skalet mcp): for an agent, or another Skalet, that installs,
-// starts and checks the apps of a Skalet, changes its settings and its inference endpoints, and reads its skills. It is
-// an owner surface that never listens on a port: locally an agent runs `skalet mcp`, and on another computer
-// `ssh you@box skalet mcp`, where the person's own SSH is the way in. It acts only through the launcher's own API on
-// loopback, as the CLI's commands do, so it can do nothing the launcher's owner couldn't; each tool that changes
-// something says so in MCP's annotations, for the runtime's own permission prompts. Signing a runtime in, and an
-// inference endpoint's key, happen only in skalet.app, by the person: no tool takes either.
+// starts and checks the apps of a Skalet, changes its settings, and reads its skills, with the tools the parts of its
+// build add in files of their own. It is an owner surface that never listens on a port: locally an agent runs
+// `skalet mcp`, and on another computer `ssh you@box skalet mcp`, where the person's own SSH is the way in. It acts
+// only through the launcher's own API on loopback, as the CLI's commands do, so it can do nothing the launcher's owner
+// couldn't; each tool that changes something says so in MCP's annotations, for the runtime's own permission prompts.
+// Signing a runtime in happens only in skalet.app, by the person: no tool takes it.
 package admin
 
 import (
@@ -40,12 +40,17 @@ const (
 // versions are the MCP versions this server speaks, newest first, as Skalet's other MCP servers do.
 var versions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
-// instructions is what an agent reads first of this server.
-const instructions = "Skalet on this computer, or on the one you reached it on over SSH: its apps (install, update, " +
-	"remove, start, stop, their logs), its settings, its runtimes' state and its inference endpoints. Tools named " +
-	"<app>__<tool> are an app's own, for the apps the owner turned them on for. Tools that change something say so. " +
-	"Signing a runtime in, and giving an endpoint its key, happen only in skalet.app, by the person. The skills " +
-	"(resources) say how to build an app for Skalet."
+// instructions is what an agent reads first of this server: Skalet's own, then what the parts of its build add (about).
+func instructions() string {
+	return strings.Join(append([]string{"Skalet on this computer, or on the one you reached it on over SSH: its apps " +
+		"(install, update, remove, start, stop, their logs), its settings and its runtimes' state. Tools named " +
+		"<app>__<tool> are an app's own, for the apps the owner turned them on for. Tools that change something say " +
+		"so. Signing a runtime in happens only in skalet.app, by the person. The skills (resources) say how to build " +
+		"an app for Skalet."}, about...), " ")
+}
+
+// about is what the parts of this build add to the instructions, as their own files add their tools.
+var about []string
 
 // Server is one session of Skalet's MCP server.
 type Server struct {
@@ -134,7 +139,7 @@ func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, *jsonrpc.Er
 		return map[string]any{"protocolVersion": agreed,
 			"capabilities": map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
 			"serverInfo":   map[string]any{"name": "skalet", "version": version.Version},
-			"instructions": instructions}, nil
+			"instructions": instructions()}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":

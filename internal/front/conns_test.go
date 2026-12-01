@@ -82,9 +82,9 @@ func TestAFrontClosedAtOnceFreesItsPort(t *testing.T) {
 	f := open(t, http.NotFoundHandler())
 	port := f.Port
 	f.Close(context.Background())
-	o := Options{Name: func() string { return "skalet-test" }, Hosts: func() []string { return nil }}
+	o := Options{Name: func() string { return "skalet-test" }}
 	for round := range 200 {
-		again, err := Open(context.Background(), "test", "main", "owner", port, &service{}, o)
+		again, err := Open(context.Background(), "test", "main", "owner", Owner, port, &service{}, o)
 		if err != nil {
 			t.Fatalf("round %d: the port of a front just closed isn't free: %v", round, err)
 		}

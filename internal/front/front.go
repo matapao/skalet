@@ -45,36 +45,51 @@ type Target interface {
 
 // Options are what a front reads from the running Skalet.
 type Options struct {
-	Name   func() string   // this Skalet's name, for /.well-known/skalet
-	Hosts  func() []string // the names a lan front answers by: LAN addresses, skalet.local, loopback
-	Spaces http.Handler    // /.skalet/spaces and below, once Spaces runs; nil before
+	Name   func() string // this Skalet's name, for /.well-known/skalet
+	Spaces http.Handler  // /.skalet/spaces and below, once Spaces runs; nil before
 	// Owner asks every request to an owner front for the owner's token while Skalet runs as its own user (nil: none).
 	Owner *owner.Gate
 }
+
+// Audience is how the fronts of one audience listen and whom they let in. The owner's (Owner) is every build's; a part
+// of a build that serves another audience gives that audience's own (apps.Manager.Serve).
+type Audience struct {
+	Bind  string          // the address its fronts listen on
+	Hosts func() []string // the names its fronts answer by
+	// Admit refuses a request before anything else reads it, saying why; nil lets every request on to the host check.
+	Admit func(r *http.Request) error
+	// OwnerOnly asks every request for the owner's token, where Skalet runs as its own user (Options.Owner).
+	OwnerOnly bool
+	// Reach is the host other devices reach this one by, for the links a page of this audience hands on; nil for none.
+	Reach func() string
+}
+
+// Owner is the owner's audience: on loopback, answering by loopback's names only, and every request asked for the
+// owner's token where Skalet runs as its own user.
+var Owner = Audience{Bind: "127.0.0.1", Hosts: func() []string { return []string{"127.0.0.1", "localhost"} },
+	OwnerOnly: true}
 
 // Front is one listener of one app.
 type Front struct {
 	App      string
 	Listener string
-	Audience string // "owner" or "lan"
+	Audience string // the listener's audience, as its manifest names it
 	Port     int
+	who      Audience
 	target   Target
 	o        Options
 	server   *http.Server
 	conns    *web.Tracked // every connection, the WebSockets among them, which Close ends too
 }
 
-// Open binds the front's port and serves it: on 127.0.0.1 for the owner, on every interface for guests.
-func Open(ctx context.Context, app, listener, audience string, port int, target Target, o Options) (*Front, error) {
-	bind := "127.0.0.1"
-	if audience == "lan" {
-		bind = web.EveryInterface
-	}
-	socket, got, err := web.Listen(ctx, bind, port)
+// Open binds the front's port and serves it, as its audience (who) listens and lets requests in.
+func Open(ctx context.Context, app, listener, audience string, who Audience, port int, target Target,
+	o Options) (*Front, error) {
+	socket, got, err := web.Listen(ctx, who.Bind, port)
 	if err != nil {
 		return nil, err
 	}
-	f := &Front{App: app, Listener: listener, Audience: audience, Port: got, target: target, o: o,
+	f := &Front{App: app, Listener: listener, Audience: audience, who: who, Port: got, target: target, o: o,
 		conns: web.Track(web.Limit(socket, 256))}
 	f.server = &http.Server{Handler: f, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: time.Minute}
 	go func() { _ = f.server.Serve(f.conns) }()
@@ -82,8 +97,9 @@ func Open(ctx context.Context, app, listener, audience string, port int, target 
 }
 
 // Close stops the front, letting requests in flight finish for a moment, then ends every connection it still has:
-// a WebSocket (Spaces', or one passed on to the app) goes with it, as Shutdown leaves those open. A guest connected
-// over a lan front is disconnected when the LAN goes off. Its port is free once Close returns: the listener is closed
+// a WebSocket (Spaces', or one passed on to the app) goes with it, as Shutdown leaves those open: whoever is connected
+// over an audience's front is disconnected once that audience is served no more. Its port is free once Close returns:
+// the listener is closed
 // here too, as a Shutdown that ran before Serve's goroutine began leaves it to that goroutine, to close it later.
 func (f *Front) Close(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
@@ -95,20 +111,15 @@ func (f *Front) Close(ctx context.Context) {
 	f.conns.CloseAll()
 }
 
-func (f *Front) hosts() []string {
-	if f.Audience == "lan" {
-		return f.o.Hosts()
-	}
-	return []string{"127.0.0.1", "localhost"}
-}
-
 func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	web.Secure(w)
-	if f.Audience == "lan" && !web.Private(r.RemoteAddr) {
-		web.ReplyError(w, web.Fail(http.StatusForbidden, "Skalet answers devices on its own network only."))
-		return
+	if f.who.Admit != nil {
+		if err := f.who.Admit(r); err != nil {
+			web.ReplyError(w, err)
+			return
+		}
 	}
-	if err := web.CheckHost(r, f.Port, f.hosts()); err != nil {
+	if err := web.CheckHost(r, f.Port, f.who.Hosts()); err != nil {
 		web.ReplyError(w, err)
 		return
 	}
@@ -117,7 +128,7 @@ func (f *Front) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		discovery.Reply(w, f.o.Name())
 		return
 	}
-	if f.Audience != "lan" && !f.o.Owner.Allows(r) {
+	if f.who.OwnerOnly && !f.o.Owner.Allows(r) {
 		owner.Refuse(w)
 		return
 	}

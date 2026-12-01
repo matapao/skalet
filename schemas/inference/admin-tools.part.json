@@ -1,0 +1,24 @@
+{
+  "extends": "admin",
+  "at": "/properties",
+  "add": {
+    "inference_endpoints": {
+      "$ref": "#/$defs/inference_endpoints"
+    },
+    "check_endpoint": {
+      "$ref": "#/$defs/check_endpoint"
+    },
+    "add_endpoint": {
+      "$ref": "#/$defs/add_endpoint"
+    },
+    "remove_endpoint": {
+      "$ref": "#/$defs/remove_endpoint"
+    },
+    "inference_choices": {
+      "$ref": "#/$defs/inference_choices"
+    },
+    "set_inference_choice": {
+      "$ref": "#/$defs/set_inference_choice"
+    }
+  }
+}

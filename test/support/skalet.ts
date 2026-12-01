@@ -40,7 +40,7 @@ export async function startSkalet(): Promise<Skalet> {
     SKALET_EXIT_WITH_STDIN: '1',
   };
   // --as-me: a test's Skalet runs as the person running the tests, by the choice Skalet logs.
-  const child = spawn(binary, ['serve', '--as-me', '--port', '0', '--door-port', '0'], {
+  const child = spawn(binary, ['serve', '--as-me', '--port', '0'], {
     env,
     stdio: ['pipe', 'pipe', 'pipe'],
   });

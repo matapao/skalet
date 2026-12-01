@@ -22,7 +22,7 @@ func TestAnEngineChangedOnDiskIsInstalledAgain(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, err := apps.Open(context.Background(), apps.Options{Data: data, Account: account, Version: "0.1.0", Offline: true,
-		Name: func() string { return "" }, Hosts: func() []string { return nil }})
+		Name: func() string { return "" }})
 	if err != nil {
 		t.Fatal(err)
 	}

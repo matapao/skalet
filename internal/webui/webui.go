@@ -1,11 +1,11 @@
-// Package webui serves the web build embedded in the binary: the launcher's and the door's pages, and the modules
-// every app's front serves at /.skalet/ (spaces.js, net.js). pnpm build writes dist/ from web/, and the build is
-// committed so `go install` makes a whole Skalet.
+// Package webui serves the web build embedded in the binary: the launcher's page and those of the build's parts, and
+// the modules every app's front serves at /.skalet/ (spaces.js, net.js). pnpm build writes dist/<variant>/ from web/,
+// and the build is committed so `go install` makes a whole Skalet; each variant embeds its own folder only
+// (dist_full.go, dist_first.go).
 package webui
 
 import (
 	"crypto/sha256"
-	"embed"
 	"encoding/hex"
 	"io/fs"
 	"mime"
@@ -14,9 +14,6 @@ import (
 	"strings"
 	"sync"
 )
-
-//go:embed all:dist
-var dist embed.FS
 
 // File is one embedded file, with what serving it needs.
 type File struct {
@@ -32,7 +29,7 @@ var (
 
 func load() {
 	byURL = map[string]*File{}
-	_ = fs.WalkDir(dist, "dist", func(name string, entry fs.DirEntry, err error) error {
+	_ = fs.WalkDir(dist, built, func(name string, entry fs.DirEntry, err error) error {
 		if err != nil || entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
 			return err
 		}
@@ -45,7 +42,7 @@ func load() {
 		if kind == "" {
 			kind = "application/octet-stream"
 		}
-		byURL[strings.TrimPrefix(name, "dist/")] = &File{data, `"` + hex.EncodeToString(sum[:16]) + `"`, kind}
+		byURL[strings.TrimPrefix(name, built+"/")] = &File{data, `"` + hex.EncodeToString(sum[:16]) + `"`, kind}
 		return nil
 	})
 }

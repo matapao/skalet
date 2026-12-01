@@ -26,9 +26,7 @@ type Options struct {
 	Data    paths.Data
 	Account paths.Account
 	Version string
-	Name    func() string   // this Skalet's name, for /.well-known/skalet on every front
-	Hosts   func() []string // the names lan fronts answer by
-	LANHost func() string   // the address other devices reach this one by, for lan links
+	Name    func() string // this Skalet's name, for /.well-known/skalet on every front
 	// Env adds to an app's environment: the runtime hand-over, Spaces' local socket.
 	Env func(a *App) map[string]string
 	// Spaces serves /.skalet/spaces on every front, once Spaces runs.
@@ -56,10 +54,13 @@ type Manager struct {
 	records appsFile
 	ports   portsFile
 	apps    map[string]*App
-	lan     bool
-	// lanSwitch is held through a whole SetLAN, so two at once apply one after the other.
-	lanSwitch sync.Mutex
-	busy      map[string]int // work in progress, as each app reports it
+	// served are the audiences beyond the owner's whose fronts are open now, as a part asked (Serve), under servedMu:
+	// a lock of their own, as fronts open while an install holds mu.
+	served   map[string]front.Audience
+	servedMu sync.Mutex
+	// serving is held through a whole Serve or Withdraw, so two at once apply one after the other.
+	serving sync.Mutex
+	busy    map[string]int // work in progress, as each app reports it
 
 	nodeOnce sync.Once
 	node     Node
@@ -69,7 +70,8 @@ type Manager struct {
 // Open reads the installed apps and opens their owner fronts.
 func Open(ctx context.Context, o Options) (*Manager, error) {
 	m := &Manager{o: o, records: appsFile{Version: 1, Apps: map[string]Record{}},
-		ports: portsFile{Version: 1, Ports: map[string]map[string]int{}}, apps: map[string]*App{}, busy: map[string]int{}}
+		ports: portsFile{Version: 1, Ports: map[string]map[string]int{}}, apps: map[string]*App{}, busy: map[string]int{},
+		served: map[string]front.Audience{}}
 	if err := readState(o.Data.State("apps.json"), "state-apps", &m.records); err != nil {
 		return nil, err
 	}
@@ -142,29 +144,42 @@ const EngineID = "skalet-engine"
 // system is whether an id is one of Skalet's own apps: the engine's always, and those the manager is told of.
 func (m *Manager) system(id string) bool { return id == EngineID || slices.Contains(m.o.System, id) }
 
-// openFronts opens an app's owner fronts, and its lan fronts while the LAN is on. Skalet's own apps get none.
+// audience is how the fronts of an audience listen and let in, while they are open: the owner's always, another's
+// while a part serves it (Serve).
+func (m *Manager) audience(name string) (front.Audience, bool) {
+	if name == manifest.Owner {
+		return front.Owner, true
+	}
+	m.servedMu.Lock()
+	defer m.servedMu.Unlock()
+	who, ok := m.served[name]
+	return who, ok
+}
+
+// openFronts opens an app's owner fronts, and those of every other audience served now. Skalet's own apps get none.
 func (m *Manager) openFronts(ctx context.Context, a *App) error {
 	if m.o.Offline || m.system(a.Manifest.ID) {
 		return nil
 	}
 	for _, name := range a.Manifest.ListenerNames() {
 		audience := a.Manifest.Listeners[name].Audience
-		if audience == manifest.LAN && !m.lan {
+		who, ok := m.audience(audience)
+		if !ok {
 			continue
 		}
-		if err := a.openFront(ctx, name, audience); err != nil {
+		if err := a.openFront(ctx, name, audience, who); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (a *App) openFront(ctx context.Context, name, audience string) error {
-	o := front.Options{Name: a.m.o.Name, Hosts: a.m.o.Hosts, Owner: a.m.o.Owner}
+func (a *App) openFront(ctx context.Context, name, audience string, who front.Audience) error {
+	o := front.Options{Name: a.m.o.Name, Owner: a.m.o.Owner}
 	if a.m.o.Spaces != nil {
 		o.Spaces = a.m.o.Spaces(a, audience, name)
 	}
-	f, err := front.Open(ctx, a.Manifest.ID, name, audience, a.Ports[name], a, o)
+	f, err := front.Open(ctx, a.Manifest.ID, name, audience, who, a.Ports[name], a, o)
 	if err != nil {
 		return fmt.Errorf("%s's listener %s can't have its port %d: %w; it keeps that port, as it is its origin",
 			a.Manifest.Name, name, a.Ports[name], err)
@@ -190,31 +205,52 @@ func (a *App) closeFronts(ctx context.Context, audience string) {
 	}
 }
 
-// SetLAN opens or closes every app's lan fronts with the LAN switch, one switch at a time.
-func (m *Manager) SetLAN(ctx context.Context, on bool) error {
-	m.lanSwitch.Lock()
-	defer m.lanSwitch.Unlock()
+// Serve opens every app's fronts of an audience other than the owner's, as who listens and lets in, and those of every
+// app added while it is served; one Serve or Withdraw at a time. A part of the build that serves that audience asks.
+func (m *Manager) Serve(ctx context.Context, audience string, who front.Audience) error {
+	if audience == manifest.Owner {
+		return errors.New("the owner's fronts are always open")
+	}
+	m.serving.Lock()
+	defer m.serving.Unlock()
+	m.servedMu.Lock()
+	m.served[audience] = who
+	m.servedMu.Unlock()
 	m.mu.Lock()
-	m.lan = on
 	list := m.sorted()
 	m.mu.Unlock()
 	for _, a := range list {
-		if !on {
-			a.closeFronts(ctx, manifest.LAN)
+		if m.system(a.Manifest.ID) {
 			continue
 		}
 		for _, name := range a.Manifest.ListenerNames() {
 			a.mu.Lock()
 			_, open := a.fronts[name]
 			a.mu.Unlock()
-			if a.Manifest.Listeners[name].Audience == manifest.LAN && !open {
-				if err := a.openFront(ctx, name, manifest.LAN); err != nil {
+			if a.Manifest.Listeners[name].Audience == audience && !open {
+				if err := a.openFront(ctx, name, audience, who); err != nil {
 					return err
 				}
 			}
 		}
 	}
 	return nil
+}
+
+// Withdraw closes every app's fronts of an audience Serve opened, and opens no more of them; whoever was connected
+// through them is disconnected.
+func (m *Manager) Withdraw(ctx context.Context, audience string) {
+	m.serving.Lock()
+	defer m.serving.Unlock()
+	m.servedMu.Lock()
+	delete(m.served, audience)
+	m.servedMu.Unlock()
+	m.mu.Lock()
+	list := m.sorted()
+	m.mu.Unlock()
+	for _, a := range list {
+		a.closeFronts(ctx, audience)
+	}
 }
 
 func (m *Manager) sorted() []*App {

@@ -4,32 +4,58 @@
   "title": "skalet mcp: one tool call, as { \"<tool>\": arguments }. Each tool's arguments are its $defs entry, which tools/list shows as the tool's inputSchema",
   "type": "object",
   "properties": {
-    "skalet_info": { "$ref": "#/$defs/skalet_info" },
-    "apps": { "$ref": "#/$defs/apps" },
-    "app_resources": { "$ref": "#/$defs/app_resources" },
-    "app_logs": { "$ref": "#/$defs/app_logs" },
-    "install_app": { "$ref": "#/$defs/install_app" },
-    "update_app": { "$ref": "#/$defs/update_app" },
-    "remove_app": { "$ref": "#/$defs/remove_app" },
-    "start_app": { "$ref": "#/$defs/start_app" },
-    "stop_app": { "$ref": "#/$defs/stop_app" },
-    "restart_app": { "$ref": "#/$defs/restart_app" },
-    "settings": { "$ref": "#/$defs/settings" },
-    "set_settings": { "$ref": "#/$defs/set_settings" },
-    "runtimes": { "$ref": "#/$defs/runtimes" },
-    "inference_endpoints": { "$ref": "#/$defs/inference_endpoints" },
-    "check_endpoint": { "$ref": "#/$defs/check_endpoint" },
-    "add_endpoint": { "$ref": "#/$defs/add_endpoint" },
-    "remove_endpoint": { "$ref": "#/$defs/remove_endpoint" },
-    "inference_choices": { "$ref": "#/$defs/inference_choices" },
-    "set_inference_choice": { "$ref": "#/$defs/set_inference_choice" }
+    "skalet_info": {
+      "$ref": "#/$defs/skalet_info"
+    },
+    "apps": {
+      "$ref": "#/$defs/apps"
+    },
+    "app_resources": {
+      "$ref": "#/$defs/app_resources"
+    },
+    "app_logs": {
+      "$ref": "#/$defs/app_logs"
+    },
+    "install_app": {
+      "$ref": "#/$defs/install_app"
+    },
+    "update_app": {
+      "$ref": "#/$defs/update_app"
+    },
+    "remove_app": {
+      "$ref": "#/$defs/remove_app"
+    },
+    "start_app": {
+      "$ref": "#/$defs/start_app"
+    },
+    "stop_app": {
+      "$ref": "#/$defs/stop_app"
+    },
+    "restart_app": {
+      "$ref": "#/$defs/restart_app"
+    },
+    "settings": {
+      "$ref": "#/$defs/settings"
+    },
+    "set_settings": {
+      "$ref": "#/$defs/set_settings"
+    },
+    "runtimes": {
+      "$ref": "#/$defs/runtimes"
+    }
   },
   "minProperties": 1,
   "maxProperties": 1,
   "additionalProperties": false,
   "$defs": {
-    "skalet_info": { "type": "object", "additionalProperties": false },
-    "apps": { "type": "object", "additionalProperties": false },
+    "skalet_info": {
+      "type": "object",
+      "additionalProperties": false
+    },
+    "apps": {
+      "type": "object",
+      "additionalProperties": false
+    },
     "app_resources": {
       "type": "object",
       "properties": {
@@ -44,7 +70,11 @@
     "app_logs": {
       "type": "object",
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "the app's id" },
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "the app's id"
+        },
         "lines": {
           "type": "integer",
           "minimum": 1,
@@ -94,8 +124,15 @@
     "remove_app": {
       "type": "object",
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "the app's id" },
-        "purge": { "type": "boolean", "description": "remove its data too, rather than putting it aside" }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "the app's id"
+        },
+        "purge": {
+          "type": "boolean",
+          "description": "remove its data too, rather than putting it aside"
+        }
       },
       "required": ["id"],
       "additionalProperties": false
@@ -103,7 +140,11 @@
     "start_app": {
       "type": "object",
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "the app's id" }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "the app's id"
+        }
       },
       "required": ["id"],
       "additionalProperties": false
@@ -111,7 +152,11 @@
     "stop_app": {
       "type": "object",
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "the app's id" }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "the app's id"
+        }
       },
       "required": ["id"],
       "additionalProperties": false
@@ -119,12 +164,19 @@
     "restart_app": {
       "type": "object",
       "properties": {
-        "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "the app's id" }
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
+          "description": "the app's id"
+        }
       },
       "required": ["id"],
       "additionalProperties": false
     },
-    "settings": { "type": "object", "additionalProperties": false },
+    "settings": {
+      "type": "object",
+      "additionalProperties": false
+    },
     "set_settings": {
       "type": "object",
       "properties": {
@@ -133,91 +185,41 @@
           "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$",
           "description": "this Skalet's name on its network"
         },
-        "lan": {
-          "type": "boolean",
-          "description": "whether guests on the network reach the door and the apps' lan listeners"
-        },
-        "suggestions": { "type": "boolean", "description": "whether the launcher shows suggestions" }
-      },
-      "minProperties": 1,
-      "additionalProperties": false
-    },
-    "runtimes": { "type": "object", "additionalProperties": false },
-    "inference_endpoints": { "type": "object", "additionalProperties": false },
-    "check_endpoint": {
-      "type": "object",
-      "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{10}$", "description": "the endpoint's id" } },
-      "required": ["id"],
-      "additionalProperties": false
-    },
-    "add_endpoint": {
-      "type": "object",
-      "properties": {
-        "name": { "type": "string", "minLength": 1, "maxLength": 60, "description": "what the owner calls it" },
-        "url": {
-          "type": "string",
-          "minLength": 8,
-          "maxLength": 2048,
-          "pattern": "^https?://[^/?#@\\s]+(/[^?#\\s]*)?$",
-          "description": "its base address, which /v1/... goes after: http to this computer or a private network, https anywhere"
-        }
-      },
-      "required": ["name", "url"],
-      "additionalProperties": false
-    },
-    "remove_endpoint": {
-      "type": "object",
-      "properties": { "id": { "type": "string", "pattern": "^[0-9a-f]{10}$", "description": "the endpoint's id" } },
-      "required": ["id"],
-      "additionalProperties": false
-    },
-    "inference_choices": {
-      "type": "object",
-      "properties": {
-        "app": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-          "description": "one app's id; every app when not given"
-        }
-      },
-      "additionalProperties": false
-    },
-    "set_inference_choice": {
-      "type": "object",
-      "properties": {
-        "app": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,62}$", "description": "the app's id" },
-        "runtime": { "enum": ["claude-code", "codex"], "description": "the runtime of that app" },
-        "allowed": {
-          "type": "array",
-          "maxItems": 64,
-          "description": "the models of the owner's endpoints this runtime of this app may use; none: its own default",
-          "items": {
-            "type": "object",
-            "properties": {
-              "endpoint": { "type": "string", "pattern": "^[0-9a-f]{10}$" },
-              "model": { "type": "string", "minLength": 1, "maxLength": 512 }
-            },
-            "required": ["endpoint", "model"],
-            "additionalProperties": false
-          }
-        },
-        "default": {
-          "description": "one of allowed, which its runs use when they name none; null: the runtime's own default",
-          "anyOf": [
-            { "type": "null" },
+        "suggestions": {
+          "description": "Skalet's own suggestions on or off ({skalet}), or one app's ({app, on})",
+          "oneOf": [
             {
               "type": "object",
               "properties": {
-                "endpoint": { "type": "string", "pattern": "^[0-9a-f]{10}$" },
-                "model": { "type": "string", "minLength": 1, "maxLength": 512 }
+                "skalet": {
+                  "type": "boolean"
+                }
               },
-              "required": ["endpoint", "model"],
+              "required": ["skalet"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "app": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+                },
+                "on": {
+                  "type": "boolean"
+                }
+              },
+              "required": ["app", "on"],
               "additionalProperties": false
             }
           ]
         }
       },
-      "required": ["app", "runtime", "allowed"],
+      "minProperties": 1,
+      "additionalProperties": false
+    },
+    "runtimes": {
+      "type": "object",
       "additionalProperties": false
     }
   }

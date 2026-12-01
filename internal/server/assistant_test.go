@@ -129,7 +129,7 @@ func TestTheSidebarAsksTheEngine(t *testing.T) {
 	// Node's fetch says Sec-Fetch-Mode, as a page's would; the token, not the origin check, guards these.
 	if status, body := send(t, "POST", r.url(OwnerPath), tools, map[string]string{"authorization": "Bearer " + r.server.owner.token,
 		"sec-fetch-mode": "cors"}); status.StatusCode != 200 ||
-		!strings.Contains(body, `"name":"open_app"`) || !strings.Contains(body, `"name":"set_network"`) {
+		!strings.Contains(body, `"name":"open_app"`) || !strings.Contains(body, `"name":"recent_activity"`) {
 		t.Fatal(status.StatusCode, body)
 	}
 	// And no other app gets them.

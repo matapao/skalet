@@ -52,9 +52,3 @@ export async function showSuggestions(changed: () => void, app = '') {
     }),
   );
 }
-
-export function hideSuggestions() {
-  const bar = byId('suggestions');
-  bar.hidden = true;
-  bar.replaceChildren();
-}

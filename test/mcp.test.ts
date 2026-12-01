@@ -74,7 +74,9 @@ test('it tells what this Skalet is, and manages an app: install, list, stop, sta
   const info = await tool('skalet_info');
   assert.equal(info.isError, false, info.text);
   assert.equal(info.value.launcher, skalet.launcher);
-  assert.equal(info.value.lan, false);
+  const settings = info.value.settings as { name?: unknown; suggestions?: unknown };
+  assert.equal(settings.name, info.value.name);
+  assert.deepEqual(settings.suggestions, { skalet: true, off: [] });
 
   const installed = await tool('install_app', { source: path.join(repo, 'examples', 'service-hello') });
   assert.equal(installed.isError, false, installed.text);

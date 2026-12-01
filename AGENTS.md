@@ -45,40 +45,40 @@ framework. This file is for the people and coding agents who change Skalet.
   and so does a core test file whose process still runs a second after its tests, naming what it left open
   (`core/test/setup.mjs`). A test closes what it opens; a race's own limit on a wait is
   `delay(ms, value, { ref: false })` from `node:timers/promises`, which doesn't hold the process.
+- Variants: `full` (main's own: every part, every build's default) and `first` (people's: Claude Code, Codex,
+  suggestions), built with `-tags first`, `pnpm build:binaries --variant first`, `pnpm pack:app --variant first`. A part
+  registers itself in its own tagged files (`server.Parts`, `schemas/<part>/`, `web/launcher/parts/`); none is named.
 - Go parsers of outside input have fuzz targets (`FuzzXxx`, whose seeds `go test` runs; `fuzz.yml` fuzzes each weekly);
   explore with `go test -run '^$' -fuzz '^FuzzRead$' ./internal/ws`. TypeScript parsers have fast-check properties.
 
 ## Layout
 
-| Path                                     | Role                                                                                                           |
-| ---------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `cmd/skalet`                             | the command: `serve` (the default), `install`, `update`, `remove`, `list`, `start`, `stop`, `logs`, `spaces` … |
-| `internal/paths`, `lock`, `device`       | the data and account folders; the single-instance claim; platform, memory, LAN                                 |
-| `internal/system`                        | `skalet system`: Skalet as a service of its own OS user, at boot; install, uninstall, status, `--dry-run`      |
-| `internal/web`, `files`                  | HTTP helpers, Host and Origin checks, binding, caps; atomic JSON files                                         |
-| `internal/server`                        | one running Skalet: the launcher's API, the door, the apps, Spaces, the sidebar                                |
-| `internal/launcher`, `door`, `discovery` | the owner's launcher on loopback; the guests' page on the LAN; `/.well-known/skalet`                           |
-| `internal/front`                         | one front per app listener: its own origin, the audience's checks, files or the proxy                          |
-| `internal/jsonschema`, `schemas/`        | the stdlib JSON Schema validator; the schemas, which are the contracts                                         |
-| `internal/manifest`, `install`, `apps`   | `skalet.json`; imports from folders and `.tgz`; processes, environment, health, logs                           |
-| `internal/runtime`, `activity`           | a driver each for Claude Code and Codex; the sessions behind the sidebar                                       |
-| `internal/inference`                     | the inference endpoints the owner adds, checked then, and the models each app's runtimes may use               |
-| `internal/engine`, `engine/`             | the sidebar's engine: its bundle, installed as Skalet's own app; its sources                                   |
-| `internal/ws`, `jsonrpc`                 | RFC 6455 with subprotocols; JSON-RPC 2.0                                                                       |
-| `internal/spaces`                        | the Spaces kernel and its transports (WebSocket, local socket, MCP); `rules/`                                  |
-| `internal/admin`                         | `skalet mcp`: Skalet's own MCP server, over stdio, through the launcher's API                                  |
-| `internal/standalone`                    | `skalet spaces`: Spaces for an app that hosts itself, behind its own listeners                                 |
-| `internal/webui`                         | the embedded web build                                                                                         |
-| `web/launcher`, `door`, `shared`         | the launcher's and the door's pages                                                                            |
-| `web/spaces`, `web/net`                  | `/.skalet/spaces.js`, the browser SDK with its solo space; `/.skalet/net.js`                                   |
-| `desktop/`                               | the Electron shell                                                                                             |
-| `core/`                                  | `@skalet/core`: `createApp`, runs, calls, the inbox and store (`src/`); `runtime/`: Claude Code and Codex runs |
-| `ui/`                                    | `@skalet/ui`: A2UI, MCP Apps, the per-connector choice (`src/`); `renderer/`, `server/`; `examples/`           |
-| `sdk/`                                   | `skalet`: `skaletApp()` (`src/app.ts`), and `skalet/core/…` and `skalet/ui/…`, each a subpath of theirs        |
-| `skills/`                                | the skills agents read: `sdk/`, `core/`, `ui/`, `spaces/`; the MCP door and `skalet mcp` serve them            |
-| `examples/`                              | small apps the tests install                                                                                   |
-| `test/`                                  | `setup.ts`; contract tests; `scenarios/`, Spaces scenarios as data, run by Go and TS                           |
-| `scripts/`                               | `check.mjs` (the gate), the checks and builds; `github-settings.mjs` (the owner's)                             |
+| Path                                     | Role                                                                                                              |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `cmd/skalet`                             | the command: `serve` (the default), `install`, `update`, `remove`, `list`, `start`, `stop`, `logs`, `spaces` …    |
+| `internal/paths`, `lock`, `device`       | the data and account folders; the single-instance claim; platform, memory                                         |
+| `internal/system`                        | `skalet system`: Skalet as a service of its own OS user, at boot; install, uninstall, status, `--dry-run`         |
+| `internal/web`, `files`                  | HTTP helpers, Host and Origin checks, binding, caps; atomic JSON files                                            |
+| `internal/server`                        | one running Skalet: the launcher's API, the apps, Spaces, the sidebar, the parts                                  |
+| `internal/launcher`, `door`, `discovery` | the owner's launcher on loopback; the guests' page on the LAN; `/.well-known/skalet`                              |
+| `internal/front`                         | one front per app listener: its own origin, the audience's checks, files or the proxy                             |
+| `internal/jsonschema`, `schemas/`        | the stdlib JSON Schema validator; the schemas, which are the contracts                                            |
+| `internal/manifest`, `install`, `apps`   | `skalet.json`; imports from folders and `.tgz`; processes, environment, health, logs                              |
+| `internal/runtime`, `activity`           | a driver each for Claude Code and Codex; the sessions behind the sidebar                                          |
+| `internal/inference`                     | the inference endpoints the owner adds, checked then, and the models each app's runtimes may use                  |
+| `internal/engine`, `engine/`             | the sidebar's engine: its bundle, installed as Skalet's own app; its sources                                      |
+| `internal/spaces`, `ws`, `jsonrpc`       | the Spaces kernel, its transports (WebSocket, local socket, MCP) and `rules/`; RFC 6455; JSON-RPC 2.0             |
+| `internal/admin`, `standalone`           | `skalet mcp`, Skalet's own MCP server over stdio; `skalet spaces`, Spaces for an app hosting itself               |
+| `internal/webui`                         | the embedded web build                                                                                            |
+| `web/launcher`, `door`, `spaces`, `net`  | the launcher's pages (an entry per variant, its parts in `parts/`) and the door's; `/.skalet/spaces.js`, `net.js` |
+| `desktop/`                               | the Electron shell                                                                                                |
+| `core/`                                  | `@skalet/core`: `createApp`, runs, calls, the inbox and store (`src/`); `runtime/`: Claude Code and Codex runs    |
+| `ui/`                                    | `@skalet/ui`: A2UI, MCP Apps, the per-connector choice (`src/`); `renderer/`, `server/`; `examples/`              |
+| `sdk/`                                   | `skalet`: `skaletApp()` (`src/app.ts`), and `skalet/core/…` and `skalet/ui/…`, each a subpath of theirs           |
+| `skills/`                                | the skills agents read: `sdk/`, `core/`, `ui/`, `spaces/`; the MCP door and `skalet mcp` serve them               |
+| `examples/`                              | small apps the tests install                                                                                      |
+| `test/`                                  | `setup.ts`; contract tests; `scenarios/`, Spaces scenarios as data, run by Go and TS                              |
+| `scripts/`                               | `check.mjs` (the gate), the checks and builds; `github-settings.mjs` (the owner's)                                |
 
 ## Rules
 

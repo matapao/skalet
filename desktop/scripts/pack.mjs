@@ -2,7 +2,8 @@
 // testing (out/mac-arm64/Skalet.app, or out/mac/ on Intel), signed ad hoc. Without --dir it makes a zip and a dmg,
 // which need a Developer ID Application identity and notarization credentials.
 // The bundle holds the shell's main process (in app.asar) and, in Resources/skalet, the skalet binary for this Mac
-// (stage.mjs). Build first: the binary in the repository (go build -o bin/skalet ./cmd/skalet, or pnpm build:binaries
+// (stage.mjs), of the variant asked for: --variant first, the variant people use first, or full, the default. Build
+// first: the binary in the repository (go build -o bin/skalet ./cmd/skalet, or pnpm build:binaries [--variant first]
 // darwin/arm64), then pnpm build here.
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -11,6 +12,10 @@ import path from 'node:path';
 import { stageSkalet } from './stage.mjs';
 
 const dir = process.argv.includes('--dir');
+const asked = process.argv.includes('--variant') ? process.argv[process.argv.indexOf('--variant') + 1] : 'full';
+if (asked !== 'full' && asked !== 'first') throw new Error(`--variant is full or first, not ${String(asked)}.`);
+/** @type {'full' | 'first'} */
+const variant = asked;
 const DESKTOP = path.join(import.meta.dirname, '..');
 const REPO = path.join(DESKTOP, '..');
 const out = path.join(DESKTOP, 'out');
@@ -33,7 +38,7 @@ if (!dir) {
 
 fs.rmSync(out, { recursive: true, force: true });
 const cpu = process.arch === 'arm64' ? 'arm64' : 'x64';
-const binary = stageSkalet(path.join(stage, 'skalet'), REPO, { os: 'darwin', cpu });
+const binary = stageSkalet(path.join(stage, 'skalet'), REPO, { os: 'darwin', cpu, variant });
 console.log(`skalet: ${path.relative(process.cwd(), binary)}`);
 
 const electronDir = path.dirname(require.resolve('electron/package.json'));

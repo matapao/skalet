@@ -36,7 +36,7 @@ func TestNoManagerInstallsAPackageAsTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	offline, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0",
-		Name: func() string { return "" }, Hosts: func() []string { return nil }, Offline: true})
+		Name: func() string { return "" }, Offline: true})
 	if err != nil {
 		t.Fatal(err)
 	}

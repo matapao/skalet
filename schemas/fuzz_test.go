@@ -26,7 +26,7 @@ func FuzzParse(f *testing.F) {
 	}
 	for name, seed := range map[string]string{
 		"discovery":       `{"skalet":"0.1.0","name":"skalet-kari"}`,
-		"settings-update": `{"lan":true}`,
+		"settings-update": `{"suggestions":{"app":"notes","on":false}}`,
 		"start":           `{"existing":true,"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12}`,
 		"spaces-hello":    `{"protocol":1,"space":"3f9a0c21b7d4","credential":{"resume":"x"},"features":["bin.v1"]}`,
 		"door-join":       `{"code":"ABCD"}`,

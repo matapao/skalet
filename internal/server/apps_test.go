@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 )
@@ -60,35 +59,11 @@ func TestAStaticAppOnItsOwnOrigin(t *testing.T) {
 	if status, _ := send(t, "GET", owner+"/", "", map[string]string{"Host": "evil.example"}); status.StatusCode != 403 {
 		t.Fatal("another host name reached an app:", status.StatusCode)
 	}
+	// Its listener for another audience stays shut while no part of the build serves that audience.
 	for _, listener := range view.Listeners {
-		if listener.Audience == "lan" && listener.URL != nil {
-			t.Fatal("a lan listener is open while the LAN is off")
+		if listener.Audience != "owner" && listener.URL != nil {
+			t.Fatal("a listener for another audience is open while nothing serves it:", listener.Name)
 		}
-	}
-	if status, _ := send(t, "POST", r.url("/api/settings"), `{"lan":true}`, nil); status.StatusCode != 200 {
-		t.Fatal(status.StatusCode)
-	}
-	var listed struct{ Apps []appView }
-	_, text := send(t, "GET", r.url("/api/apps"), "", nil)
-	if err := json.Unmarshal([]byte(text), &listed); err != nil || len(listed.Apps) != 1 {
-		t.Fatal(text, err)
-	}
-	guests := ""
-	for _, listener := range listed.Apps[0].Listeners {
-		if listener.Audience == "lan" && listener.URL != nil {
-			guests = *listener.URL
-		}
-	}
-	if guests == "" {
-		t.Fatal("the lan listener didn't open with the LAN")
-	}
-	port := guests[strings.LastIndex(guests, ":")+1:]
-	if status, _ := send(t, "GET", "http://127.0.0.1:"+port+"/", "", nil); status.StatusCode != 200 {
-		t.Fatal("the guests' front didn't answer on loopback:", status.StatusCode)
-	}
-	door := "http://127.0.0.1:" + strconv.Itoa(r.server.DoorPort())
-	if _, body := send(t, "GET", door+"/api/door", "", nil); !strings.Contains(body, `"id":"static-hello"`) {
-		t.Fatal("the door doesn't list the app:", body)
 	}
 }
 

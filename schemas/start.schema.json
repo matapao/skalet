@@ -7,29 +7,53 @@
     {
       "type": "object",
       "properties": {
-        "skalet": { "$ref": "#/$defs/version" },
-        "launcher": { "$ref": "#/$defs/launcher" },
-        "door": { "anyOf": [{ "type": "null" }, { "type": "string", "pattern": "^http://[^/]+$" }] },
-        "pid": { "type": "integer", "minimum": 1 },
-        "data": { "type": "string", "minLength": 1 }
+        "skalet": {
+          "$ref": "#/$defs/version"
+        },
+        "launcher": {
+          "$ref": "#/$defs/launcher"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "data": {
+          "type": "string",
+          "minLength": 1
+        }
       },
-      "required": ["skalet", "launcher", "door", "pid", "data"],
+      "required": ["skalet", "launcher", "pid", "data"],
       "additionalProperties": false
     },
     {
       "type": "object",
       "properties": {
-        "existing": { "const": true },
-        "skalet": { "$ref": "#/$defs/version" },
-        "launcher": { "$ref": "#/$defs/launcher" },
-        "pid": { "type": "integer", "minimum": 1 }
+        "existing": {
+          "const": true
+        },
+        "skalet": {
+          "$ref": "#/$defs/version"
+        },
+        "launcher": {
+          "$ref": "#/$defs/launcher"
+        },
+        "pid": {
+          "type": "integer",
+          "minimum": 1
+        }
       },
       "required": ["existing", "skalet", "launcher", "pid"],
       "additionalProperties": false
     }
   ],
   "$defs": {
-    "version": { "type": "string", "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$" },
-    "launcher": { "type": "string", "pattern": "^http://127\\.0\\.0\\.1:\\d{1,5}$" }
+    "version": {
+      "type": "string",
+      "pattern": "^\\d{1,6}\\.\\d{1,6}\\.\\d{1,6}(?:-[0-9A-Za-z.-]{1,40})?$"
+    },
+    "launcher": {
+      "type": "string",
+      "pattern": "^http://127\\.0\\.0\\.1:\\d{1,5}$"
+    }
   }
 }

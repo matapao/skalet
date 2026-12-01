@@ -1,3 +1,5 @@
+//go:build !first
+
 // Package inference keeps the inference endpoints the owner adds, an OpenAI- or Anthropic-format server anywhere it
 // runs, on this computer, the network or a company's gateway, and which of their models each app's runtimes may use.
 // Skalet installs nothing and looks for nothing by itself: the owner gives an endpoint's address (the launcher's guides

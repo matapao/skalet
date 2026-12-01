@@ -28,10 +28,7 @@ func TestAskingSkaletInTheSidebar(t *testing.T) {
 	if a := ask("stop the weather app"); a.Open != nil || !strings.Contains(a.Reply, "No app here is called “weather app”") {
 		t.Fatalf("%+v", a)
 	}
-	if a := ask("let guests in."); !strings.Contains(a.Reply, "Guests on this network can now open") || !r.server.Settings.Get().LAN {
-		t.Fatalf("%+v", a)
-	}
-	if a := ask("guests off"); !strings.HasPrefix(a.Reply, "Guests are kept out") || r.server.Settings.Get().LAN {
+	if a := ask("help"); !strings.HasPrefix(a.Reply, help) {
 		t.Fatalf("%+v", a)
 	}
 	if status, _ := send(t, "POST", r.url("/api/ask"), `{"text":"   "}`, nil); status.StatusCode != 400 {

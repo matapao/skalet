@@ -24,8 +24,7 @@ func TestTheLaunchersToolRoutes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := launcher.New(launcher.Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store,
-		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	l := launcher.New(launcher.Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store})
 	Routes(l, m)
 	ask := func(method, path, body string) (int, string) {
 		r := httptest.NewRequestWithContext(context.Background(), method, path, strings.NewReader(body))

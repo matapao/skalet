@@ -7,13 +7,13 @@ import { api } from '../shared/api.ts';
 import { byId, el, showError } from '../shared/dom.ts';
 import { runTurn } from './assistant.ts';
 import { composerTools, RULES, type Choice } from './composer-tools.ts';
+import type { LauncherPart, Status } from './parts.ts';
 import { mountWorkspace, type WorkspaceMessage } from './workspace.ts';
 
 type Entry = { at: string; kind: string; text: string };
 type Session = { id: string; title: string; updated: string; entries: Entry[] };
 type Answer = { reply: string; open?: string };
 type App = { name: string };
-type Status = { lan: boolean };
 
 /** The thread the sidebar opens on: Skalet's own. */
 const SKALET = 'skalet';
@@ -33,7 +33,7 @@ function roundButton(label: string, text: string) {
 
 /** Wires the sidebar's button, or, alone, shows the sidebar as its window's whole page. changed runs after a request
  *  that may have changed the apps. */
-export function sidebar(changed: () => void, alone = false) {
+export function sidebar(changed: () => void, parts: LauncherPart[] = [], alone = false) {
   const button = byId('sidebar-button');
   const panel = byId('sidebar');
   // The app each answer opened, by the answer, for its link.
@@ -151,7 +151,7 @@ export function sidebar(changed: () => void, alone = false) {
     const [{ apps }, status] = await Promise.all([api<{ apps: App[] }>('/api/apps'), api<Status>('/api/settings')]);
     const asks = [
       ...apps.slice(0, 2).map((app) => 'Open ' + app.name),
-      status.lan ? 'Keep guests out' : 'Let guests in',
+      ...parts.flatMap((part) => part.asks?.(status) ?? []),
       'What can you do?',
     ];
     chips.replaceChildren(

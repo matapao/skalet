@@ -1,0 +1,10 @@
+{
+  "extends": "settings-update",
+  "at": "/properties",
+  "add": {
+    "lan": {
+      "type": "boolean",
+      "description": "guests on the network let in, or kept out"
+    }
+  }
+}

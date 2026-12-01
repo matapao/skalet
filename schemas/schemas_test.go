@@ -23,12 +23,20 @@ func TestExamples(t *testing.T) {
 		{"discovery", `{"skalet":"0.1.0","name":"skalet-kari"}`, true},
 		{"discovery", `{"skalet":"0.1.0","name":"Skalet Kari"}`, false},
 		{"discovery", `{"skalet":"0.1.0","name":"skalet-kari","owner":"x"}`, false},
-		{"settings", `{"version":1,"name":"skalet-box","lan":false}`, true},
-		{"settings-update", `{"lan":true}`, true},
+		{"settings.v1", `{"version":1,"name":"skalet-box","lan":false}`, true},
+		{"settings", `{"version":2,"name":"skalet-box","suggestions":{"skalet":true,"off":[]}}`, true},
+		{"settings", `{"version":2,"name":"skalet-box","suggestions":{"skalet":true,"off":["notes"]},` +
+			`"parts":{"any-part":{"x":1}},"kept":{"lan":true}}`, true},
+		{"settings", `{"version":2,"name":"skalet-box","suggestions":{"skalet":true}}`, false},
+		{"settings", `{"version":2,"name":"skalet-box","suggestions":{"skalet":true,"off":[]},"lan":true}`, false},
+		{"settings-update", `{"suggestions":{"skalet":false}}`, true},
+		{"settings-update", `{"suggestions":{"app":"notes","on":true}}`, true},
+		{"settings-update", `{"suggestions":{"app":"notes"}}`, false},
+		{"settings-update", `{"suggestions":true}`, false},
 		{"settings-update", `{}`, false},
-		{"start", `{"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","door":null,"pid":12,"data":"/d"}`, true},
+		{"start", `{"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12,"data":"/d"}`, true},
 		{"start", `{"existing":true,"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12}`, true},
-		{"start", `{"skalet":"0.1.0","launcher":"http://0.0.0.0:4100","door":null,"pid":12,"data":"/d"}`, false},
+		{"start", `{"skalet":"0.1.0","launcher":"http://0.0.0.0:4100","pid":12,"data":"/d"}`, false},
 	}
 	for _, c := range cases {
 		_, err := Parse(c.schema, []byte(c.value))

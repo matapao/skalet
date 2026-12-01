@@ -1,3 +1,5 @@
+//go:build !first
+
 package server
 
 import (
@@ -14,7 +16,8 @@ import (
 
 // joinByCode is the door's code box: a guest's code finds an open space of any app on a guests' listener, and the
 // door answers with that app's join page and a one-time ticket.
-func (s *Server) joinByCode(w http.ResponseWriter, r *http.Request) {
+func (n *network) joinByCode(w http.ResponseWriter, r *http.Request) {
+	s := n.s
 	data, err := web.ReadJSON(r, 1024)
 	if err != nil {
 		web.ReplyError(w, err)

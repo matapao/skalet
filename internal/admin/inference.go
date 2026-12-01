@@ -1,3 +1,5 @@
+//go:build !first
+
 package admin
 
 import (
@@ -9,8 +11,35 @@ import (
 	"skalet.app/skalet/internal/inference"
 )
 
-// The inference endpoint tools, through the launcher's inference API (internal/inference). An endpoint's key never
-// passes here: add_endpoint takes none (schemas/admin.schema.json), and no answer carries one.
+// The inference endpoint tools, through the launcher's inference API (internal/inference), for a build that carries
+// the inference part: they add themselves to the server's tools and words. An endpoint's key never passes here:
+// add_endpoint takes none (schemas/inference/admin-inputs.part.json), and no answer carries one.
+
+func init() {
+	tools = append(tools, inferenceTools...)
+	about = append(about, "It also has the inference endpoints the owner added for the runtimes' models: giving an "+
+		"endpoint its key happens only in skalet.app, by the person.")
+}
+
+var inferenceTools = []tool{
+	{name: "inference_endpoints", title: "Inference endpoints", readOnly: true, idempotent: true,
+		description: "The inference endpoints the owner added: each one's id, name, address, the formats it speaks (Anthropic Messages for Claude Code, OpenAI Responses for Codex), its models, and whether it has a key. Never the key itself.",
+		run:         (*Server).endpoints},
+	{name: "check_endpoint", title: "Check an endpoint", idempotent: true,
+		description: "Check an endpoint again: its models, and which formats it speaks.", run: (*Server).checkEndpoint},
+	{name: "add_endpoint", title: "Add an endpoint",
+		description: "Add an inference endpoint that takes no key, by its name and base address: an OpenAI- or Anthropic-format server such as Ollama (http://127.0.0.1:11434). It is checked as it is added. An endpoint that needs a key is added, or given its key, only in skalet.app, by the person: a key never passes through an agent.",
+		run:         (*Server).addEndpoint},
+	{name: "remove_endpoint", title: "Remove an endpoint", destructive: true, idempotent: true,
+		description: "Remove an inference endpoint, and its key if it has one. Apps' choices of its models go with it.",
+		run:         (*Server).removeEndpoint},
+	{name: "inference_choices", title: "Inference choices", readOnly: true, idempotent: true,
+		description: "Which models of the owner's endpoints each app's runtimes may use, and each one's default. Claude Code on a model that isn't Claude is marked supported: false (not supported by Anthropic), and still runs.",
+		run:         (*Server).choices},
+	{name: "set_inference_choice", title: "Set an inference choice", idempotent: true,
+		description: "Set which models of the owner's endpoints one runtime of one app may use, and its default (null: the runtime's own). Claude Code takes Anthropic Messages endpoints, Codex OpenAI Responses ones. The app's other runtimes keep their choices.",
+		run:         (*Server).setChoice},
+}
 
 // inferenceView is GET /api/inference, as these tools read it.
 type inferenceView struct {

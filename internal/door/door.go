@@ -1,3 +1,5 @@
+//go:build !first
+
 // Package door is the guests' side of Skalet, on the local network while the LAN is on: a page listing the apps that
 // have lan listeners, and joining a room by its code. It answers only private and loopback addresses, only by the
 // names this device has on its network, and changes nothing for a browser's request from another origin.

@@ -4,14 +4,19 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"skalet.app/skalet/internal/owner"
+	"skalet.app/skalet/internal/web"
 )
 
-// openGated is an owner front, or a lan one, that asks for the owner's token, before an app that says which owner
-// header reached it.
-func openGated(t *testing.T, audience string, reached *string) (*Front, string) {
+// openGated is a front of an audience, before an app that says which owner header reached it, where Skalet asks the
+// owner's fronts for the owner's token.
+// guests is an audience a part might serve: on loopback here, as a test's, asking no one for the owner's token.
+var guests = Audience{Bind: "127.0.0.1", Hosts: func() []string { return []string{"127.0.0.1"} }}
+
+func openGated(t *testing.T, audience string, who Audience, reached *string) (*Front, string) {
 	t.Helper()
 	token, hash, err := owner.NewToken()
 	if err != nil {
@@ -26,9 +31,8 @@ func openGated(t *testing.T, audience string, reached *string) (*Front, string) 
 		_, _ = w.Write([]byte("the app"))
 	}))
 	t.Cleanup(backend.Close)
-	o := Options{Name: func() string { return "skalet-test" }, Owner: gate,
-		Hosts: func() []string { return []string{"127.0.0.1"} }}
-	f, err := Open(context.Background(), "test", "main", audience, 0, &service{backend}, o)
+	o := Options{Name: func() string { return "skalet-test" }, Owner: gate}
+	f, err := Open(context.Background(), "test", "main", audience, who, 0, &service{backend}, o)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -38,7 +42,7 @@ func openGated(t *testing.T, audience string, reached *string) (*Front, string) 
 
 func TestAnOwnerFrontAsksForTheOwnersTokenAndNeverPassesItOn(t *testing.T) {
 	reached := "unset"
-	f, token := openGated(t, "owner", &reached)
+	f, token := openGated(t, "owner", Owner, &reached)
 	if code, body := get(t, f, "/", nil); code != http.StatusUnauthorized || body != "" {
 		t.Fatalf("no token: %d %q", code, body)
 	}
@@ -59,10 +63,17 @@ func TestAnOwnerFrontAsksForTheOwnersTokenAndNeverPassesItOn(t *testing.T) {
 	}
 }
 
-func TestALanFrontIsTheGuestsAsBefore(t *testing.T) {
+// Another audience's front asks for no owner's token, and lets in only whom its audience admits.
+func TestAnotherAudiencesFrontIsItsOwn(t *testing.T) {
 	reached := "unset"
-	f, _ := openGated(t, "lan", &reached)
+	f, _ := openGated(t, "guests", guests, &reached)
 	if code, body := get(t, f, "/", nil); code != http.StatusOK || body != "the app" {
 		t.Fatalf("a guest, with no token: %d %q", code, body)
+	}
+	closed := guests
+	closed.Admit = func(*http.Request) error { return web.Fail(http.StatusForbidden, "Not you.") }
+	g, _ := openGated(t, "guests", closed, &reached)
+	if code, body := get(t, g, "/", nil); code != http.StatusForbidden || !strings.Contains(body, "Not you.") {
+		t.Fatalf("refused by its audience: %d %q", code, body)
 	}
 }

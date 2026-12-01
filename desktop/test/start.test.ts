@@ -1,5 +1,5 @@
 // The start-up line as the shell reads it (start.ts), held to schemas/start.schema.json, the contract Skalet's core
-// prints it by: the same two forms with the same fields, all required and no other, and the same patterns.
+// prints it by: the same two forms with Skalet's own fields, all required, and the same patterns.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -18,7 +18,7 @@ type Form = {
 };
 type Schema = { oneOf: Form[]; $defs: Record<string, { pattern: string }> };
 
-const started = { skalet: '0.1.0', launcher: 'http://127.0.0.1:4100', door: null, pid: 123, data: '/path' };
+const started = { skalet: '0.1.0', launcher: 'http://127.0.0.1:4100', pid: 123, data: '/path' };
 const existing = { existing: true, skalet: '0.1.0', launcher: 'http://127.0.0.1:4100', pid: 123 };
 
 test("the shell reads the start-up line by the schema's fields and patterns", () => {
@@ -38,15 +38,15 @@ test("the shell reads the start-up line by the schema's fields and patterns", ()
   }
   assert.equal(schema.$defs.version?.pattern, PATTERNS.version);
   assert.equal(schema.$defs.launcher?.pattern, PATTERNS.launcher);
-  assert.deepEqual(startedForm.properties.door?.anyOf, [{ type: 'null' }, { type: 'string', pattern: PATTERNS.door }]);
   assert.equal(startedForm.properties.data?.minLength, 1);
   assert.equal(existingForm.properties.existing?.const, true);
 });
 
 test('a Skalet that started, and one that already owns the data folder', () => {
   assert.deepEqual(readStart(started), { existing: false, ...started });
-  const door = { ...started, door: 'http://192.168.1.20:4101', skalet: '1.2.3-rc.1' };
-  assert.deepEqual(readStart(door), { existing: false, ...door });
+  // A part's field beside Skalet's own, such as the network's door, is there and not read.
+  const parted = { ...started, door: 'http://192.168.1.20:4101', skalet: '1.2.3-rc.1' };
+  assert.deepEqual(readStart(parted), { existing: false, ...started, skalet: '1.2.3-rc.1' });
   assert.deepEqual(readStart(existing), existing);
 });
 
@@ -54,11 +54,10 @@ test('a line the schema refuses is refused, saying why', () => {
   const refused: [object, RegExp][] = [
     [{}, /no "skalet"/],
     [{ ...started, pid: undefined }, /no "pid"/],
-    [{ ...started, extra: 1 }, /has "extra"/],
+    [{ ...existing, extra: 1 }, /has "extra"/],
     [{ ...started, existing: false }, /"existing" is not true/],
-    [{ ...started, door: 4101 }, /"door" is neither null nor an http address/],
     [{ ...existing, data: '/path' }, /has "data"/],
-    [{ skalet: '0.1.0', launcher: 'http://127.0.0.1:4100' }, /no "door"/],
+    [{ skalet: '0.1.0', launcher: 'http://127.0.0.1:4100' }, /no "pid"/],
     [{ ...started, skalet: 'v0.1.0' }, /"skalet" is not a version/],
     [{ ...started, skalet: 1 }, /"skalet" is not a version/],
     [{ ...started, launcher: 'http://192.168.1.20:4100' }, /"launcher" is not plain http on 127\.0\.0\.1/],
@@ -71,8 +70,6 @@ test('a line the schema refuses is refused, saying why', () => {
     [{ ...started, pid: 0 }, /"pid"/],
     [{ ...started, pid: 1.5 }, /"pid"/],
     [{ ...started, pid: '123' }, /"pid"/],
-    [{ ...started, door: 'http://192.168.1.20:4101/door' }, /"door"/],
-    [{ ...started, door: 'https://192.168.1.20' }, /"door"/],
     [{ ...started, data: '' }, /"data"/],
     [{ ...existing, existing: 'yes' }, /"existing" is not true/],
   ];

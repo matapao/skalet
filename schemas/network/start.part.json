@@ -1,0 +1,17 @@
+{
+  "extends": "start",
+  "at": "/oneOf/0/properties",
+  "add": {
+    "door": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^http://[^/]+$"
+        }
+      ]
+    }
+  }
+}

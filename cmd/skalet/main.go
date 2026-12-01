@@ -77,7 +77,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	case "system":
 		err = systemCommand(args, stdout, stderr)
 	case "version":
+		// The version alone on its first line, as programs read it; then which variant of the build this is.
 		_, _ = fmt.Fprintln(stdout, version.Version)
+		_, _ = fmt.Fprintln(stdout, "variant: "+server.Variant)
 	case "help":
 		_, _ = fmt.Fprint(stdout, usage)
 	default:
@@ -112,8 +114,13 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	o := server.Options{Out: stdout}
 	flags.StringVar(&o.Data, "data", "", "the data folder (default SKALET_DATA or ~/.skalet)")
 	flags.IntVar(&o.Port, "port", server.DefaultPort, "the launcher's port on 127.0.0.1")
-	flags.IntVar(&o.DoorPort, "door-port", server.DefaultDoorPort, "the door's port on the network, while the LAN is on")
-	flags.BoolVar(&o.LAN, "lan", false, "let guests on the network reach the door and the apps' lan listeners")
+	// The parts this build carries add their own flags.
+	o.Parts = server.Parts()
+	for _, p := range o.Parts {
+		if p.Flags != nil {
+			p.Flags(flags)
+		}
+	}
 	flags.BoolVar(&o.Open, "open", false, "open the launcher in a browser")
 	announceTo := flags.String("announce", "", "write the launcher's address to this file, for anyone here to read")
 	asMe := flags.Bool("as-me", false, "run as you rather than Skalet's own user: your choice, logged at every start "+

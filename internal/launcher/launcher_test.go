@@ -28,8 +28,7 @@ func gated(t *testing.T) (*Launcher, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate,
-		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate})
 	l.HandleTokened("POST /tokened", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	return l, token
 }
@@ -73,8 +72,7 @@ func TestTheLauncherOfThePersonAsksForNoToken(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store,
-		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store})
 	if w := ask(l, http.MethodGet, "/api/settings", ""); w.Code != http.StatusOK {
 		t.Fatalf("Skalet run as the person (--as-me): %d", w.Code)
 	}

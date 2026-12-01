@@ -1,10 +1,7 @@
 package server
 
 import (
-	"strings"
-
 	"skalet.app/skalet/internal/apps"
-	"skalet.app/skalet/internal/manifest"
 	"skalet.app/skalet/internal/runtimes"
 )
 
@@ -26,21 +23,25 @@ type Action struct {
 	Open   string `json:"open,omitempty"`
 }
 
-// suggestions are what Skalet's state suggests now: for every app, or for the one just opened. They come from rules
-// over the state, not from a model.
+// suggestions are what Skalet's state suggests now: Skalet's own and every app's, or those of the one just opened; each
+// only where the owner has that one's suggestions on, and what the parts of the build suggest as Skalet's own. They
+// come from rules over the state, not from a model.
 func (s *Server) suggestions(app string) []Suggestion {
-	if !s.Settings.Get().Suggestions || s.Apps == nil {
+	if s.Apps == nil {
 		return []Suggestion{}
 	}
+	on := s.Settings.Get().Suggestions
 	list := []Suggestion{}
 	all := s.Apps.List()
 	if len(all) == 0 {
+		if !on.For("") {
+			return list
+		}
 		return append(list, Suggestion{ID: "install", Text: "Skalet has no apps yet.",
 			Action: &Action{Label: "Add an app", Open: "add"}})
 	}
-	guests := []string{}
 	for _, a := range all {
-		if app != "" && a.ID() != app {
+		if (app != "" && a.ID() != app) || !on.For(a.ID()) {
 			continue
 		}
 		state, problem := a.State()
@@ -51,12 +52,6 @@ func (s *Server) suggestions(app string) []Suggestion {
 				Action: &Action{Label: "Start " + name + " again", Method: "POST", Path: "/api/apps/" + a.ID() + "/start"}})
 		case problem != "" && state != apps.Running:
 			list = append(list, Suggestion{ID: "problem:" + a.ID(), Text: name + ": " + problem + "."})
-		}
-		for _, listener := range a.Manifest.Listeners {
-			if listener.Audience == manifest.LAN {
-				guests = append(guests, name)
-				break
-			}
 		}
 		if app != "" {
 			for _, id := range a.Manifest.Runtimes {
@@ -69,9 +64,12 @@ func (s *Server) suggestions(app string) []Suggestion {
 			}
 		}
 	}
-	if len(guests) > 0 && !s.Settings.Get().LAN {
-		list = append(list, Suggestion{ID: "lan", Text: "Guests on this network could open " + strings.Join(guests, ", ") + ".",
-			Action: &Action{Label: "Let them in", Method: "POST", Path: "/api/settings", Body: map[string]bool{"lan": true}}})
+	if on.For("") {
+		s.each(func(p *Part) {
+			if p.suggest != nil {
+				list = append(list, p.suggest(app)...)
+			}
+		})
 	}
 	return list
 }

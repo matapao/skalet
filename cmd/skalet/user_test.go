@@ -44,7 +44,7 @@ func TestServeRefusesAnyoneButSkaletsOwnUserUnlessTheyChooseIt(t *testing.T) {
 	asUser(t, "me")
 	data := filepath.Join(t.TempDir(), "data")
 	var out, errs bytes.Buffer
-	if code := run([]string{"serve", "--data", data, "--port", "0", "--door-port", "0"}, &out, &errs); code != 1 {
+	if code := run([]string{"serve", "--data", data, "--port", "0"}, &out, &errs); code != 1 {
 		t.Fatalf("exit %d", code)
 	}
 	install := "sudo skalet system install" // as each system sets Skalet's user up
@@ -134,8 +134,7 @@ func gatedService(t *testing.T, hash string) (string, *[]string) {
 		t.Fatalf("a test server on %v", service.Listener.Addr())
 	}
 	port := address.Port
-	l := launcher.New(launcher.Options{Boot: "service", Port: func() int { return port }, Settings: store, Owner: gate,
-		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	l := launcher.New(launcher.Options{Boot: "service", Port: func() int { return port }, Settings: store, Owner: gate})
 	l.Handle("GET /api/apps", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"apps":[]}`)) })
 	var seen []string
 	var mu sync.Mutex

@@ -119,8 +119,8 @@ test("an app opens below Skalet's bar, in the same window: the bar lists it, App
   await own.close();
 });
 
-test('suggestions are off until the owner turns them on', async () => {
-  assert.equal(await page.locator('#suggestions').isHidden(), true);
+test('suggestions are on: Skalet’s own shows at the bottom, here the network’s for an app with guests', async () => {
+  await page.locator('.suggestion', { hasText: 'Guests on this network could open Static hello.' }).waitFor();
 });
 
 test("the sidebar opens on Skalet's thread, where the owner asks; every app's session has its thread", async () => {
@@ -145,9 +145,12 @@ test("the sidebar opens on Skalet's thread, where the owner asks; every app's se
   assert.equal(await page.getAttribute('#sidebar-button', 'aria-expanded'), 'false');
 });
 
-test("the settings' switch turns the suggestions on, and one is put aside with ×", async () => {
+test("the settings' switches turn Skalet's own suggestions off and on, and one is put aside with ×", async () => {
   await page.click('#settings-button');
-  await page.check('#suggestions-on');
+  await page.locator('#suggestions-static-hello').waitFor();
+  await page.uncheck('#suggestions-skalet');
+  await page.locator('#suggestions').waitFor({ state: 'hidden' });
+  await page.check('#suggestions-skalet');
   await page.keyboard.press('Escape');
   const suggestion = page.locator('.suggestion', { hasText: 'Guests on this network could open Static hello.' });
   await suggestion.waitFor();

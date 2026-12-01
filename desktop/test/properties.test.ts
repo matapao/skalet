@@ -24,11 +24,9 @@ const launcher = port.map((n) => `http://127.0.0.1:${n}`);
 const version = fc
   .tuple(fc.nat(999_999), fc.nat(999_999), fc.nat(999_999), fc.option(fc.stringMatching(/^[0-9A-Za-z.-]{1,40}$/)))
   .map(([major, minor, patch, pre]) => `${major}.${minor}.${patch}${pre === null ? '' : '-' + pre}`);
-const door = fc.option(fc.domain().chain((host) => port.map((n) => `http://${host}:${n}`)));
 const started = fc.record({
   skalet: version,
   launcher,
-  door,
   pid: fc.integer({ min: 1, max: 2 ** 31 }),
   data: fc.string({ minLength: 1 }),
 });
@@ -54,14 +52,20 @@ test('a start-up line without one of its fields, or with one more, is refused', 
       const without: Record<string, unknown> = { ...value };
       delete without[left];
       // Without "existing", a line is read as a Skalet that started, which has fields of its own.
-      assert.throws(() => readStart(without), left === 'existing' ? /no "door"/ : new RegExp(`no "${left}"`));
+      assert.throws(() => readStart(without), left === 'existing' ? /no "data"/ : new RegExp(`no "${left}"`));
     }),
   );
   const known: readonly string[] = [...FIELDS.started, ...FIELDS.existing];
   const extra = fc.string({ minLength: 1 }).filter((name) => !known.includes(name));
+  // One that already owns the folder carries no other field; a started one may carry its parts', which it doesn't read.
   fc.assert(
-    fc.property(line, extra, fc.jsonValue(), (value, name, more) => {
+    fc.property(existing, extra, fc.jsonValue(), (value, name, more) => {
       assert.throws(() => readStart({ ...value, [name]: more }), /which the schema does not/);
+    }),
+  );
+  fc.assert(
+    fc.property(started, extra, fc.jsonValue(), (value, name, more) => {
+      assert.deepEqual(readStart({ ...value, [name]: more }), { existing: false, ...value });
     }),
   );
 });

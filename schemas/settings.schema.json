@@ -4,11 +4,55 @@
   "title": "state/settings.json in the data folder",
   "type": "object",
   "properties": {
-    "version": { "const": 1 },
-    "name": { "type": "string", "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$" },
-    "lan": { "type": "boolean", "description": "whether guests on the network reach the door and apps' lan listeners" },
-    "suggestions": { "type": "boolean", "description": "whether the launcher shows suggestions at its bottom" }
+    "version": {
+      "const": 2
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[a-z0-9](?:[a-z0-9-]{0,30}[a-z0-9])?$"
+    },
+    "suggestions": {
+      "type": "object",
+      "description": "whether the launcher shows Skalet's own suggestions, and the apps whose suggestions are off: a newly added app's are on",
+      "properties": {
+        "skalet": {
+          "type": "boolean"
+        },
+        "off": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/app"
+          },
+          "maxItems": 1000
+        }
+      },
+      "required": ["skalet", "off"],
+      "additionalProperties": false
+    },
+    "parts": {
+      "type": "object",
+      "description": "each part's own settings, by the part's name, as its own schema has them: a build keeps those of the parts it doesn't carry as they are",
+      "propertyNames": {
+        "pattern": "^[a-z][a-z0-9-]{0,30}$"
+      },
+      "maxProperties": 32,
+      "additionalProperties": {
+        "type": "object",
+        "maxProperties": 64
+      }
+    },
+    "kept": {
+      "type": "object",
+      "description": "what a version 1 file held beyond its name and suggestions, kept for the part that had it",
+      "maxProperties": 64
+    }
   },
-  "required": ["version", "name", "lan"],
-  "additionalProperties": false
+  "required": ["version", "name", "suggestions"],
+  "additionalProperties": false,
+  "$defs": {
+    "app": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]{0,62}$"
+    }
+  }
 }

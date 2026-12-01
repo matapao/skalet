@@ -4,7 +4,7 @@
 import { api } from '../shared/api.ts';
 import { dialogById, el, showError } from '../shared/dom.ts';
 
-type Listener = { name: string; audience: 'owner' | 'lan'; url: string | null };
+type Listener = { name: string; audience: string; url: string | null };
 export type AppView = {
   id: string;
   name: string;
@@ -56,6 +56,13 @@ async function showLog(app: AppView) {
   dialog.showModal();
 }
 
+/** The actions the parts of the build add to an app's menu (parts.ts). */
+const partActions: ((app: AppView) => Action[])[] = [];
+
+export function addAppActions(actions: (app: AppView) => Action[]) {
+  partActions.push(actions);
+}
+
 function actions(app: AppView): Action[] {
   const list: Action[] = [];
   const call = (route: string) => () => api('/api/apps/' + app.id + route, {});
@@ -70,11 +77,7 @@ function actions(app: AppView): Action[] {
       label: app.toolsOn ? 'Stop my agents using its tools' : 'Let my agents use its tools',
       run: () => api('/api/apps/' + app.id + '/tools', { on: !app.toolsOn }),
     });
-  for (const listener of app.listeners) {
-    const url = listener.url;
-    if (listener.audience === 'lan' && url)
-      list.push({ label: 'Copy the guests’ address', run: () => navigator.clipboard.writeText(url) });
-  }
+  for (const more of partActions) list.push(...more(app));
   list.push({
     label: 'Remove…',
     kind: 'danger',

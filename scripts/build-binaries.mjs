@@ -1,8 +1,11 @@
 // Cross-compiles skalet into bin/, one static binary per target, with the committed web build inside.
-// Usage: node scripts/build-binaries.mjs [os/arch[/arm]]...   (none: this machine's, as bin/skalet)
+// Usage: node scripts/build-binaries.mjs [--variant full|first] [os/arch[/arm]]...   (none: this machine's, as
+// bin/skalet)
 // Examples: linux/arm64 (Raspberry Pi 3, 4 and 5 on a 64-bit system), linux/arm/7 (Pi 2), linux/arm/6 (Pi Zero and 1),
 // darwin/arm64, windows/amd64. A target's binary is bin/skalet-<os>-<arch>[v<arm>][.exe]: linux/arm/7 is
 // skalet-linux-armv7, as Docker's TARGETARCH and TARGETVARIANT name it, which the Dockerfile copies.
+// --variant first builds the variant people use first, with the parts it carries only (the build tag first), as
+// bin/skalet-first, or bin/skalet-<os>-<arch>[v<arm>]-first[.exe]; full, main's own set, is the default.
 // SKALET_VERSION, when set, becomes the binary's version (internal/version).
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
@@ -34,12 +37,19 @@ const version = process.env.SKALET_VERSION;
 if (version !== undefined && !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version))
   throw new Error(`SKALET_VERSION ${version} is not a version such as 0.2.0.`);
 const ldflags = '-s -w' + (version ? ` -X skalet.app/skalet/internal/version.Version=${version}` : '');
-const specs = process.argv.slice(2);
+const args = process.argv.slice(2);
+const at = args.indexOf('--variant');
+const variant = at === -1 ? 'full' : args[at + 1];
+if (variant !== 'full' && variant !== 'first') throw new Error(`--variant is full or first, not ${String(variant)}.`);
+const specs = at === -1 ? args : args.filter((_, i) => i !== at && i !== at + 1);
+/** A variant's binary name: first's carries its name, before .exe. */
+const named = (name) => (variant === 'full' ? name : name.replace(/(\.exe)?$/, '-first$1'));
 for (const spec of specs.length ? specs : ['']) {
   const { env, name } = target(spec);
-  const out = path.join('bin', name);
+  const out = path.join('bin', named(name));
+  const tags = variant === 'full' ? [] : ['-tags', variant];
   // No cgo: every binary is static, as the distroless image and a bare Pi want.
-  execFileSync('go', ['build', '-trimpath', '-ldflags=' + ldflags, '-o', out, './cmd/skalet'], {
+  execFileSync('go', ['build', '-trimpath', ...tags, '-ldflags=' + ldflags, '-o', out, './cmd/skalet'], {
     cwd: root,
     stdio: 'inherit',
     env: { ...process.env, CGO_ENABLED: '0', ...env },

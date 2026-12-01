@@ -1,3 +1,27 @@
+// web/shared/dom.ts
+function el(tag, props = {}, ...children) {
+  const node = document.createElement(tag);
+  for (const [name, value] of Object.entries(props)) if (value !== void 0) node.setAttribute(name, value);
+  for (const child of children) if (child) node.append(child);
+  return node;
+}
+function byId(id) {
+  const node = document.getElementById(id);
+  if (!node) throw new Error("The page has no #" + id + ".");
+  return node;
+}
+function showError(error) {
+  const status = document.getElementById("status");
+  const message = error instanceof Error ? error.message : String(error);
+  if (status) status.textContent = message;
+  else console.error(message);
+}
+function dialogById(id) {
+  const node = byId(id);
+  if (!(node instanceof HTMLDialogElement)) throw new Error("#" + id + " is not a dialog.");
+  return node;
+}
+
 // web/shared/api.ts
 var ApiError = class extends Error {
   status;
@@ -24,30 +48,6 @@ async function api(path3, body, method = body === void 0 ? "GET" : "POST") {
   if (body !== void 0) init.body = JSON.stringify(body);
   const response = await fetch(path3, init);
   return readAnswer(response.status, await response.text());
-}
-
-// web/shared/dom.ts
-function el(tag, props = {}, ...children) {
-  const node = document.createElement(tag);
-  for (const [name, value] of Object.entries(props)) if (value !== void 0) node.setAttribute(name, value);
-  for (const child of children) if (child) node.append(child);
-  return node;
-}
-function byId(id) {
-  const node = document.getElementById(id);
-  if (!node) throw new Error("The page has no #" + id + ".");
-  return node;
-}
-function showError(error) {
-  const status = document.getElementById("status");
-  const message = error instanceof Error ? error.message : String(error);
-  if (status) status.textContent = message;
-  else console.error(message);
-}
-function dialogById(id) {
-  const node = byId(id);
-  if (!(node instanceof HTMLDialogElement)) throw new Error("#" + id + " is not a dialog.");
-  return node;
 }
 
 // web/launcher/apps.ts
@@ -79,6 +79,10 @@ async function showLog(app) {
   dialog.querySelector("pre")?.replaceChildren(text || "Nothing logged yet.");
   dialog.showModal();
 }
+var partActions = [];
+function addAppActions(actions2) {
+  partActions.push(actions2);
+}
 function actions(app) {
   const list = [];
   const call = (route) => () => api("/api/apps/" + app.id + route, {});
@@ -93,11 +97,7 @@ function actions(app) {
       label: app.toolsOn ? "Stop my agents using its tools" : "Let my agents use its tools",
       run: () => api("/api/apps/" + app.id + "/tools", { on: !app.toolsOn })
     });
-  for (const listener of app.listeners) {
-    const url = listener.url;
-    if (listener.audience === "lan" && url)
-      list.push({ label: "Copy the guests\u2019 address", run: () => navigator.clipboard.writeText(url) });
-  }
+  for (const more2 of partActions) list.push(...more2(app));
   list.push({
     label: "Remove\u2026",
     kind: "danger",
@@ -320,278 +320,21 @@ function desktopPages() {
   room();
 }
 
-// web/launcher/inference-choices.ts
-var RUNTIME_NAMES = { "claude-code": "Claude Code", codex: "Codex" };
-var FORMAT_OF = { "claude-code": "anthropicMessages", codex: "openaiResponses" };
-var NOT_SUPPORTED = "Not supported by Anthropic";
-function supportedOn(runtime, model) {
-  return runtime !== "claude-code" || model.toLowerCase().startsWith("claude");
+// web/launcher/controls.ts
+function group(title, ...children) {
+  return el("section", { class: "group" }, el("h3", {}, title), ...children);
 }
-function serves(formats) {
-  const both = formats.anthropicMessages && formats.openaiResponses;
-  if (both) return "Serves Claude Code and Codex.";
-  if (formats.anthropicMessages) return "Serves Claude Code (Anthropic Messages).";
-  if (formats.openaiResponses) return "Serves Codex (OpenAI Responses).";
-  if (formats.chatCompletions)
-    return "Serves neither: it speaks only OpenAI Chat Completions, which neither runtime speaks.";
-  return "Serves neither: nothing either runtime speaks was found.";
-}
-function optionsFor(runtime, endpoints) {
-  return endpoints.filter((e) => e.formats[FORMAT_OF[runtime]]).flatMap(
-    (e) => e.models.map((m) => ({
-      endpoint: e.id,
-      endpointName: e.name,
-      model: m.id,
-      supported: supportedOn(runtime, m.id)
-    }))
-  );
-}
-var choiceKey = (c) => `${c.endpoint}\0${c.model}`;
-function appBody(picked) {
-  const runtimes2 = {};
-  for (const [runtime, choice] of Object.entries(picked)) {
-    const fallback = choice.default && choice.allowed.some((c) => choiceKey(c) === choiceKey(choice.default));
-    runtimes2[runtime] = { allowed: choice.allowed, default: fallback ? choice.default : null };
-  }
-  return { runtimes: runtimes2 };
-}
-var SIZES = "Agents need a model of about 30B parameters with a context of 64K tokens or more, and good tool calling; a small model shows only that the wiring works.";
-var GUIDES = [
-  {
-    name: "Ollama",
-    address: "http://127.0.0.1:11434",
-    serves: "Claude Code and Codex",
-    notes: "Fetch a model with ollama pull, and give it a context of 64K or more (OLLAMA_CONTEXT_LENGTH)."
-  },
-  {
-    name: "llama.cpp (llama-server)",
-    address: "http://127.0.0.1:9931",
-    serves: "Claude Code and Codex",
-    notes: "Older builds listen on 8080. Tool calls need --jinja (on by default now); give it -c 65536."
-  },
-  {
-    name: "vLLM",
-    address: "http://127.0.0.1:8000",
-    serves: "Claude Code and Codex",
-    notes: 'Start it with --enable-auto-tool-choice and its model\u2019s --tool-call-parser; a served name without "/".'
-  },
-  {
-    name: "LM Studio",
-    address: "http://127.0.0.1:1234",
-    serves: "Claude Code and Codex",
-    notes: "Turn on its server (Developer, or lms server start)."
-  },
-  {
-    name: "LocalAI",
-    address: "http://127.0.0.1:8080",
-    serves: "Claude Code and Codex",
-    notes: "Its API key, when it has one set, is the endpoint\u2019s key."
-  },
-  {
-    name: "SGLang",
-    address: "http://127.0.0.1:30000",
-    serves: "Claude Code; Codex for gpt-oss models",
-    notes: "Tool calls need --tool-call-parser."
-  },
-  {
-    name: "Foundry Local",
-    address: "the address foundry service status gives",
-    serves: "Codex",
-    notes: "Its port changes: run foundry service status for it."
-  },
-  {
-    name: "A company\u2019s gateway",
-    address: "its https address, with the path it serves under",
-    serves: "Claude Code on Claude models; Codex where it serves OpenAI Responses",
-    notes: "Its key or token is the endpoint\u2019s key. A gateway in front of Claude is supported by Anthropic."
-  }
-];
-
-// web/launcher/inference.ts
-var path = (e, rest = "") => "/api/inference/endpoints/" + e.id + rest;
-function button(label, run) {
-  const node = el("button", { type: "button" }, label);
-  node.addEventListener("click", () => {
-    node.disabled = true;
-    run().catch(showError).finally(() => {
-      node.disabled = false;
+function toggle(id, label, on, save) {
+  const input = el("input", { type: "checkbox", id, role: "switch" });
+  input.checked = on;
+  input.addEventListener("change", () => {
+    const wanted = input.checked;
+    save(wanted).catch((error) => {
+      showError(error);
+      input.checked = !wanted;
     });
   });
-  return node;
-}
-function endpointItem(e, again) {
-  const key = el("input", { type: "password", placeholder: "A new key", autocomplete: "off", "aria-label": "Its key" });
-  const models = e.models.length === 1 ? "1 model" : `${e.models.length} models`;
-  return el(
-    "li",
-    {},
-    el(
-      "div",
-      { class: "runtime-name" },
-      el("strong", {}, e.name),
-      el("span", { class: "pill" }, models),
-      e.key ? el("span", { class: "pill" }, "With a key") : null
-    ),
-    el("p", { class: "muted" }, e.url),
-    el("p", {}, serves(e.formats)),
-    e.problem ? el("p", { class: "problem" }, e.problem) : null,
-    el(
-      "div",
-      { class: "endpoint-actions" },
-      button("Check again", () => api(path(e, "/check"), {}).then(again)),
-      key,
-      button(e.key ? "Replace the key" : "Give it a key", async () => {
-        if (!key.value) return;
-        await api(path(e), { key: key.value }, "PUT");
-        await again();
-      }),
-      e.key ? button("Remove the key", () => api(path(e), { key: "" }, "PUT").then(again)) : null,
-      button("Remove", async () => {
-        if (!confirm(`Remove ${e.name}? Apps whose runtimes use its models go back to their own.`)) return;
-        await api(path(e), void 0, "DELETE");
-        await again();
-      })
-    )
-  );
-}
-function addForm(again) {
-  const name = el("input", {
-    type: "text",
-    id: "endpoint-name",
-    placeholder: "Ollama on this computer",
-    autocomplete: "off"
-  });
-  const url = el("input", {
-    type: "text",
-    id: "endpoint-url",
-    placeholder: "http://127.0.0.1:11434",
-    autocomplete: "off",
-    spellcheck: "false"
-  });
-  const key = el("input", {
-    type: "password",
-    id: "endpoint-key",
-    placeholder: "Only if it takes one",
-    autocomplete: "off"
-  });
-  const form = el(
-    "form",
-    { class: "endpoint-form" },
-    el("label", { for: "endpoint-name" }, "Name"),
-    name,
-    el("label", { for: "endpoint-url" }, "Address"),
-    url,
-    el("label", { for: "endpoint-key" }, "Key"),
-    key,
-    el("button", { type: "submit" }, "Add the endpoint")
-  );
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const body = { name: name.value.trim(), url: url.value.trim(), ...key.value ? { key: key.value } : {} };
-    api("/api/inference/endpoints", body).then(again).catch(showError);
-  });
-  return form;
-}
-function guides() {
-  return el(
-    "details",
-    {},
-    el("summary", {}, "Addresses of common servers"),
-    el(
-      "p",
-      { class: "muted" },
-      "Skalet installs none of these and looks for none: add the one you run by its address."
-    ),
-    el(
-      "ul",
-      { class: "guides" },
-      ...GUIDES.map(
-        (g) => el(
-          "li",
-          {},
-          el("strong", {}, g.name),
-          " \xB7 ",
-          el("code", {}, g.address),
-          el("p", { class: "muted" }, `${g.serves}. ${g.notes}`)
-        )
-      )
-    ),
-    el("p", { class: "muted" }, SIZES)
-  );
-}
-function runtimeChoices(runtime, endpoints, now) {
-  const options = optionsFor(runtime, endpoints);
-  const chosen = new Set(now.allowed.map((g) => choiceKey({ endpoint: g.provider, model: g.model })));
-  const own = runtime === "claude-code" ? "Its own: Claude, through its sign-in" : "Its own: OpenAI, through its sign-in";
-  const fallback = el(
-    "select",
-    { "aria-label": `${RUNTIME_NAMES[runtime]}'s default` },
-    el("option", { value: "" }, own)
-  );
-  const boxes = options.map((o) => {
-    const box = el("input", { type: "checkbox", value: choiceKey(o) });
-    box.checked = chosen.has(choiceKey(o));
-    const option = el("option", { value: choiceKey(o) }, `${o.model} \xB7 ${o.endpointName}`);
-    if (now.default && choiceKey({ endpoint: now.default.provider, model: now.default.model }) === choiceKey(o))
-      option.selected = true;
-    fallback.append(option);
-    return {
-      choice: { endpoint: o.endpoint, model: o.model },
-      box,
-      node: el(
-        "label",
-        { class: "choice" },
-        box,
-        ` ${o.model} \xB7 ${o.endpointName}`,
-        o.supported ? null : el("span", { class: "pill" }, NOT_SUPPORTED)
-      )
-    };
-  });
-  const read = () => {
-    const allowed = boxes.filter((b) => b.box.checked).map((b) => b.choice);
-    const picked = boxes.find((b) => choiceKey(b.choice) === fallback.value)?.choice ?? null;
-    return { allowed, default: picked };
-  };
-  const node = el(
-    "fieldset",
-    {},
-    el("legend", {}, RUNTIME_NAMES[runtime]),
-    options.length ? null : el("p", { class: "muted" }, `No endpoint serves ${RUNTIME_NAMES[runtime]} yet.`),
-    ...boxes.map((b) => b.node),
-    options.length ? el("label", {}, "Default ", fallback) : null
-  );
-  return { node, read };
-}
-function appItem(app, endpoints, again) {
-  const runtimes2 = Object.entries(app.runtimes).map(
-    ([runtime, now]) => ({ runtime, ...runtimeChoices(runtime, endpoints, now) })
-  );
-  return el(
-    "li",
-    {},
-    el("strong", {}, app.name),
-    ...runtimes2.map((r) => r.node),
-    button("Save", async () => {
-      const picked = Object.fromEntries(runtimes2.map((r) => [r.runtime, r.read()]));
-      await api("/api/inference/apps/" + app.id, appBody(picked), "PUT");
-      await again();
-    })
-  );
-}
-async function renderInference(container) {
-  const again = () => renderInference(container).catch(showError);
-  const view = await api("/api/inference");
-  container.replaceChildren(
-    el(
-      "p",
-      { class: "muted" },
-      "Endpoints for the runtimes\u2019 models besides Claude and OpenAI through their own sign-ins: a server on this computer or its network, or a company\u2019s gateway. Claude Code speaks Anthropic Messages, Codex OpenAI Responses."
-    ),
-    view.endpoints.length ? el("ul", { class: "runtimes" }, ...view.endpoints.map((e) => endpointItem(e, again))) : el("p", { class: "muted" }, "No endpoint yet."),
-    addForm(again),
-    guides(),
-    view.apps.length ? el("ul", { class: "runtimes" }, ...view.apps.map((a) => appItem(a, view.endpoints, again))) : el("p", { class: "muted" }, "No app asks for a runtime yet.")
-  );
+  return el("label", { class: "switch", for: id }, el("span", {}, label), input);
 }
 
 // web/launcher/runtime-install.ts
@@ -618,7 +361,7 @@ function installStep(runtime) {
 // web/launcher/runtimes.ts
 var POLL_MS = 2e3;
 var polls = /* @__PURE__ */ new Map();
-var path2 = (runtime, rest = "") => "/api/runtimes/" + runtime.id + rest;
+var path = (runtime, rest = "") => "/api/runtimes/" + runtime.id + rest;
 function summary(runtime) {
   if (runtime.signedIn) return el("span", { class: "pill yes" }, "Signed in.");
   if (runtime.installRun?.state === "running") return el("span", { class: "pill" }, "Installing\u2026");
@@ -630,7 +373,7 @@ function summary(runtime) {
     runtime.signedIn === false ? "Not signed in." : "Whether you are signed in is unknown."
   );
 }
-function button2(label, run, kind = "") {
+function button(label, run, kind = "") {
   const node = el("button", kind ? { class: kind } : {}, label);
   node.addEventListener("click", () => {
     node.disabled = true;
@@ -669,7 +412,7 @@ function signInBox(runtime, signIn, show) {
     form.addEventListener("submit", (event) => {
       event.preventDefault();
       send.disabled = true;
-      api(path2(runtime, "/sign-in/code"), { code: input.value }).then(
+      api(path(runtime, "/sign-in/code"), { code: input.value }).then(
         () => poll(runtime.id, show, 300),
         (error) => {
           showError(error);
@@ -679,7 +422,7 @@ function signInBox(runtime, signIn, show) {
     });
     box.append(form);
   }
-  box.append(button2("Cancel", () => api(path2(runtime, "/sign-in"), void 0, "DELETE").then(show)));
+  box.append(button("Cancel", () => api(path(runtime, "/sign-in"), void 0, "DELETE").then(show)));
   return box;
 }
 function installBox(step) {
@@ -719,7 +462,7 @@ function where(runtime, show) {
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     use.disabled = true;
-    api(path2(runtime, "/program"), { program: input.value.trim() }, "PUT").then(show, (error) => {
+    api(path(runtime, "/program"), { program: input.value.trim() }, "PUT").then(show, (error) => {
       showError(error);
       use.disabled = false;
     });
@@ -732,23 +475,23 @@ function where(runtime, show) {
   );
   if (runtime.chosen) {
     details.append(
-      button2("Look for it again", () => api(path2(runtime, "/program"), { program: null }, "PUT").then(show))
+      button("Look for it again", () => api(path(runtime, "/program"), { program: null }, "PUT").then(show))
     );
   }
   return details;
 }
 function row(runtime, show) {
   const name = el("div", { class: "runtime-name" }, el("strong", {}, runtime.name), summary(runtime));
-  const about = runtime.program ? el("p", { class: "muted" }, (runtime.version ?? "") + " \xB7 " + runtime.program) : null;
+  const about2 = runtime.program ? el("p", { class: "muted" }, (runtime.version ?? "") + " \xB7 " + runtime.program) : null;
   const buttons = el("div", { class: "row" });
   const waiting = runtime.signIn?.state === "waiting";
   const step = installStep(runtime);
   if (step.kind === "offer" || step.kind === "failed")
-    buttons.append(button2(step.label, () => api(path2(runtime, "/install"), {}).then(show), "primary"));
+    buttons.append(button(step.label, () => api(path(runtime, "/install"), {}).then(show), "primary"));
   if (runtime.program && runtime.version && !runtime.signedIn && !waiting) {
-    const start2 = (elsewhere) => () => api(path2(runtime, "/sign-in"), { elsewhere }).then(show);
-    buttons.append(button2("Sign in", start2(false), "primary"));
-    if (runtime.elsewhere) buttons.append(button2("Sign in from another device", start2(true)));
+    const start2 = (elsewhere) => () => api(path(runtime, "/sign-in"), { elsewhere }).then(show);
+    buttons.append(button("Sign in", start2(false), "primary"));
+    if (runtime.elsewhere) buttons.append(button("Sign in from another device", start2(true)));
   }
   if (!runtime.program && step.kind !== "running") {
     buttons.append(
@@ -759,7 +502,7 @@ function row(runtime, show) {
       )
     );
   }
-  const item = el("li", { id: "runtime-" + runtime.id }, name, about, buttons.childElementCount ? buttons : null);
+  const item = el("li", { id: "runtime-" + runtime.id }, name, about2, buttons.childElementCount ? buttons : null);
   const installing = installBox(step);
   if (installing) item.append(installing);
   const signIn = runtime.signIn && signInBox(runtime, runtime.signIn, show);
@@ -788,78 +531,40 @@ async function renderRuntimes(box) {
 }
 
 // web/launcher/settings.ts
-function group(title, ...children) {
-  return el("section", { class: "group" }, el("h3", {}, title), ...children);
-}
-function toggle(id, label, on, save) {
-  const input = el("input", { type: "checkbox", id, role: "switch" });
-  input.checked = on;
-  input.addEventListener("change", () => {
-    const wanted = input.checked;
-    save(wanted).catch((error) => {
-      showError(error);
-      input.checked = !wanted;
-    });
-  });
-  return el("label", { class: "switch", for: id }, el("span", {}, label), input);
-}
-function doorLine(status) {
-  return status.door ? el(
-    "p",
-    { class: "muted" },
-    "Guests open ",
-    el("a", { href: status.door, target: "_blank", rel: "noopener" }, status.door),
-    "."
-  ) : el("p", { class: "muted" }, "Only this device reaches Skalet.");
-}
-function another(connect) {
-  const input = el("input", {
-    type: "text",
-    id: "another-skalet",
-    placeholder: "user@host",
-    autocomplete: "off",
-    spellcheck: "false"
-  });
-  const form = el(
-    "form",
-    { class: "another" },
-    el("label", { for: "another-skalet" }, "Its computer, as SSH reaches it:"),
-    input,
-    el("button", { type: "submit" }, "Connect")
-  );
-  form.addEventListener("submit", (event) => {
-    event.preventDefault();
-    const destination = input.value.trim();
-    if (destination) connect(destination);
-  });
+function suggestions(status, apps, save) {
   return group(
-    "Another Skalet",
-    el("p", { class: "muted" }, "A Skalet on another computer opens in a window of its own, through SSH and your key."),
-    form
+    "Suggestions",
+    el("p", { class: "muted" }, "What to do next, at the bottom of the launcher: Skalet\u2019s own, and each app\u2019s."),
+    toggle(
+      "suggestions-skalet",
+      "Skalet\u2019s own",
+      status.suggestions.skalet,
+      (skalet) => save({ suggestions: { skalet } })
+    ),
+    ...apps.map(
+      (app) => toggle(
+        "suggestions-" + app.id,
+        app.name,
+        !status.suggestions.off.includes(app.id),
+        (on) => save({ suggestions: { app: app.id, on } })
+      )
+    )
   );
 }
-function settings(version, changed) {
+function settings(version, changed, parts = []) {
   const dialog = dialogById("settings");
   const body = byId("settings-body");
   const runtimes2 = el("div", {}, el("p", { class: "muted" }, "Looking for them\u2026"));
-  const inference = el("div", {}, el("p", { class: "muted" }, "Reading them\u2026"));
-  const connect = connectAnother();
   async function fill2() {
-    const status = await api("/api/settings");
-    let door = doorLine(status);
+    const [status, { apps }] = await Promise.all([api("/api/settings"), api("/api/apps")]);
     const save = async (update) => {
       const saved = await api("/api/settings", update);
-      const line = doorLine(saved);
-      door.replaceWith(line);
-      door = line;
+      for (const part of parts) part.saved?.(saved);
       changed(saved);
+      return saved;
     };
+    const context = { status, save, version: version() };
     body.replaceChildren(
-      group(
-        "This network",
-        toggle("lan", "Let devices on this network open guest apps", status.lan, (lan) => save({ lan })),
-        door
-      ),
       group(
         "Runtimes",
         el(
@@ -869,25 +574,14 @@ function settings(version, changed) {
         ),
         runtimes2
       ),
-      group("Inference", inference),
-      group(
-        "Suggestions",
-        toggle(
-          "suggestions-on",
-          "Show suggestions at the bottom",
-          status.suggestions,
-          (suggestions) => save({ suggestions })
-        )
-      ),
-      ...connect ? [another(connect)] : [],
-      group("About", el("p", { class: "muted" }, status.name + " \xB7 " + version()))
+      suggestions(status, apps, save),
+      ...parts.map((part) => part.settings?.(context) ?? null).filter((section) => section !== null)
     );
   }
   byId("settings-button").addEventListener("click", () => {
     dialog.showModal();
     fill2().catch(showError);
     renderRuntimes(runtimes2).catch(showError);
-    renderInference(inference).catch(showError);
   });
 }
 
@@ -1159,7 +853,7 @@ function time(at) {
 function roundButton(label, text) {
   return el("button", { class: "round", type: "button", "aria-label": label, title: label }, text);
 }
-function sidebar(changed, alone = false) {
+function sidebar(changed, parts = [], alone = false) {
   const button3 = byId("sidebar-button");
   const panel = byId("sidebar");
   const opened = /* @__PURE__ */ new Map();
@@ -1269,7 +963,7 @@ function sidebar(changed, alone = false) {
     const [{ apps }, status] = await Promise.all([api("/api/apps"), api("/api/settings")]);
     const asks = [
       ...apps.slice(0, 2).map((app) => "Open " + app.name),
-      status.lan ? "Keep guests out" : "Let guests in",
+      ...parts.flatMap((part) => part.asks?.(status) ?? []),
       "What can you do?"
     ];
     chips.replaceChildren(
@@ -1338,10 +1032,10 @@ function sidebar(changed, alone = false) {
 var dismissed = /* @__PURE__ */ new Set();
 async function showSuggestions(changed, app = "") {
   const bar = byId("suggestions");
-  const { suggestions } = await api(
+  const { suggestions: suggestions2 } = await api(
     "/api/suggestions" + (app ? "?app=" + encodeURIComponent(app) : "")
   );
-  const shown = suggestions.filter((suggestion) => !dismissed.has(suggestion.id));
+  const shown = suggestions2.filter((suggestion) => !dismissed.has(suggestion.id));
   bar.hidden = shown.length === 0;
   bar.replaceChildren(
     ...shown.map((suggestion) => {
@@ -1379,45 +1073,395 @@ async function showSuggestions(changed, app = "") {
     })
   );
 }
-function hideSuggestions() {
-  const bar = byId("suggestions");
-  bar.hidden = true;
-  bar.replaceChildren();
-}
 
 // web/launcher/main.ts
-async function start() {
-  const [health, status] = await Promise.all([api("/api/health"), api("/api/settings")]);
+async function start(parts) {
+  const health = await api("/api/health");
   const version = "Skalet " + health.skalet;
   byId("version").textContent = version;
   if (location.pathname + location.search === POPPED_OUT) {
     document.body.classList.add("alone");
     document.title = "Skalet \xB7 Sidebar";
-    sidebar(() => void 0, true);
+    sidebar(() => void 0, parts, true);
     return;
   }
   desktopPages();
-  let suggesting = status.suggestions;
+  for (const part of parts) if (part.appActions) addAppActions(part.appActions);
   const refresh = () => {
     void renderApps(byId("apps")).catch(showError);
-    if (suggesting) void showSuggestions(refresh).catch(showError);
+    void showSuggestions(refresh).catch(showError);
   };
   await renderApps(byId("apps"));
   addDialog(refresh);
-  sidebar(refresh);
-  settings(
-    () => version,
-    (saved) => {
-      suggesting = saved.suggestions;
-      if (!suggesting) hideSuggestions();
-      refresh();
-    }
-  );
+  sidebar(refresh, parts);
+  settings(() => version, refresh, parts);
   document.addEventListener("skalet:opened", (event) => {
-    if (suggesting && event instanceof CustomEvent && typeof event.detail === "string") {
+    if (event instanceof CustomEvent && typeof event.detail === "string") {
       void showSuggestions(refresh, event.detail).catch(showError);
     }
   });
-  if (suggesting) await showSuggestions(refresh);
+  await showSuggestions(refresh);
 }
-start().catch(showError);
+
+// web/launcher/parts/about.ts
+function about() {
+  return {
+    settings: ({ status, version }) => group("About", el("p", { class: "muted" }, status.name + " \xB7 " + version))
+  };
+}
+
+// web/launcher/parts/another.ts
+function another() {
+  return {
+    settings: () => {
+      const connect = connectAnother();
+      if (!connect) return null;
+      const input = el("input", {
+        type: "text",
+        id: "another-skalet",
+        placeholder: "user@host",
+        autocomplete: "off",
+        spellcheck: "false"
+      });
+      const form = el(
+        "form",
+        { class: "another" },
+        el("label", { for: "another-skalet" }, "Its computer, as SSH reaches it:"),
+        input,
+        el("button", { type: "submit" }, "Connect")
+      );
+      form.addEventListener("submit", (event) => {
+        event.preventDefault();
+        const destination = input.value.trim();
+        if (destination) connect(destination);
+      });
+      return group(
+        "Another Skalet",
+        el(
+          "p",
+          { class: "muted" },
+          "A Skalet on another computer opens in a window of its own, through SSH and your key."
+        ),
+        form
+      );
+    }
+  };
+}
+
+// web/launcher/inference-choices.ts
+var RUNTIME_NAMES = { "claude-code": "Claude Code", codex: "Codex" };
+var FORMAT_OF = { "claude-code": "anthropicMessages", codex: "openaiResponses" };
+var NOT_SUPPORTED = "Not supported by Anthropic";
+function supportedOn(runtime, model) {
+  return runtime !== "claude-code" || model.toLowerCase().startsWith("claude");
+}
+function serves(formats) {
+  const both = formats.anthropicMessages && formats.openaiResponses;
+  if (both) return "Serves Claude Code and Codex.";
+  if (formats.anthropicMessages) return "Serves Claude Code (Anthropic Messages).";
+  if (formats.openaiResponses) return "Serves Codex (OpenAI Responses).";
+  if (formats.chatCompletions)
+    return "Serves neither: it speaks only OpenAI Chat Completions, which neither runtime speaks.";
+  return "Serves neither: nothing either runtime speaks was found.";
+}
+function optionsFor(runtime, endpoints) {
+  return endpoints.filter((e) => e.formats[FORMAT_OF[runtime]]).flatMap(
+    (e) => e.models.map((m) => ({
+      endpoint: e.id,
+      endpointName: e.name,
+      model: m.id,
+      supported: supportedOn(runtime, m.id)
+    }))
+  );
+}
+var choiceKey = (c) => `${c.endpoint}\0${c.model}`;
+function appBody(picked) {
+  const runtimes2 = {};
+  for (const [runtime, choice] of Object.entries(picked)) {
+    const fallback = choice.default && choice.allowed.some((c) => choiceKey(c) === choiceKey(choice.default));
+    runtimes2[runtime] = { allowed: choice.allowed, default: fallback ? choice.default : null };
+  }
+  return { runtimes: runtimes2 };
+}
+var SIZES = "Agents need a model of about 30B parameters with a context of 64K tokens or more, and good tool calling; a small model shows only that the wiring works.";
+var GUIDES = [
+  {
+    name: "Ollama",
+    address: "http://127.0.0.1:11434",
+    serves: "Claude Code and Codex",
+    notes: "Fetch a model with ollama pull, and give it a context of 64K or more (OLLAMA_CONTEXT_LENGTH)."
+  },
+  {
+    name: "llama.cpp (llama-server)",
+    address: "http://127.0.0.1:9931",
+    serves: "Claude Code and Codex",
+    notes: "Older builds listen on 8080. Tool calls need --jinja (on by default now); give it -c 65536."
+  },
+  {
+    name: "vLLM",
+    address: "http://127.0.0.1:8000",
+    serves: "Claude Code and Codex",
+    notes: 'Start it with --enable-auto-tool-choice and its model\u2019s --tool-call-parser; a served name without "/".'
+  },
+  {
+    name: "LM Studio",
+    address: "http://127.0.0.1:1234",
+    serves: "Claude Code and Codex",
+    notes: "Turn on its server (Developer, or lms server start)."
+  },
+  {
+    name: "LocalAI",
+    address: "http://127.0.0.1:8080",
+    serves: "Claude Code and Codex",
+    notes: "Its API key, when it has one set, is the endpoint\u2019s key."
+  },
+  {
+    name: "SGLang",
+    address: "http://127.0.0.1:30000",
+    serves: "Claude Code; Codex for gpt-oss models",
+    notes: "Tool calls need --tool-call-parser."
+  },
+  {
+    name: "Foundry Local",
+    address: "the address foundry service status gives",
+    serves: "Codex",
+    notes: "Its port changes: run foundry service status for it."
+  },
+  {
+    name: "A company\u2019s gateway",
+    address: "its https address, with the path it serves under",
+    serves: "Claude Code on Claude models; Codex where it serves OpenAI Responses",
+    notes: "Its key or token is the endpoint\u2019s key. A gateway in front of Claude is supported by Anthropic."
+  }
+];
+
+// web/launcher/inference.ts
+var path2 = (e, rest = "") => "/api/inference/endpoints/" + e.id + rest;
+function button2(label, run) {
+  const node = el("button", { type: "button" }, label);
+  node.addEventListener("click", () => {
+    node.disabled = true;
+    run().catch(showError).finally(() => {
+      node.disabled = false;
+    });
+  });
+  return node;
+}
+function endpointItem(e, again) {
+  const key = el("input", { type: "password", placeholder: "A new key", autocomplete: "off", "aria-label": "Its key" });
+  const models = e.models.length === 1 ? "1 model" : `${e.models.length} models`;
+  return el(
+    "li",
+    {},
+    el(
+      "div",
+      { class: "runtime-name" },
+      el("strong", {}, e.name),
+      el("span", { class: "pill" }, models),
+      e.key ? el("span", { class: "pill" }, "With a key") : null
+    ),
+    el("p", { class: "muted" }, e.url),
+    el("p", {}, serves(e.formats)),
+    e.problem ? el("p", { class: "problem" }, e.problem) : null,
+    el(
+      "div",
+      { class: "endpoint-actions" },
+      button2("Check again", () => api(path2(e, "/check"), {}).then(again)),
+      key,
+      button2(e.key ? "Replace the key" : "Give it a key", async () => {
+        if (!key.value) return;
+        await api(path2(e), { key: key.value }, "PUT");
+        await again();
+      }),
+      e.key ? button2("Remove the key", () => api(path2(e), { key: "" }, "PUT").then(again)) : null,
+      button2("Remove", async () => {
+        if (!confirm(`Remove ${e.name}? Apps whose runtimes use its models go back to their own.`)) return;
+        await api(path2(e), void 0, "DELETE");
+        await again();
+      })
+    )
+  );
+}
+function addForm(again) {
+  const name = el("input", {
+    type: "text",
+    id: "endpoint-name",
+    placeholder: "Ollama on this computer",
+    autocomplete: "off"
+  });
+  const url = el("input", {
+    type: "text",
+    id: "endpoint-url",
+    placeholder: "http://127.0.0.1:11434",
+    autocomplete: "off",
+    spellcheck: "false"
+  });
+  const key = el("input", {
+    type: "password",
+    id: "endpoint-key",
+    placeholder: "Only if it takes one",
+    autocomplete: "off"
+  });
+  const form = el(
+    "form",
+    { class: "endpoint-form" },
+    el("label", { for: "endpoint-name" }, "Name"),
+    name,
+    el("label", { for: "endpoint-url" }, "Address"),
+    url,
+    el("label", { for: "endpoint-key" }, "Key"),
+    key,
+    el("button", { type: "submit" }, "Add the endpoint")
+  );
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const body = { name: name.value.trim(), url: url.value.trim(), ...key.value ? { key: key.value } : {} };
+    api("/api/inference/endpoints", body).then(again).catch(showError);
+  });
+  return form;
+}
+function guides() {
+  return el(
+    "details",
+    {},
+    el("summary", {}, "Addresses of common servers"),
+    el(
+      "p",
+      { class: "muted" },
+      "Skalet installs none of these and looks for none: add the one you run by its address."
+    ),
+    el(
+      "ul",
+      { class: "guides" },
+      ...GUIDES.map(
+        (g) => el(
+          "li",
+          {},
+          el("strong", {}, g.name),
+          " \xB7 ",
+          el("code", {}, g.address),
+          el("p", { class: "muted" }, `${g.serves}. ${g.notes}`)
+        )
+      )
+    ),
+    el("p", { class: "muted" }, SIZES)
+  );
+}
+function runtimeChoices(runtime, endpoints, now) {
+  const options = optionsFor(runtime, endpoints);
+  const chosen = new Set(now.allowed.map((g) => choiceKey({ endpoint: g.provider, model: g.model })));
+  const own = runtime === "claude-code" ? "Its own: Claude, through its sign-in" : "Its own: OpenAI, through its sign-in";
+  const fallback = el(
+    "select",
+    { "aria-label": `${RUNTIME_NAMES[runtime]}'s default` },
+    el("option", { value: "" }, own)
+  );
+  const boxes = options.map((o) => {
+    const box = el("input", { type: "checkbox", value: choiceKey(o) });
+    box.checked = chosen.has(choiceKey(o));
+    const option = el("option", { value: choiceKey(o) }, `${o.model} \xB7 ${o.endpointName}`);
+    if (now.default && choiceKey({ endpoint: now.default.provider, model: now.default.model }) === choiceKey(o))
+      option.selected = true;
+    fallback.append(option);
+    return {
+      choice: { endpoint: o.endpoint, model: o.model },
+      box,
+      node: el(
+        "label",
+        { class: "choice" },
+        box,
+        ` ${o.model} \xB7 ${o.endpointName}`,
+        o.supported ? null : el("span", { class: "pill" }, NOT_SUPPORTED)
+      )
+    };
+  });
+  const read = () => {
+    const allowed = boxes.filter((b) => b.box.checked).map((b) => b.choice);
+    const picked = boxes.find((b) => choiceKey(b.choice) === fallback.value)?.choice ?? null;
+    return { allowed, default: picked };
+  };
+  const node = el(
+    "fieldset",
+    {},
+    el("legend", {}, RUNTIME_NAMES[runtime]),
+    options.length ? null : el("p", { class: "muted" }, `No endpoint serves ${RUNTIME_NAMES[runtime]} yet.`),
+    ...boxes.map((b) => b.node),
+    options.length ? el("label", {}, "Default ", fallback) : null
+  );
+  return { node, read };
+}
+function appItem(app, endpoints, again) {
+  const runtimes2 = Object.entries(app.runtimes).map(
+    ([runtime, now]) => ({ runtime, ...runtimeChoices(runtime, endpoints, now) })
+  );
+  return el(
+    "li",
+    {},
+    el("strong", {}, app.name),
+    ...runtimes2.map((r) => r.node),
+    button2("Save", async () => {
+      const picked = Object.fromEntries(runtimes2.map((r) => [r.runtime, r.read()]));
+      await api("/api/inference/apps/" + app.id, appBody(picked), "PUT");
+      await again();
+    })
+  );
+}
+async function renderInference(container) {
+  const again = () => renderInference(container).catch(showError);
+  const view = await api("/api/inference");
+  container.replaceChildren(
+    el(
+      "p",
+      { class: "muted" },
+      "Endpoints for the runtimes\u2019 models besides Claude and OpenAI through their own sign-ins: a server on this computer or its network, or a company\u2019s gateway. Claude Code speaks Anthropic Messages, Codex OpenAI Responses."
+    ),
+    view.endpoints.length ? el("ul", { class: "runtimes" }, ...view.endpoints.map((e) => endpointItem(e, again))) : el("p", { class: "muted" }, "No endpoint yet."),
+    addForm(again),
+    guides(),
+    view.apps.length ? el("ul", { class: "runtimes" }, ...view.apps.map((a) => appItem(a, view.endpoints, again))) : el("p", { class: "muted" }, "No app asks for a runtime yet.")
+  );
+}
+
+// web/launcher/parts/inference.ts
+function inference() {
+  return {
+    settings: () => {
+      const container = el("div", {}, el("p", { class: "muted" }, "Reading them\u2026"));
+      renderInference(container).catch(showError);
+      return group("Inference", container);
+    }
+  };
+}
+
+// web/launcher/parts/network.ts
+var doorOf = (status) => typeof status.door === "string" ? status.door : null;
+function doorLine(status) {
+  const door = doorOf(status);
+  return door ? el("p", { class: "muted" }, "Guests open ", el("a", { href: door, target: "_blank", rel: "noopener" }, door), ".") : el("p", { class: "muted" }, "Only this device reaches Skalet.");
+}
+function network() {
+  let line = null;
+  return {
+    settings: ({ status, save }) => {
+      line = doorLine(status);
+      return group(
+        "This network",
+        toggle("lan", "Let devices on this network open guest apps", status.lan === true, (lan) => save({ lan })),
+        line
+      );
+    },
+    saved: (status) => {
+      const next = doorLine(status);
+      line?.replaceWith(next);
+      line = next;
+    },
+    asks: (status) => [status.lan === true ? "Keep guests out" : "Let guests in"],
+    appActions: (app) => app.listeners.filter((listener) => listener.audience === "lan" && listener.url).map((listener) => ({
+      label: "Copy the guests\u2019 address",
+      run: () => navigator.clipboard.writeText(listener.url ?? "")
+    }))
+  };
+}
+
+// web/launcher/full.ts
+start([network(), inference(), another(), about()]).catch(showError);

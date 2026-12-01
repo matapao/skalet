@@ -4,12 +4,7 @@ import (
 	"context"
 	"os/exec"
 	"runtime"
-
-	"skalet.app/skalet/internal/device"
 )
-
-// lanAddresses is device.LANAddresses, replaceable in tests.
-var lanAddresses = device.LANAddresses
 
 // openBrowser opens Skalet's own loopback address with the system's opener.
 func openBrowser(ctx context.Context, target string) {

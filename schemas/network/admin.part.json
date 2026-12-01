@@ -1,0 +1,10 @@
+{
+  "extends": "admin",
+  "at": "/$defs/set_settings/properties",
+  "add": {
+    "lan": {
+      "type": "boolean",
+      "description": "whether guests on the network reach the door and the apps' lan listeners"
+    }
+  }
+}

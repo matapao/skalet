@@ -18,7 +18,7 @@ import (
 
 // ownerTools are what Skalet lets the runs of its engine do for the owner, as an MCP server (Streamable HTTP, JSON
 // answers) at POST /.skalet/owner on the launcher, with a bearer token only the engine is given: list the apps, open,
-// start, stop and restart one, let guests in or keep them out, and read what happened lately. A run names its turn in
+// start, stop and restart one, read what happened lately, and what the parts of the build add. A run names its turn in
 // the address (?turn=), so an app it opens reaches the sidebar that asked.
 type ownerTools struct {
 	s     *Server
@@ -91,7 +91,7 @@ func (o *ownerTools) call(ctx context.Context, turn string, m *jsonrpc.Message) 
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":
-		return map[string]any{"tools": ownerToolList}, nil
+		return map[string]any{"tools": o.list()}, nil
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -115,7 +115,6 @@ func toolResult(value map[string]any, isError bool) map[string]any {
 func (o *ownerTools) tool(ctx context.Context, turn, name string, arguments json.RawMessage) map[string]any {
 	var p struct {
 		App string `json:"app"`
-		On  *bool  `json:"on"`
 	}
 	_ = json.Unmarshal(arguments, &p)
 	s := o.s
@@ -127,7 +126,7 @@ func (o *ownerTools) tool(ctx context.Context, turn, name string, arguments json
 			list = append(list, map[string]any{"id": view.ID, "name": view.Name, "description": view.Description,
 				"state": view.State, "problem": view.Problem, "open": view.Open})
 		}
-		return toolResult(map[string]any{"apps": list, "guests": s.Settings.Get().LAN}, false)
+		return toolResult(map[string]any{"apps": list}, false)
 	case "open_app", "start_app", "stop_app", "restart_app":
 		a, reply := s.appNamed(strings.ToLower(strings.TrimSpace(p.App)))
 		if a == nil {
@@ -140,11 +139,6 @@ func (o *ownerTools) tool(ctx context.Context, turn, name string, arguments json
 		}
 		state, _ := a.State()
 		return toolResult(map[string]any{"said": answer.Reply, "state": state}, false)
-	case "set_network":
-		if p.On == nil {
-			return toolResult(map[string]any{"error": "set_network takes {on}."}, true)
-		}
-		return toolResult(map[string]any{"said": s.lan(ctx, *p.On).Reply, "guests": *p.On}, false)
 	case "recent_activity":
 		type happened struct {
 			Session string    `json:"session"`
@@ -161,7 +155,25 @@ func (o *ownerTools) tool(ctx context.Context, turn, name string, arguments json
 		slices.SortFunc(entries, func(a, b happened) int { return b.At.Compare(a.At) })
 		return toolResult(map[string]any{"activity": entries[:min(len(entries), 30)]}, false)
 	}
+	for _, part := range s.parts {
+		for _, t := range part.tools {
+			if t.spec["name"] == name {
+				return t.call(ctx, turn, arguments)
+			}
+		}
+	}
 	return toolResult(map[string]any{"error": "No tool " + name + "."}, true)
+}
+
+// list is the owner's tools: Skalet's own, then the parts'.
+func (o *ownerTools) list() []map[string]any {
+	list := slices.Clone(ownerToolList)
+	for _, part := range o.s.parts {
+		for _, t := range part.tools {
+			list = append(list, t.spec)
+		}
+	}
+	return list
 }
 
 // watch is where a turn hears of the apps its run opens, until release.
@@ -204,9 +216,6 @@ var ownerToolList = []map[string]any{
 	{"name": "start_app", "description": "Start an app's service.", "inputSchema": anApp},
 	{"name": "stop_app", "description": "Stop an app's service.", "inputSchema": anApp},
 	{"name": "restart_app", "description": "Restart an app's service.", "inputSchema": anApp},
-	{"name": "set_network", "description": "Let devices on this network open the apps meant for guests (on), or keep them out.",
-		"inputSchema": map[string]any{"type": "object", "properties": map[string]any{"on": map[string]any{"type": "boolean"}},
-			"required": []string{"on"}, "additionalProperties": false}},
-	{"name": "recent_activity", "description": "What happened lately on this Skalet, newest first: installs, starts, crashes, the network, sign-ins.",
+	{"name": "recent_activity", "description": "What happened lately on this Skalet, newest first: installs, starts, crashes, sign-ins, and what else its parts do.",
 		"inputSchema": noArguments},
 }

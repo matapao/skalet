@@ -4,6 +4,8 @@
     ".": {
       "entry": [
         "web/*/main.ts",
+        "web/launcher/full.ts",
+        "web/launcher/first.ts",
         "web/spaces/index.ts",
         "web/net/index.ts",
         "scripts/*.mjs",

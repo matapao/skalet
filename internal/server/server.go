@@ -1,5 +1,5 @@
-// Package server is one running Skalet: it claims the data folder, opens the launcher on loopback and, while the LAN
-// is on, the door on the network, prints its start-up line, and shuts all of it down in order.
+// Package server is one running Skalet: it claims the data folder, opens the launcher on loopback, the apps and the
+// parts its build carries (Part), prints its start-up line, and shuts all of it down in order.
 package server
 
 import (
@@ -8,19 +8,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"os"
-	"strconv"
-	"sync"
-	"sync/atomic"
 	"syscall"
 	"time"
 
 	"skalet.app/skalet/internal/activity"
 	"skalet.app/skalet/internal/apps"
-	"skalet.app/skalet/internal/door"
-	"skalet.app/skalet/internal/inference"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
 	"skalet.app/skalet/internal/owner"
@@ -32,32 +28,28 @@ import (
 	"skalet.app/skalet/internal/web"
 )
 
-// Default ports.
-const (
-	DefaultPort     = 4100
-	DefaultDoorPort = 4101
-)
+// DefaultPort is the launcher's port, or the next free one.
+const DefaultPort = 4100
 
 // Options are the command's flags.
 type Options struct {
-	Data     string // --data; SKALET_DATA or ~/.skalet otherwise
-	Port     int    // --port; the default, or the next free port when it is taken and PortSet is false
-	PortSet  bool
-	DoorPort int  // --door-port; 0 lets the system choose
-	LAN      bool // --lan: the LAN on for this run, whatever the settings say
-	Open     bool // --open: the launcher in a browser
-	Out      io.Writer
+	Data    string // --data; SKALET_DATA or ~/.skalet otherwise
+	Port    int    // --port; the default, or the next free port when it is taken and PortSet is false
+	PortSet bool
+	Open    bool // --open: the launcher in a browser
+	Out     io.Writer
 	// Owner asks the owner's surfaces for the owner's token: set while Skalet runs as its own user, nil as the person.
 	Owner *owner.Gate
+	// Parts are the parts this Skalet runs, with their flags read: this build's (Parts) when none are given.
+	Parts []*Part
 }
 
-// Started is the start-up line (schemas/start.schema.json).
+// Started is the start-up line (schemas/start.schema.json), with what the parts add to it.
 type Started struct {
-	Skalet   string  `json:"skalet"`
-	Launcher string  `json:"launcher"`
-	Door     *string `json:"door"`
-	PID      int     `json:"pid"`
-	Data     string  `json:"data"`
+	Skalet   string `json:"skalet"`
+	Launcher string `json:"launcher"`
+	PID      int    `json:"pid"`
+	Data     string `json:"data"`
 }
 
 // Existing is the start-up line when another Skalet owns the data folder.
@@ -76,15 +68,14 @@ type Server struct {
 	Boot     string
 	Settings *settings.Store
 	Launcher *launcher.Launcher
-	Door     *door.Door
 	Apps     *apps.Manager
 	Spaces   *spaces.Kernel
 	local    *spaces.Local
 	Activity *activity.Store
 	// Runtimes are the drivers of the agent runtimes on this device: Claude Code and Codex.
 	Runtimes *runtimes.Runtimes
-	// Inference is the inference endpoints the owner added, and which of their models each app's runtimes may use.
-	Inference *inference.Store
+	// parts are the parts this Skalet runs.
+	parts []*Part
 	// owner are the owner's tools, which only Skalet's engine is given.
 	owner *ownerTools
 	// restart is the owner's request to start again from Skalet's program (Restart), which ends Run.
@@ -92,18 +83,6 @@ type Server struct {
 
 	launcherPort int
 	launcher     *http.Server
-
-	doorPort atomic.Int64 // the door's port while it is open, read by its requests without the lock
-
-	// lanSwitch is held through a whole LAN switch, the door and everything that follows it, so two switches at once
-	// apply one after the other and the last asked for is what holds.
-	lanSwitch sync.Mutex
-	mu        sync.Mutex
-	door      *http.Server
-	// doorSocket is the door's listener, closed with it: a Shutdown that ran before Serve's goroutine began leaves it
-	// to that goroutine, which would free the port only later, so turning the LAN on again at once would find it held.
-	doorSocket net.Listener
-	onLAN      []func(ctx context.Context, on bool) error // what else follows the LAN switch: the apps' lan fronts
 }
 
 // Prepare checks the folders and claims the data folder. It returns nil and prints the start-up line itself when
@@ -127,7 +106,10 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		return nil, nil, err
 	}
 	s := &Server{o: o, Data: paths.Data(dataDir), Account: paths.Account(accountDir), Boot: lock.NewBoot(),
-		restart: make(chan struct{}, 1)}
+		restart: make(chan struct{}, 1), parts: o.Parts}
+	if s.parts == nil {
+		s.parts = Parts()
+	}
 	claim, err := lock.Take(s.Data.Claim(), lock.Owner{PID: os.Getpid(), Boot: s.Boot, Skalet: version.Version})
 	if err != nil {
 		return nil, nil, err
@@ -140,16 +122,20 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		return nil, nil, err
 	}
 	s.Activity = activity.Open(s.Data.State("activity.json"))
-	if s.Inference, err = inference.Open(s.Data.State("inference.json"), s.Account, inference.NewChecker()); err != nil {
-		claim.Release()
-		return nil, nil, err
-	}
 	s.owner = &ownerTools{s: s, token: newTurn() + newTurn() + newTurn() + newTurn()}
 	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Node: node,
 		Note: func(kind, text string) { s.Activity.Note("runtimes", "Runtimes", kind, text) }})
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
-		Settings: s.Settings, SetLAN: s.SetLAN, Door: s.DoorURL, Busy: s.busy, Owner: o.Owner, Restart: s.Restart})
-	s.Door = door.New(door.Options{Port: s.DoorPort, Settings: s.Settings, Hosts: s.Hosts, Apps: s.doorApps})
+		Settings: s.Settings, Status: s.partsStatus, Changed: s.partsChanged, Busy: s.busy, Owner: o.Owner,
+		Restart: s.Restart})
+	for _, p := range s.parts {
+		if p.prepare != nil {
+			if err := p.prepare(s); err != nil {
+				claim.Release()
+				return nil, nil, err
+			}
+		}
+	}
 	return s, claim, nil
 }
 
@@ -207,15 +193,11 @@ func Run(ctx context.Context, o Options, ready func(*Server)) error {
 	if err := s.openApps(ctx); err != nil {
 		return err
 	}
-	if o.LAN || s.Settings.Get().LAN {
-		if err := s.SetLAN(ctx, true); err != nil {
-			return err
-		}
+	if err := s.openParts(ctx); err != nil {
+		return err
 	}
 	s.Activity.Note("skalet", "Skalet", "skalet", "Skalet "+version.Version+" started.")
-	line, _ := json.Marshal(Started{version.Version, web.Loopback(s.launcherPort), optional(s.DoorURL()), os.Getpid(),
-		string(s.Data)})
-	_, _ = fmt.Fprintln(o.Out, string(line))
+	_, _ = fmt.Fprintln(o.Out, string(s.startLine()))
 	if ready != nil {
 		ready(s)
 	}
@@ -230,11 +212,20 @@ func Run(ctx context.Context, o Options, ready func(*Server)) error {
 	}
 }
 
-func optional(value string) *string {
-	if value == "" {
-		return nil
-	}
-	return &value
+// startLine is the start-up line: Skalet's own fields, and the parts'.
+func (s *Server) startLine() []byte {
+	own, _ := json.Marshal(Started{version.Version, web.Loopback(s.launcherPort), os.Getpid(), string(s.Data)})
+	line := map[string]any{}
+	_ = json.Unmarshal(own, &line)
+	s.each(func(p *Part) {
+		if p.started != nil {
+			added := map[string]any{}
+			p.started(added)
+			maps.Copy(line, added)
+		}
+	})
+	data, _ := json.Marshal(line)
+	return data
 }
 
 // listen opens the launcher on loopback: the port asked for, or the next free one when the default is taken.
@@ -263,93 +254,6 @@ func (s *Server) listen(ctx context.Context, claim *lock.Claim) error {
 // LauncherPort is the launcher's port.
 func (s *Server) LauncherPort() int { return s.launcherPort }
 
-// DoorPort is the door's port while the LAN is on, else 0.
-func (s *Server) DoorPort() int { return int(s.doorPort.Load()) }
-
-// DoorURL is the door's address for other devices while the LAN is on, else "".
-func (s *Server) DoorURL() string {
-	port := s.DoorPort()
-	if port == 0 {
-		return ""
-	}
-	host := "127.0.0.1"
-	if lan := lanAddresses(); len(lan) > 0 {
-		host = lan[0]
-	}
-	if port == 80 {
-		return "http://" + host
-	}
-	return "http://" + net.JoinHostPort(host, strconv.Itoa(port))
-}
-
-// OnLAN adds what else turns on and off with the LAN: the apps' lan fronts.
-func (s *Server) OnLAN(follow func(ctx context.Context, on bool) error) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.onLAN = append(s.onLAN, follow)
-}
-
-// SetLAN opens or closes the door, and everything that follows the LAN switch, one switch at a time.
-func (s *Server) SetLAN(ctx context.Context, on bool) error {
-	s.lanSwitch.Lock()
-	defer s.lanSwitch.Unlock()
-	s.mu.Lock()
-	followers := append([]func(context.Context, bool) error{}, s.onLAN...)
-	var err error
-	var closing *http.Server
-	var closingSocket net.Listener
-	changed := (on && s.door == nil) || (!on && s.door != nil)
-	switch {
-	case on && s.door == nil:
-		err = s.openDoor(ctx)
-	case !on && s.door != nil:
-		closing, s.door = s.door, nil
-		closingSocket, s.doorSocket = s.doorSocket, nil
-	}
-	s.mu.Unlock()
-	if s.Activity != nil && changed && err == nil {
-		text := "The network is off: only this device reaches Skalet."
-		if on {
-			text = "The network is on: guests open apps at " + s.DoorURL() + "."
-		}
-		s.Activity.Note("skalet", "Skalet", "network", text)
-	}
-	if closing != nil {
-		// Its requests still in flight finish on the port they came by, so the port goes only once they have.
-		closeServer(ctx, closing, closingSocket)
-		s.doorPort.Store(0)
-	}
-	if err != nil {
-		return err
-	}
-	for _, follow := range followers {
-		if err := follow(ctx, on); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// openDoor listens on every interface; s.mu is held.
-func (s *Server) openDoor(ctx context.Context) error {
-	port := s.o.DoorPort // the flag's default is DefaultDoorPort; 0 lets the system choose
-	socket, got, err := web.Listen(ctx, web.EveryInterface, port)
-	if err != nil {
-		return fmt.Errorf("the door can't listen on port %d: %w", port, err)
-	}
-	s.doorPort.Store(int64(got))
-	s.door = &http.Server{Handler: s.Door, ReadHeaderTimeout: 10 * time.Second, ReadTimeout: 20 * time.Second,
-		IdleTimeout: 5 * time.Second}
-	s.doorSocket = web.Limit(socket, 256)
-	go func(server *http.Server, socket net.Listener) { _ = server.Serve(socket) }(s.door, s.doorSocket)
-	return nil
-}
-
-// Hosts are the names the door answers by: its LAN addresses, skalet.local, and loopback.
-func (s *Server) Hosts() []string {
-	return append([]string{"127.0.0.1", "localhost", "skalet.local"}, lanAddresses()...)
-}
-
 func (s *Server) shutdown(ctx context.Context) {
 	if s.Runtimes != nil {
 		s.Runtimes.Close()
@@ -363,21 +267,15 @@ func (s *Server) shutdown(ctx context.Context) {
 	if s.Apps != nil {
 		s.Apps.Close(ctx)
 	}
-	s.mu.Lock()
-	door, doorSocket := s.door, s.doorSocket
-	s.door, s.doorSocket = nil, nil
-	s.mu.Unlock()
-	if door != nil {
-		closeServer(ctx, door, doorSocket)
-		s.doorPort.Store(0)
-	}
+	s.closeParts(ctx)
 	if s.launcher != nil {
 		closeServer(ctx, s.launcher, nil)
 	}
 }
 
 // closeServer stops server, letting requests in flight finish for a moment, and closes socket, its listener, so its
-// port is free once it returns (doorSocket).
+// port is free once it returns: a Shutdown that ran before Serve's goroutine began leaves the listener to that
+// goroutine, which would free the port only later.
 func closeServer(ctx context.Context, server *http.Server, socket net.Listener) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*time.Second)
 	defer cancel()

@@ -1,97 +1,46 @@
-// The settings, behind the top bar's gear: the network for guests, the runtimes' sign-ins, the inference endpoints
-// and which of their models each app's runtimes may use, the suggestions, and which Skalet this is. Everything that
-// isn't an app lives here, out of the way of the apps.
+// The settings, behind the top bar's gear: the runtimes' sign-ins, the suggestions (Skalet's own, and each app's),
+// and the sections the parts of the build add. Everything that isn't an app lives here, out of the way of the apps.
 import { api } from '../shared/api.ts';
 import { byId, dialogById, el, showError } from '../shared/dom.ts';
-import { connectAnother } from './desktop.ts';
-import { renderInference } from './inference.ts';
+import type { AppView } from './apps.ts';
+import { group, toggle } from './controls.ts';
+import type { LauncherPart, Status } from './parts.ts';
 import { renderRuntimes } from './runtimes.ts';
 
-export type Status = { name: string; lan: boolean; door: string | null; suggestions: boolean };
+export type { Status } from './parts.ts';
 
-function group(title: string, ...children: (Node | string | null)[]) {
-  return el('section', { class: 'group' }, el('h3', {}, title), ...children);
-}
-
-/** A switch that saves one setting at once. It keeps its focus, and turns back when the save fails. */
-function toggle(id: string, label: string, on: boolean, save: (on: boolean) => Promise<unknown>) {
-  const input = el('input', { type: 'checkbox', id, role: 'switch' });
-  input.checked = on;
-  input.addEventListener('change', () => {
-    const wanted = input.checked;
-    save(wanted).catch((error: unknown) => {
-      showError(error);
-      input.checked = !wanted;
-    });
-  });
-  return el('label', { class: 'switch', for: id }, el('span', {}, label), input);
-}
-
-function doorLine(status: Status) {
-  return status.door
-    ? el(
-        'p',
-        { class: 'muted' },
-        'Guests open ',
-        el('a', { href: status.door, target: '_blank', rel: 'noopener' }, status.door),
-        '.',
-      )
-    : el('p', { class: 'muted' }, 'Only this device reaches Skalet.');
-}
-
-/** In the desktop app: another Skalet, on another computer, opened in a window of its own over SSH, with the key the
- *  person has for that computer. */
-function another(connect: (destination: string) => void) {
-  const input = el('input', {
-    type: 'text',
-    id: 'another-skalet',
-    placeholder: 'user@host',
-    autocomplete: 'off',
-    spellcheck: 'false',
-  });
-  const form = el(
-    'form',
-    { class: 'another' },
-    el('label', { for: 'another-skalet' }, 'Its computer, as SSH reaches it:'),
-    input,
-    el('button', { type: 'submit' }, 'Connect'),
-  );
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
-    const destination = input.value.trim();
-    if (destination) connect(destination);
-  });
+/** The suggestions: Skalet's own, then each app's, every switch saving at once. */
+function suggestions(status: Status, apps: AppView[], save: (update: Record<string, unknown>) => Promise<Status>) {
   return group(
-    'Another Skalet',
-    el('p', { class: 'muted' }, 'A Skalet on another computer opens in a window of its own, through SSH and your key.'),
-    form,
+    'Suggestions',
+    el('p', { class: 'muted' }, 'What to do next, at the bottom of the launcher: Skalet’s own, and each app’s.'),
+    toggle('suggestions-skalet', 'Skalet’s own', status.suggestions.skalet, (skalet) =>
+      save({ suggestions: { skalet } }),
+    ),
+    ...apps.map((app) =>
+      toggle('suggestions-' + app.id, app.name, !status.suggestions.off.includes(app.id), (on) =>
+        save({ suggestions: { app: app.id, on } }),
+      ),
+    ),
   );
 }
 
 /** Wires the gear. changed runs once a setting the page shows has changed. */
-export function settings(version: () => string, changed: (status: Status) => void) {
+export function settings(version: () => string, changed: (status: Status) => void, parts: LauncherPart[] = []) {
   const dialog = dialogById('settings');
   const body = byId('settings-body');
   const runtimes = el('div', {}, el('p', { class: 'muted' }, 'Looking for them…'));
-  const inference = el('div', {}, el('p', { class: 'muted' }, 'Reading them…'));
-  const connect = connectAnother();
 
   async function fill() {
-    const status = await api<Status>('/api/settings');
-    let door = doorLine(status);
-    const save = async (update: Partial<Status>) => {
+    const [status, { apps }] = await Promise.all([api<Status>('/api/settings'), api<{ apps: AppView[] }>('/api/apps')]);
+    const save = async (update: Record<string, unknown>) => {
       const saved = await api<Status>('/api/settings', update);
-      const line = doorLine(saved);
-      door.replaceWith(line);
-      door = line;
+      for (const part of parts) part.saved?.(saved);
       changed(saved);
+      return saved;
     };
+    const context = { status, save, version: version() };
     body.replaceChildren(
-      group(
-        'This network',
-        toggle('lan', 'Let devices on this network open guest apps', status.lan, (lan) => save({ lan })),
-        door,
-      ),
       group(
         'Runtimes',
         el(
@@ -101,15 +50,8 @@ export function settings(version: () => string, changed: (status: Status) => voi
         ),
         runtimes,
       ),
-      group('Inference', inference),
-      group(
-        'Suggestions',
-        toggle('suggestions-on', 'Show suggestions at the bottom', status.suggestions, (suggestions) =>
-          save({ suggestions }),
-        ),
-      ),
-      ...(connect ? [another(connect)] : []),
-      group('About', el('p', { class: 'muted' }, status.name + ' · ' + version())),
+      suggestions(status, apps, save),
+      ...parts.map((part) => part.settings?.(context) ?? null).filter((section) => section !== null),
     );
   }
 
@@ -117,6 +59,5 @@ export function settings(version: () => string, changed: (status: Status) => voi
     dialog.showModal();
     fill().catch(showError);
     renderRuntimes(runtimes).catch(showError);
-    renderInference(inference).catch(showError);
   });
 }

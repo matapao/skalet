@@ -5,7 +5,6 @@ import (
 	"strconv"
 	"strings"
 
-	"skalet.app/skalet/internal/door"
 	"skalet.app/skalet/internal/manifest"
 	"skalet.app/skalet/internal/web"
 )
@@ -27,7 +26,7 @@ type View struct {
 	ToolsOn     bool           `json:"toolsOn"` // the owner's switch: whether the owner's agents may use them
 }
 
-// ListenerView is one listener of an app: its address, or none while its front isn't open (a lan one, LAN off).
+// ListenerView is one listener of an app: its address, or none while its front isn't open (its audience not served).
 type ListenerView struct {
 	Name     string  `json:"name"`
 	Audience string  `json:"audience"`
@@ -73,15 +72,16 @@ func (a *App) View() View {
 	return view
 }
 
-// ListenerURL is where people reach a listener: on loopback for the owner; on the host a guest's request named, or
-// this device's address on its network, for guests.
+// ListenerURL is where people reach a listener: on loopback for the owner; for another audience, on the host its
+// request named, or where its audience says other devices reach this one (front.Audience.Reach), else loopback.
 func (a *App) ListenerURL(name, host string) string {
 	port := a.Ports[name]
-	if a.Manifest.Listeners[name].Audience == manifest.Owner {
+	audience := a.Manifest.Listeners[name].Audience
+	if audience == manifest.Owner {
 		return web.Loopback(port)
 	}
-	if host == "" && a.m.o.LANHost != nil {
-		host = a.m.o.LANHost()
+	if who, served := a.m.audience(audience); host == "" && served && who.Reach != nil {
+		host = who.Reach()
 	}
 	if host == "" {
 		host = "127.0.0.1"
@@ -112,29 +112,16 @@ func (a *App) Info(audience, requestHost string) any {
 	}
 	listeners := map[string]listener{}
 	for name, l := range a.Manifest.Listeners {
-		if audience == manifest.LAN && l.Audience != manifest.LAN {
+		// Another audience's pages see their own audience's listeners only; the owner's see every one.
+		if audience != manifest.Owner && l.Audience != audience {
 			continue
 		}
 		reach := ""
-		if l.Audience == manifest.LAN {
+		if l.Audience != manifest.Owner {
 			reach = host
 		}
 		listeners[name] = listener{l.Audience, a.ListenerURL(name, reach)}
 	}
 	return map[string]any{"id": a.Manifest.ID, "name": a.Manifest.Name, "version": a.Manifest.Version,
 		"listeners": listeners}
-}
-
-// DoorApps are the apps guests may open: each app's first lan listener, on the host the guest reached the door by.
-func (m *Manager) DoorApps(host string) []door.App {
-	list := []door.App{}
-	for _, a := range m.List() {
-		for _, name := range a.Manifest.ListenerNames() {
-			if a.Manifest.Listeners[name].Audience == manifest.LAN {
-				list = append(list, door.App{ID: a.Manifest.ID, Name: a.Manifest.Name, URL: a.ListenerURL(name, host)})
-				break
-			}
-		}
-	}
-	return list
 }

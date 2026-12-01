@@ -29,7 +29,6 @@ func TestTheOwnerAloneRestartsSkalet(t *testing.T) {
 	}
 	asked := 0
 	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate,
-		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" },
 		Restart: func() { asked++ }})
 	if w := ask(l, http.MethodPost, RestartPath, ""); w.Code != http.StatusUnauthorized || asked != 0 {
 		t.Fatalf("without the token: %d, asked %d", w.Code, asked)
@@ -70,8 +69,7 @@ func TestTheOwnerAloneRestartsSkalet(t *testing.T) {
 		t.Fatalf("a fetch from the launcher's own origin: %d, asked %d", w.Code, asked)
 	}
 	// A launcher that can't restart says there is no such thing.
-	none := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store,
-		SetLAN: func(context.Context, bool) error { return nil }, Door: func() string { return "" }})
+	none := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store})
 	if w := ask(none, http.MethodPost, RestartPath, ""); w.Code != http.StatusNotFound {
 		t.Fatalf("no restart: %d", w.Code)
 	}

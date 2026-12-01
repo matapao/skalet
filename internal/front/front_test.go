@@ -37,8 +37,8 @@ func open(t *testing.T, handler http.Handler) *Front {
 	t.Helper()
 	backend := httptest.NewServer(handler)
 	t.Cleanup(backend.Close)
-	f, err := Open(context.Background(), "test", "main", "owner", 0, &service{backend},
-		Options{Name: func() string { return "skalet-test" }, Hosts: func() []string { return nil }})
+	f, err := Open(context.Background(), "test", "main", "owner", Owner, 0, &service{backend},
+		Options{Name: func() string { return "skalet-test" }})
 	if err != nil {
 		t.Fatal(err)
 	}

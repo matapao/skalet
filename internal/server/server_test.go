@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -45,13 +44,20 @@ type running struct {
 
 func start(t *testing.T) *running {
 	t.Helper()
+	return startWith(t, nil)
+}
+
+// startWith runs a Skalet with the parts given: this build's own for nil.
+func startWith(t *testing.T, parts []*Part) *running {
+	t.Helper()
 	t.Setenv("SKALET_ACCOUNT_DIR", filepath.Join(t.TempDir(), "account"))
 	data := filepath.Join(t.TempDir(), "data")
 	out := &syncBuffer{}
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan *Server, 1)
 	done := make(chan error, 1)
-	go func() { done <- Run(ctx, Options{Data: data, PortSet: true, Out: out}, func(s *Server) { ready <- s }) }()
+	o := Options{Data: data, PortSet: true, Out: out, Parts: parts}
+	go func() { done <- Run(ctx, o, func(s *Server) { ready <- s }) }()
 	select {
 	case s := <-ready:
 		r := &running{server: s, out: out, data: data}
@@ -138,30 +144,8 @@ func TestTheLauncherRefusesOtherHostsAndOrigins(t *testing.T) {
 		t.Fatal("another host name was answered:", response.StatusCode)
 	}
 	other := map[string]string{"Origin": "http://127.0.0.1:4111"}
-	if response, _ := send(t, "POST", r.url("/api/settings"), `{"lan":true}`, other); response.StatusCode != 403 {
+	if response, _ := send(t, "POST", r.url("/api/settings"), `{"name":"skalet-x"}`, other); response.StatusCode != 403 {
 		t.Fatal("another origin changed the settings:", response.StatusCode)
-	}
-}
-
-func TestTheLANSwitchOpensAndClosesTheDoor(t *testing.T) {
-	r := start(t)
-	response, body := send(t, "POST", r.url("/api/settings"), `{"lan":true}`, nil)
-	if response.StatusCode != 200 || r.server.DoorPort() == 0 || !strings.Contains(body, `"door":"http://`) {
-		t.Fatal(response.StatusCode, body)
-	}
-	door := "http://127.0.0.1:" + strconv.Itoa(r.server.DoorPort())
-	if response, body := send(t, "GET", door+"/api/door", "", nil); response.StatusCode != 200 || !strings.Contains(body, `"apps":[]`) {
-		t.Fatal(response.StatusCode, body)
-	}
-	if response, _ := send(t, "POST", r.url("/api/settings"), `{"lan":false}`, nil); response.StatusCode != 200 {
-		t.Fatal(response.StatusCode)
-	}
-	if r.server.DoorPort() != 0 {
-		t.Fatal("the door stayed open")
-	}
-	saved, err := os.ReadFile(filepath.Join(r.data, "state", "settings.json")) // #nosec G304 -- the test's folder
-	if err != nil || !strings.Contains(string(saved), `"lan": false`) {
-		t.Fatal(string(saved), err)
 	}
 }
 
@@ -203,24 +187,5 @@ func TestStoppingReleasesTheFolder(t *testing.T) {
 	r.stop()
 	if _, err := os.Stat(filepath.Join(r.data, "service.json")); !os.IsNotExist(err) {
 		t.Fatal("the claim stayed after Skalet stopped")
-	}
-}
-
-func TestTheDoorAnswersItsOwnNetworkOnly(t *testing.T) {
-	r := start(t)
-	request := httptest.NewRequestWithContext(context.Background(), "GET", "/api/door", nil)
-	request.Host = "127.0.0.1:" + strconv.Itoa(r.server.DoorPort())
-	request.RemoteAddr = "8.8.8.8:5000"
-	recorder := httptest.NewRecorder()
-	r.server.Door.ServeHTTP(recorder, request)
-	if recorder.Code != 403 {
-		t.Fatal("a public address reached the door:", recorder.Code)
-	}
-	request.RemoteAddr = "192.168.1.20:5000"
-	request.Host = "evil.example"
-	recorder = httptest.NewRecorder()
-	r.server.Door.ServeHTTP(recorder, request)
-	if recorder.Code != 403 {
-		t.Fatal("another host name reached the door:", recorder.Code)
 	}
 }

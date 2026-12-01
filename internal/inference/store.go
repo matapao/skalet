@@ -1,3 +1,5 @@
+//go:build !first
+
 package inference
 
 import (
@@ -133,10 +135,16 @@ func (s *Store) save() error {
 	return files.WriteJSON(s.path, s.state)
 }
 
+// keyFile is the key of an endpoint the owner added, one private file each: a credential, so in the account folder,
+// never the data folder.
+func keyFile(account paths.Account, id string) string {
+	return filepath.Join(string(account), "inference", id+".key")
+}
+
 // key is an endpoint's key, or "" when it has none.
 func (s *Store) key(id string) string {
 	// #nosec G304 G703 -- the account folder's own file, named by an id Skalet made (ten hex digits, its schema's)
-	data, err := os.ReadFile(s.account.InferenceKey(id))
+	data, err := os.ReadFile(keyFile(s.account, id))
 	if err != nil {
 		return ""
 	}
@@ -146,7 +154,7 @@ func (s *Store) key(id string) string {
 // setKey keeps an endpoint's key in a private file of the account folder (0600, in a 0700 folder), or removes it
 // when key is "".
 func (s *Store) setKey(id, key string) error {
-	file := s.account.InferenceKey(id)
+	file := keyFile(s.account, id)
 	if key == "" {
 		// #nosec G703 -- the account folder's own file, named by an id Skalet made (ten hex digits, its schema's)
 		if err := os.Remove(file); err != nil && !errors.Is(err, os.ErrNotExist) {
