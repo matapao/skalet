@@ -7,6 +7,7 @@
 import { timingSafeEqual } from 'node:crypto';
 import { totalmem } from 'node:os';
 import { readInference, type RuntimeInference } from './inference.ts';
+import { StatusReporter, type AppStatus } from './status.ts';
 
 /** The runtimes a manifest may ask for: the programs that run agents, whose folders Skalet hands over. */
 export type RuntimeId = 'claude-code' | 'codex';
@@ -60,8 +61,13 @@ export type SkaletApp = {
   readonly platform: string;
   /** The computer's memory, in MB. */
   readonly memoryMB: number;
-  /** Spaces' local socket, when the manifest asks for Spaces. */
+  /** Skalet's local socket, which every app's service gets: to say how it is (status), and for its spaces when the
+   *  manifest asks for Spaces. */
   readonly spaces: SpacesSocket | undefined;
+  /** Says how the app is now, which the launcher shows as the dot on its box: its work in progress (busy: Working)
+   *  and what waits for the person (needs: Needs you, a question or an approval). What it leaves out is 0; where the
+   *  app runs on its own, it does nothing. */
+  status(status: AppStatus): void;
   /** Where the service listens for a listener of the manifest. */
   listen(listener: string): Listen;
   /** The address people open a listener at: its front's, its origin. */
@@ -154,6 +160,7 @@ function standaloneApp(given: Standalone): SkaletApp {
       return { host, port };
     },
     url: (name) => listener(name).url,
+    status: () => undefined,
     runtime: (runtime) => given.runtimes?.[runtime],
     inference: (runtime) => given.inference?.[runtime],
     audience: () => undefined,
@@ -183,6 +190,7 @@ export function skaletApp(env: NodeJS.ProcessEnv = process.env, standalone?: Sta
       : undefined;
   // Read as the app starts, so one Skalet didn't write as it does says so at once.
   const inference = readInference(env.SKALET_INFERENCE, env);
+  const reporter = new StatusReporter(spaces);
   return {
     inSkalet: true,
     id,
@@ -213,6 +221,7 @@ export function skaletApp(env: NodeJS.ProcessEnv = process.env, standalone?: Sta
       return home ? { home, program: env[names.program] || undefined } : undefined;
     },
     inference: (runtime) => inference[runtime],
+    status: (status) => reporter.report(status),
     audience(headers) {
       const proxy = header(headers, 'x-skalet-proxy');
       if (proxy === undefined || !same(proxy, token)) return undefined;

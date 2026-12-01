@@ -25,8 +25,9 @@ type LocalApps interface {
 	App(id string) (App, bool)
 	// Link is a listener's address for other devices, with its join path.
 	Link(app, listener string) string
-	// Busy records an app's work in progress, which the desktop shell asks about before it quits.
-	Busy(app string, n int)
+	// Status records what an app says of itself (app.status): its work in progress, which the desktop shell asks about
+	// before it quits, and what waits for the person; the launcher shows both as the app's dot.
+	Status(app string, busy, needs int)
 }
 
 // Local is the local socket app services reach Spaces by: a Unix socket in the account folder's run/, or loopback
@@ -110,6 +111,8 @@ type localConn struct {
 	gone atomic.Bool
 	app  string
 	p    atomic.Pointer[provider]
+	// reported is whether the app said how it is (app.status) on this connection, which it then takes back as it ends.
+	reported atomic.Bool
 }
 
 // send queues a line for the app; false once the connection is gone. An app that doesn't read its socket loses it.
@@ -156,9 +159,14 @@ func (l *Local) serve(ctx context.Context, conn net.Conn) {
 	var requests sync.WaitGroup
 	defer func() {
 		requests.Wait()
-		if p := c.p.Load(); p != nil {
+		p := c.p.Load()
+		if p != nil {
 			l.k.lost(p)
-			l.apps.Busy(c.app, 0)
+		}
+		// What the app said of itself ends with the connection that said it: nothing is left working, or waiting for
+		// the person, after the service that reported it is gone.
+		if p != nil || c.reported.Load() {
+			l.apps.Status(c.app, 0, 0)
 		}
 		c.drop()
 		<-done
@@ -279,11 +287,16 @@ func (l *Local) handle(ctx context.Context, c *localConn, m *jsonrpc.Message) (a
 		}
 		return list, nil
 	case "app.status":
+		if _, err := schemas.Parse("app-status", m.Params); err != nil {
+			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, err.Error())
+		}
 		var p struct {
-			Busy int `json:"busy"`
+			Busy  int `json:"busy"`
+			Needs int `json:"needs"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
-		l.apps.Busy(c.app, max(p.Busy, 0))
+		c.reported.Store(true)
+		l.apps.Status(c.app, min(p.Busy, StatusMost), min(p.Needs, StatusMost))
 		return map[string]any{}, nil
 	}
 	space, failure := l.spaceOf(c, m.Params)

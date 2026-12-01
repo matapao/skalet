@@ -103,7 +103,7 @@ type local struct{ a *app }
 
 func (l local) App(id string) (spaces.App, bool) { return l.a.Lookup(id) }
 func (l local) Link(_, listener string) string   { return l.a.link(listener) }
-func (l local) Busy(string, int)                 {}
+func (l local) Status(string, int, int)          {}
 
 // Run serves Spaces for the app until ctx ends.
 func Run(ctx context.Context, o Options) error {

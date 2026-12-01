@@ -22,6 +22,11 @@ type Limits struct {
 	AgentInterval     time.Duration // how often an agent hears of a new state, at most
 }
 
+// StatusMost is the largest count an app reports of its work in progress or of what waits for the person
+// (app.status, schemas/app-status.schema.json): a number to show on its dot, never a queue, and a thousand is more than
+// anyone reads at a glance.
+const StatusMost = 1000
+
 // Caps are Skalet's own, over every app's declarations.
 var Caps = Limits{Participants: 64, Observers: 16, JSONBytes: 64 << 10, BinaryBytes: 1 << 20, MessagesPerSecond: 240,
 	Grace: 10 * time.Minute, AgentInterval: time.Second}

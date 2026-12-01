@@ -291,11 +291,18 @@ func (a *App) answers(ctx context.Context, client *http.Client, address, health 
 
 // exited follows a process that ended: stopped by the owner, or a crash, restarted after a while.
 func (a *App) exited(ctx context.Context, proc *process) {
+	ended := false
+	defer func() {
+		if ended { // what the app said of itself ends with it; after a.mu, as the manager's lock is taken alone
+			a.m.SetStatus(a.Manifest.ID, Status{})
+		}
+	}()
 	a.mu.Lock()
 	defer a.mu.Unlock()
 	if a.proc != proc {
 		return
 	}
+	ended = true
 	a.proc, a.backends = nil, nil
 	if a.state == Stopping {
 		a.state = Stopped // Stop notes it

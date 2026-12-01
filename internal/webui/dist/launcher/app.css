@@ -10,6 +10,8 @@
   --accent-ink: #ffffff;
   --danger: #b23b2a;
   --ok: #2f9e6b;
+  --working: #d18f0f;
+  --attention: #2f6fd6;
   --shadow: 0 1px 2px rgb(16 24 20 / 0.05), 0 6px 20px rgb(16 24 20 / 0.06);
   font-family:
     ui-sans-serif,
@@ -29,6 +31,8 @@
     --accent-ink: #0d1412;
     --danger: #f08a78;
     --ok: #5fd39c;
+    --working: #f2b43c;
+    --attention: #78a9ff;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.3);
   }
 }
@@ -349,6 +353,23 @@ footer {
   box-shadow: 0 0 0 3px var(--paper);
   z-index: 1;
   pointer-events: none;
+}
+.dot.working {
+  background: var(--working);
+  animation: working 1.2s ease-in-out infinite;
+}
+.dot.needs {
+  background: var(--attention);
+}
+@keyframes working {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dot.working {
+    animation: none;
+  }
 }
 .more {
   position: absolute;
