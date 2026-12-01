@@ -167,7 +167,7 @@ init_define_SKALET_CLAUDE_SDK();
 // ../core/dist/runtime/agents.js
 init_define_SKALET_CLAUDE_SDK();
 import { mkdirSync as mkdirSync3, readFileSync as readFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import path10 from "node:path";
+import path11 from "node:path";
 
 // ../core/dist/limits.js
 init_define_SKALET_CLAUDE_SDK();
@@ -422,10 +422,10 @@ function mergeDefs(...defs) {
 function cloneDef(schema) {
   return mergeDefs(schema._zod.def);
 }
-function getElementAtPath(obj, path11) {
-  if (!path11)
+function getElementAtPath(obj, path12) {
+  if (!path12)
     return obj;
-  return path11.reduce((acc, key) => acc?.[key], obj);
+  return path12.reduce((acc, key) => acc?.[key], obj);
 }
 function promiseAllObject(promisesObj) {
   const keys = Object.keys(promisesObj);
@@ -765,11 +765,11 @@ function explicitlyAborted(x, startIndex = 0) {
   }
   return false;
 }
-function prefixIssues(path11, issues) {
+function prefixIssues(path12, issues) {
   return issues.map((iss) => {
     var _a3;
     (_a3 = iss).path ?? (_a3.path = []);
-    iss.path.unshift(path11);
+    iss.path.unshift(path12);
     return iss;
   });
 }
@@ -1231,16 +1231,16 @@ function flattenError(error2, mapper = (issue2) => issue2.message) {
 }
 function formatError(error2, mapper = (issue2) => issue2.message) {
   const fieldErrors = { _errors: [] };
-  const processError = (error3, path11 = []) => {
+  const processError = (error3, path12 = []) => {
     for (const issue2 of error3.issues) {
       if (issue2.code === "invalid_union" && issue2.errors.length) {
-        issue2.errors.map((issues) => processError({ issues }, [...path11, ...issue2.path]));
+        issue2.errors.map((issues) => processError({ issues }, [...path12, ...issue2.path]));
       } else if (issue2.code === "invalid_key") {
-        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
       } else if (issue2.code === "invalid_element") {
-        processError({ issues: issue2.issues }, [...path11, ...issue2.path]);
+        processError({ issues: issue2.issues }, [...path12, ...issue2.path]);
       } else {
-        const fullpath = [...path11, ...issue2.path];
+        const fullpath = [...path12, ...issue2.path];
         if (fullpath.length === 0) {
           fieldErrors._errors.push(mapper(issue2));
         } else {
@@ -6683,6 +6683,18 @@ var runtimeLimits = {
   commandChars: 160,
   searchChars: 80,
   helperChars: 200,
+  /**
+   * A tool's name as a host is given it, on one line: an MCP tool's whole `mcp__<server>__<tool>` (each part within
+   * the 64 characters a model's tool name has), or the type of an item a newer Codex adds.
+   */
+  toolNameChars: 160,
+  /** A file's path as a host shows it while it is written: its end, which names the file, past any deep folders. */
+  shownPathChars: 200,
+  /**
+   * How much of a write's input, as Claude Code streams it, is read for its file's path before the call is whole: the
+   * path is its first key, so it is whole long before this; the content after it is never kept.
+   */
+  inputProbeChars: 8192,
   /** Why an agent asks before it acts, in its own words, as a host is given it. */
   reasonChars: 1e3,
   /**
@@ -6788,12 +6800,251 @@ function questionFields(input) {
   });
 }
 
+// ../core/dist/runtime/progress.js
+init_define_SKALET_CLAUDE_SDK();
+import { realpathSync as realpathSync2 } from "node:fs";
+import path2 from "node:path";
+
+// ../core/dist/runtime/sandbox/places.js
+init_define_SKALET_CLAUDE_SDK();
+import { lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { chmod, lstat, readdir, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+var AGENT_SETTINGS = [".codex", ".agents", ".claude", ".mcp.json"];
+function inside(folder2, file) {
+  const rel = path.relative(folder2, file);
+  return rel === "" || rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
+}
+function outside(file, folder2) {
+  const out = (dir) => !inside(dir, path.resolve(dir, file));
+  try {
+    return out(path.resolve(folder2)) && out(realpathSync(folder2));
+  } catch {
+    return true;
+  }
+}
+var SCRATCH = ".core";
+function scratchFor(folder2) {
+  const parent = path.resolve(folder2, SCRATCH);
+  mkdirSync(parent, { recursive: true });
+  const leadsOutside = () => new Error(`${parent} leads outside the run's folder: a run's scratch is made only inside it`);
+  if (!lstatSync(parent).isDirectory())
+    throw leadsOutside();
+  const root = mkdtempSync(path.join(parent, "run-"));
+  if (!inside(realpathSync(folder2), realpathSync(root))) {
+    rmdirSync(root);
+    throw leadsOutside();
+  }
+  const tmp = path.join(root, "tmp");
+  let short;
+  try {
+    writeFileSync(path.join(root, ".gitignore"), "*\n");
+    short = process.platform === "win32" ? tmp : mkdtempSync(path.join(realpathSync("/tmp"), "core-"));
+    const scratch = { root, tmp, home: path.join(root, "home"), cache: path.join(root, "cache"), short };
+    for (const dir of [scratch.tmp, scratch.home, scratch.cache])
+      mkdirSync(dir);
+    return scratch;
+  } catch (err) {
+    for (const made of [root, short])
+      if (made)
+        rmSync(made, { recursive: true, force: true });
+    try {
+      rmdirSync(parent);
+    } catch {
+    }
+    throw err;
+  }
+}
+async function removeScratch(scratch) {
+  await removeFolder(scratch.root);
+  await removeFolder(scratch.short);
+  try {
+    rmdirSync(path.dirname(scratch.root));
+  } catch {
+  }
+}
+async function removeFolder(dir) {
+  try {
+    await rm(dir, { recursive: true, force: true });
+  } catch {
+    try {
+      await makeWritable(dir);
+      await rm(dir, { recursive: true, force: true });
+    } catch {
+    }
+  }
+}
+async function makeWritable(dir) {
+  if (!(await lstat(dir)).isDirectory())
+    return;
+  await chmod(dir, 448);
+  for (const entry of await readdir(dir, { withFileTypes: true })) {
+    if (entry.isDirectory())
+      await makeWritable(path.join(dir, entry.name));
+  }
+}
+var MACOS_DATA = "/System/Volumes/Data";
+function realFolder(dir) {
+  try {
+    const real = realpathSync.native(dir);
+    if (!statSync(real).isDirectory())
+      return null;
+    if (process.platform !== "darwin" || !real.startsWith(`${MACOS_DATA}/`))
+      return real;
+    const named = real.slice(MACOS_DATA.length);
+    return sameFolder(real, named) ? named : real;
+  } catch {
+    return null;
+  }
+}
+function sameFolder(a, b) {
+  try {
+    const [one, other] = [statSync(a, { bigint: true }), statSync(b, { bigint: true })];
+    return one.dev === other.dev && one.ino === other.ino;
+  } catch {
+    return false;
+  }
+}
+var canonical = (place) => realFolder(place) ?? path.resolve(place);
+var namesOf = (place) => process.platform === "darwin" ? [place, MACOS_DATA + place] : [place];
+var MACOS_USER_FOLDER = /^\/private\/var\/folders\/[^/]+\/[^/]+$/;
+function systemTemps() {
+  const own2 = realFolder(os.tmpdir());
+  const named = {
+    darwin: [own2 && MACOS_USER_FOLDER.test(path.dirname(own2)) ? path.dirname(own2) : own2, "/tmp", "/var/tmp"],
+    linux: [own2, "/tmp", "/var/tmp", "/dev/shm", process.env.XDG_RUNTIME_DIR],
+    win32: [own2]
+  };
+  const out = /* @__PURE__ */ new Set();
+  for (const dir of named[process.platform] ?? [own2, "/tmp", "/var/tmp"]) {
+    const real = dir ? realFolder(dir) : null;
+    if (real)
+      out.add(real);
+  }
+  return [...out];
+}
+var PATTERN = /[*?[\]]/;
+function unfitFolder(folder2, agentHomes = [], as = "work in") {
+  const real = canonical(folder2);
+  if (PATTERN.test(real))
+    return `A run can't ${as} ${real}: its path holds * ? [ or ], which the agents' sandboxes take as a pattern`;
+  const settings = real.split(path.sep).find((name) => AGENT_SETTINGS.includes(name));
+  if (settings)
+    return `A run can't ${as} ${real}: it is in ${settings}, the settings of an agent the core runs, which no run may change`;
+  const shared = [canonical(os.homedir()), ...systemTemps(), canonical(os.tmpdir())].flatMap(namesOf);
+  const held = shared.find((place) => inside(real, place));
+  if (held)
+    return `A run can't ${as} ${real}: it holds ${held}, which no run may reach`;
+  for (const home2 of agentHomes.map(canonical).flatMap(namesOf)) {
+    if (inside(real, home2))
+      return `A run can't ${as} ${real}: it holds ${home2}, the agent's own home, which no run may reach`;
+    if (inside(home2, real))
+      return `A run can't ${as} ${real}: it is in ${home2}, the agent's own home, which no run may reach`;
+  }
+  return null;
+}
+function homeTools(pathVariable, home2) {
+  const out = /* @__PURE__ */ new Set();
+  for (const entry of pathVariable.split(path.delimiter)) {
+    const dir = path.isAbsolute(entry) ? realFolder(entry) : null;
+    if (!dir || dir === home2 || !inside(home2, dir))
+      continue;
+    out.add(dir);
+    for (const linked of linkedTools(dir, home2))
+      out.add(linked);
+  }
+  return [...out];
+}
+function isProgram(file) {
+  try {
+    const stat = statSync(file);
+    return stat.isFile() && (stat.mode & 64) !== 0;
+  } catch {
+    return false;
+  }
+}
+function linkedTools(dir, home2) {
+  const out = [];
+  let names = [];
+  try {
+    names = readdirSync(dir);
+  } catch {
+    return out;
+  }
+  for (const name of names) {
+    const file = path.join(dir, name);
+    let real;
+    try {
+      if (!lstatSync(file).isSymbolicLink())
+        continue;
+      real = realpathSync.native(file);
+    } catch {
+      continue;
+    }
+    const folder2 = realFolder(path.dirname(real));
+    if (!folder2 || !isProgram(real) || folder2 === home2 || !inside(home2, folder2))
+      continue;
+    out.push(folder2);
+    const holder = path.dirname(folder2);
+    if (path.basename(folder2) === "bin" && holder !== home2 && path.dirname(holder) !== home2)
+      out.push(holder);
+  }
+  return out;
+}
+function placesFor(o) {
+  const home2 = canonical(os.homedir());
+  return {
+    folder: canonical(o.folder),
+    scratch: o.scratch,
+    temps: systemTemps(),
+    home: home2,
+    agentHomes: o.agentHomes.map(canonical),
+    tools: homeTools(o.path, home2),
+    readable: o.readable.map(canonical),
+    hidden: o.hidden
+  };
+}
+
+// ../core/dist/runtime/progress.js
+var UNSEEN = /[\p{Cc}\p{Cf}]/gu;
+var shownName = (name) => name.replace(UNSEEN, "").slice(0, runtimeLimits.toolNameChars);
+function shownPath(file, cwd) {
+  const full = path2.resolve(cwd, file);
+  const from = outside(full, cwd) ? [] : [path2.resolve(cwd), realFolder2(cwd)];
+  const inside2 = from.map((folder2) => path2.relative(folder2, full)).find((rel) => rel !== "" && !rel.startsWith("..") && !path2.isAbsolute(rel));
+  return (inside2 ?? path2.basename(full)).replace(UNSEEN, "").slice(-runtimeLimits.shownPathChars);
+}
+function realFolder2(folder2) {
+  try {
+    return realpathSync2(folder2);
+  } catch {
+    return path2.resolve(folder2);
+  }
+}
+var withValues = (settings) => settings.filter((s) => s.value !== "");
+function stretches(send) {
+  let thinking = false;
+  return {
+    say(p) {
+      thinking = false;
+      send(p);
+    },
+    think() {
+      if (thinking)
+        return;
+      thinking = true;
+      send({ type: "thinking" });
+    }
+  };
+}
+
 // ../core/dist/runtime/runtime.js
 init_define_SKALET_CLAUDE_SDK();
 import { randomUUID } from "node:crypto";
 import { mkdtempSync as mkdtempSync2 } from "node:fs";
 import os4 from "node:os";
-import path5 from "node:path";
+import path6 from "node:path";
 import { pathToFileURL } from "node:url";
 
 // ../core/dist/runtime/clock.js
@@ -7123,238 +7374,35 @@ function startLogin(program, args, env2, shown) {
 // ../core/dist/runtime/programs.js
 init_define_SKALET_CLAUDE_SDK();
 import { execFile as execFile2 } from "node:child_process";
-import { mkdirSync as mkdirSync2, readFileSync, realpathSync as realpathSync2, renameSync, statSync as statSync2, writeFileSync as writeFileSync2 } from "node:fs";
+import { mkdirSync as mkdirSync2, readFileSync, realpathSync as realpathSync3, renameSync, statSync as statSync2, writeFileSync as writeFileSync2 } from "node:fs";
 import { createRequire } from "node:module";
 import os2 from "node:os";
-import path2 from "node:path";
-
-// ../core/dist/runtime/sandbox/places.js
-init_define_SKALET_CLAUDE_SDK();
-import { lstatSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
-import { chmod, lstat, readdir, rm } from "node:fs/promises";
-import os from "node:os";
-import path from "node:path";
-var AGENT_SETTINGS = [".codex", ".agents", ".claude", ".mcp.json"];
-function inside(folder2, file) {
-  const rel = path.relative(folder2, file);
-  return rel === "" || rel !== ".." && !rel.startsWith(`..${path.sep}`) && !path.isAbsolute(rel);
-}
-function outside(file, folder2) {
-  const out = (dir) => !inside(dir, path.resolve(dir, file));
-  try {
-    return out(path.resolve(folder2)) && out(realpathSync(folder2));
-  } catch {
-    return true;
-  }
-}
-var SCRATCH = ".core";
-function scratchFor(folder2) {
-  const parent = path.resolve(folder2, SCRATCH);
-  mkdirSync(parent, { recursive: true });
-  const leadsOutside = () => new Error(`${parent} leads outside the run's folder: a run's scratch is made only inside it`);
-  if (!lstatSync(parent).isDirectory())
-    throw leadsOutside();
-  const root = mkdtempSync(path.join(parent, "run-"));
-  if (!inside(realpathSync(folder2), realpathSync(root))) {
-    rmdirSync(root);
-    throw leadsOutside();
-  }
-  const tmp = path.join(root, "tmp");
-  let short;
-  try {
-    writeFileSync(path.join(root, ".gitignore"), "*\n");
-    short = process.platform === "win32" ? tmp : mkdtempSync(path.join(realpathSync("/tmp"), "core-"));
-    const scratch = { root, tmp, home: path.join(root, "home"), cache: path.join(root, "cache"), short };
-    for (const dir of [scratch.tmp, scratch.home, scratch.cache])
-      mkdirSync(dir);
-    return scratch;
-  } catch (err) {
-    for (const made of [root, short])
-      if (made)
-        rmSync(made, { recursive: true, force: true });
-    try {
-      rmdirSync(parent);
-    } catch {
-    }
-    throw err;
-  }
-}
-async function removeScratch(scratch) {
-  await removeFolder(scratch.root);
-  await removeFolder(scratch.short);
-  try {
-    rmdirSync(path.dirname(scratch.root));
-  } catch {
-  }
-}
-async function removeFolder(dir) {
-  try {
-    await rm(dir, { recursive: true, force: true });
-  } catch {
-    try {
-      await makeWritable(dir);
-      await rm(dir, { recursive: true, force: true });
-    } catch {
-    }
-  }
-}
-async function makeWritable(dir) {
-  if (!(await lstat(dir)).isDirectory())
-    return;
-  await chmod(dir, 448);
-  for (const entry of await readdir(dir, { withFileTypes: true })) {
-    if (entry.isDirectory())
-      await makeWritable(path.join(dir, entry.name));
-  }
-}
-var MACOS_DATA = "/System/Volumes/Data";
-function realFolder(dir) {
-  try {
-    const real = realpathSync.native(dir);
-    if (!statSync(real).isDirectory())
-      return null;
-    if (process.platform !== "darwin" || !real.startsWith(`${MACOS_DATA}/`))
-      return real;
-    const named = real.slice(MACOS_DATA.length);
-    return sameFolder(real, named) ? named : real;
-  } catch {
-    return null;
-  }
-}
-function sameFolder(a, b) {
-  try {
-    const [one, other] = [statSync(a, { bigint: true }), statSync(b, { bigint: true })];
-    return one.dev === other.dev && one.ino === other.ino;
-  } catch {
-    return false;
-  }
-}
-var canonical = (place) => realFolder(place) ?? path.resolve(place);
-var namesOf = (place) => process.platform === "darwin" ? [place, MACOS_DATA + place] : [place];
-var MACOS_USER_FOLDER = /^\/private\/var\/folders\/[^/]+\/[^/]+$/;
-function systemTemps() {
-  const own2 = realFolder(os.tmpdir());
-  const named = {
-    darwin: [own2 && MACOS_USER_FOLDER.test(path.dirname(own2)) ? path.dirname(own2) : own2, "/tmp", "/var/tmp"],
-    linux: [own2, "/tmp", "/var/tmp", "/dev/shm", process.env.XDG_RUNTIME_DIR],
-    win32: [own2]
-  };
-  const out = /* @__PURE__ */ new Set();
-  for (const dir of named[process.platform] ?? [own2, "/tmp", "/var/tmp"]) {
-    const real = dir ? realFolder(dir) : null;
-    if (real)
-      out.add(real);
-  }
-  return [...out];
-}
-var PATTERN = /[*?[\]]/;
-function unfitFolder(folder2, agentHomes = [], as = "work in") {
-  const real = canonical(folder2);
-  if (PATTERN.test(real))
-    return `A run can't ${as} ${real}: its path holds * ? [ or ], which the agents' sandboxes take as a pattern`;
-  const settings = real.split(path.sep).find((name) => AGENT_SETTINGS.includes(name));
-  if (settings)
-    return `A run can't ${as} ${real}: it is in ${settings}, the settings of an agent the core runs, which no run may change`;
-  const shared = [canonical(os.homedir()), ...systemTemps(), canonical(os.tmpdir())].flatMap(namesOf);
-  const held = shared.find((place) => inside(real, place));
-  if (held)
-    return `A run can't ${as} ${real}: it holds ${held}, which no run may reach`;
-  for (const home2 of agentHomes.map(canonical).flatMap(namesOf)) {
-    if (inside(real, home2))
-      return `A run can't ${as} ${real}: it holds ${home2}, the agent's own home, which no run may reach`;
-    if (inside(home2, real))
-      return `A run can't ${as} ${real}: it is in ${home2}, the agent's own home, which no run may reach`;
-  }
-  return null;
-}
-function homeTools(pathVariable, home2) {
-  const out = /* @__PURE__ */ new Set();
-  for (const entry of pathVariable.split(path.delimiter)) {
-    const dir = path.isAbsolute(entry) ? realFolder(entry) : null;
-    if (!dir || dir === home2 || !inside(home2, dir))
-      continue;
-    out.add(dir);
-    for (const linked of linkedTools(dir, home2))
-      out.add(linked);
-  }
-  return [...out];
-}
-function isProgram(file) {
-  try {
-    const stat = statSync(file);
-    return stat.isFile() && (stat.mode & 64) !== 0;
-  } catch {
-    return false;
-  }
-}
-function linkedTools(dir, home2) {
-  const out = [];
-  let names = [];
-  try {
-    names = readdirSync(dir);
-  } catch {
-    return out;
-  }
-  for (const name of names) {
-    const file = path.join(dir, name);
-    let real;
-    try {
-      if (!lstatSync(file).isSymbolicLink())
-        continue;
-      real = realpathSync.native(file);
-    } catch {
-      continue;
-    }
-    const folder2 = realFolder(path.dirname(real));
-    if (!folder2 || !isProgram(real) || folder2 === home2 || !inside(home2, folder2))
-      continue;
-    out.push(folder2);
-    const holder = path.dirname(folder2);
-    if (path.basename(folder2) === "bin" && holder !== home2 && path.dirname(holder) !== home2)
-      out.push(holder);
-  }
-  return out;
-}
-function placesFor(o) {
-  const home2 = canonical(os.homedir());
-  return {
-    folder: canonical(o.folder),
-    scratch: o.scratch,
-    temps: systemTemps(),
-    home: home2,
-    agentHomes: o.agentHomes.map(canonical),
-    tools: homeTools(o.path, home2),
-    readable: o.readable.map(canonical),
-    hidden: o.hidden
-  };
-}
-
-// ../core/dist/runtime/programs.js
+import path3 from "node:path";
 var isWin2 = process.platform === "win32";
 var home = os2.homedir();
 var unixPlaces = (p) => [
-  path2.join(home, ".local", "bin", p),
+  path3.join(home, ".local", "bin", p),
   `/opt/homebrew/bin/${p}`,
   `/usr/local/bin/${p}`,
   `/home/linuxbrew/.linuxbrew/bin/${p}`
 ];
-var npmShim = (p) => path2.join(process.env.APPDATA ?? path2.join(home, "AppData", "Roaming"), "npm", `${p}.cmd`);
-var localAppData = process.env.LOCALAPPDATA ?? path2.join(home, "AppData", "Local");
+var npmShim = (p) => path3.join(process.env.APPDATA ?? path3.join(home, "AppData", "Roaming"), "npm", `${p}.cmd`);
+var localAppData = process.env.LOCALAPPDATA ?? path3.join(home, "AppData", "Local");
 var PROGRAMS = {
   claude: {
     name: "Claude Code",
     version: /\(Claude Code\)/i,
-    places: isWin2 ? [path2.join(home, ".local", "bin", "claude.exe"), npmShim("claude")] : unixPlaces("claude")
+    places: isWin2 ? [path3.join(home, ".local", "bin", "claude.exe"), npmShim("claude")] : unixPlaces("claude")
   },
   codex: {
     name: "Codex",
     version: /^codex(-cli)?\s+\d/im,
-    places: isWin2 ? [path2.join(localAppData, "Programs", "OpenAI", "Codex", "bin", "codex.exe"), npmShim("codex")] : unixPlaces("codex")
+    places: isWin2 ? [path3.join(localAppData, "Programs", "OpenAI", "Codex", "bin", "codex.exe"), npmShim("codex")] : unixPlaces("codex")
   }
 };
 function onPath(name) {
   const exts = isWin2 ? [".exe", ".cmd", ""] : [""];
-  return (process.env.PATH ?? "").split(path2.delimiter).filter((dir) => path2.isAbsolute(dir)).flatMap((dir) => exts.map((e) => path2.join(dir, name + e)));
+  return (process.env.PATH ?? "").split(path3.delimiter).filter((dir) => path3.isAbsolute(dir)).flatMap((dir) => exts.map((e) => path3.join(dir, name + e)));
 }
 function isFile(file) {
   try {
@@ -7369,10 +7417,10 @@ function findProgram(program, chosen) {
 function realProgram(file) {
   try {
     if (!isWin2 || !/\.(cmd|bat)$/i.test(file))
-      return realpathSync2(file);
+      return realpathSync3(file);
     const targets = [...readFileSync(file, "utf8").matchAll(/"%~?dp0%?\\([^"]+)"/gi)].flatMap(([, target]) => target === void 0 || /(^|\\)node(\.exe)?$/i.test(target) ? [] : [target]);
     const last = targets.at(-1);
-    return last === void 0 ? file : path2.win32.join(path2.win32.dirname(file), last);
+    return last === void 0 ? file : path3.win32.join(path3.win32.dirname(file), last);
   } catch {
     return file;
   }
@@ -7391,11 +7439,11 @@ function codexProgram(file) {
   const target = CODEX_TARGETS[platform];
   if (!/\.[cm]?js$/i.test(real) || !target)
     return { program: real, path: [] };
-  const root = path2.join(vendorOf(real, platform), target);
+  const root = path3.join(vendorOf(real, platform), target);
   const exe = isWin2 ? "codex.exe" : "codex";
   const layouts = [
-    [path2.join(root, "bin", exe), path2.join(root, "codex-path")],
-    [path2.join(root, "codex", exe), path2.join(root, "path")]
+    [path3.join(root, "bin", exe), path3.join(root, "codex-path")],
+    [path3.join(root, "codex", exe), path3.join(root, "path")]
   ];
   for (const [program, helpers] of layouts) {
     if (isFile(program))
@@ -7405,9 +7453,9 @@ function codexProgram(file) {
 }
 function vendorOf(wrapper, platform) {
   try {
-    return path2.join(path2.dirname(createRequire(wrapper).resolve(`@openai/codex-${platform}/package.json`)), "vendor");
+    return path3.join(path3.dirname(createRequire(wrapper).resolve(`@openai/codex-${platform}/package.json`)), "vendor");
   } catch {
-    return path2.join(path2.dirname(wrapper), "..", "vendor");
+    return path3.join(path3.dirname(wrapper), "..", "vendor");
   }
 }
 var VALUES = "CORE_VALUE_";
@@ -7494,7 +7542,7 @@ function runEnv(add, host, places) {
     TMP: places.scratch.tmp,
     TEMP: places.scratch.tmp,
     XDG_CACHE_HOME: places.scratch.cache,
-    npm_config_cache: path2.join(places.scratch.cache, "npm")
+    npm_config_cache: path3.join(places.scratch.cache, "npm")
   };
   const env2 = withAdded(host.mark({ ...kept, ...own2 }), add);
   env2.PATH = fullPath(env2.PATH ?? "");
@@ -7502,8 +7550,8 @@ function runEnv(add, host, places) {
 }
 var SYSTEM_PATH = isWin2 ? "C:\\Windows\\System32;C:\\Windows" : "/usr/bin:/bin:/usr/sbin:/sbin";
 function fullPath(value) {
-  const dirs = value.split(path2.delimiter).filter((dir) => path2.isAbsolute(dir));
-  return dirs.length ? dirs.join(path2.delimiter) : SYSTEM_PATH;
+  const dirs = value.split(path3.delimiter).filter((dir) => path3.isAbsolute(dir));
+  return dirs.length ? dirs.join(path3.delimiter) : SYSTEM_PATH;
 }
 function runForOutput(file, args, env2, anyExit = false) {
   return new Promise((resolve) => {
@@ -7516,7 +7564,7 @@ init_define_SKALET_CLAUDE_SDK();
 import { execFile as execFile3 } from "node:child_process";
 import { lstat as lstat2, readdir as readdir2, realpath, rm as rm2, unlink } from "node:fs/promises";
 import os3 from "node:os";
-import path3 from "node:path";
+import path4 from "node:path";
 
 // ../core/dist/runtime/types.js
 init_define_SKALET_CLAUDE_SDK();
@@ -7550,19 +7598,19 @@ async function lstatOf(file) {
   }
 }
 async function realPath(folder2) {
-  const resolved = path3.resolve(folder2);
+  const resolved = path4.resolve(folder2);
   try {
     return await realpath(resolved);
   } catch (err) {
-    const parent = path3.dirname(resolved);
+    const parent = path4.dirname(resolved);
     if (!isMissing(err) || parent === resolved)
       return resolved;
-    return path3.join(await realPath(parent), path3.basename(resolved));
+    return path4.join(await realPath(parent), path4.basename(resolved));
   }
 }
 async function homeOf(agent, env2) {
   const person = (process.platform === "win32" ? env2.USERPROFILE : env2.HOME) || os3.homedir();
-  const named = env2[agent.homeVariable] || path3.join(person, agent.sessions.home);
+  const named = env2[agent.homeVariable] || path4.join(person, agent.sessions.home);
   try {
     const home2 = await realpath(named);
     return (await lstat2(home2)).isDirectory() ? home2 : null;
@@ -7575,7 +7623,7 @@ async function homeOf(agent, env2) {
 async function folderIn(home2, names) {
   let folder2 = home2;
   for (const name of names) {
-    folder2 = path3.join(folder2, name);
+    folder2 = path4.join(folder2, name);
     const stat = await lstatOf(folder2);
     if (!stat?.isDirectory())
       return null;
@@ -7594,7 +7642,7 @@ async function entriesOf(folder2) {
 async function ownIn(folder2, depth, own2) {
   const found = [];
   for (const entry of await entriesOf(folder2)) {
-    const file = path3.join(folder2, entry.name);
+    const file = path4.join(folder2, entry.name);
     if (own2(entry.name)) {
       if (entry.isFile() || entry.isDirectory())
         found.push(file);
@@ -7605,7 +7653,7 @@ async function ownIn(folder2, depth, own2) {
   return found;
 }
 async function removeOne(file) {
-  const folder2 = path3.dirname(file);
+  const folder2 = path4.dirname(file);
   try {
     if (await realpath(folder2) !== folder2)
       return false;
@@ -7677,7 +7725,7 @@ async function removeSession(agent, session, env2) {
 // ../core/dist/runtime/setup.js
 init_define_SKALET_CLAUDE_SDK();
 import { existsSync } from "node:fs";
-import path4 from "node:path";
+import path5 from "node:path";
 var SERVER_NAME = /^[A-Za-z0-9_-]+$/;
 function misnamed(servers) {
   const seen = /* @__PURE__ */ new Set();
@@ -7713,7 +7761,7 @@ function setUp(agent, found, spec, host) {
     if (unfit)
       return unfit;
     scratch = scratchFor(spec.cwd);
-    const runPath = [...started.path, process.env.PATH ?? ""].join(path4.delimiter);
+    const runPath = [...started.path, process.env.PATH ?? ""].join(path5.delimiter);
     const places = placesFor({
       folder: spec.cwd,
       scratch,
@@ -7857,7 +7905,7 @@ var AgentRuntime = class {
       return { ok: false, checkedAt, program: found, detail: `${named} ${features}.` };
     if (!deep)
       return { ok: true, checkedAt, program: found, detail: `${named} (not yet test-run)` };
-    const folder2 = mkdtempSync2(path5.join(os4.tmpdir(), "core-test-run-"));
+    const folder2 = mkdtempSync2(path6.join(os4.tmpdir(), "core-test-run-"));
     try {
       const test = {
         cwd: folder2,
@@ -7939,7 +7987,7 @@ var AgentRuntime = class {
     const progress = (p) => {
       if (p.type !== "file")
         return onProgress(p);
-      const file = path5.resolve(spec.cwd, p.file);
+      const file = path6.resolve(spec.cwd, p.file);
       if (!inside(places.scratch.root, file))
         onProgress({ type: "file", file });
     };
@@ -8015,6 +8063,7 @@ var AgentRuntime = class {
 var WRITE_TOOLS = /* @__PURE__ */ new Set(["Write", "Edit", "NotebookEdit"]);
 var HELPER_TOOLS = /* @__PURE__ */ new Set(["Task", "Agent"]);
 var FILE_KEYS = ["file_path", "notebook_path"];
+var FILE_IN_JSON = /"(?:file_path|notebook_path)"\s*:\s*("(?:[^"\\]|\\.)*")/;
 var SUMMARIES = [
   ["command", (n, v) => `${n}: ${v.slice(0, runtimeLimits.commandChars)}`],
   ["pattern", (n, v) => `${n} "${v.slice(0, runtimeLimits.searchChars)}"`],
@@ -8040,10 +8089,18 @@ var OPTIONS = [
 ];
 var DECLINED = "The person declined this.";
 var UNANSWERED = "No one answered this.";
-var UNSEEN = new RegExp("[^\\P{Cc}\\n\\t]|\\p{Cf}", "gu");
+var UNSEEN2 = new RegExp("[^\\P{Cc}\\n\\t]|\\p{Cf}", "gu");
 function plainText(text, chars) {
-  const plain = stripVTControlCharacters2(text ?? "").replace(UNSEEN, "").trim().slice(0, chars);
+  const plain = stripVTControlCharacters2(text ?? "").replace(UNSEEN2, "").trim().slice(0, chars);
   return plain || void 0;
+}
+function jsonString(quoted) {
+  try {
+    const value = JSON.parse(quoted);
+    return typeof value === "string" ? value : void 0;
+  } catch {
+    return void 0;
+  }
 }
 var fileOf2 = (input) => isRecord(input) ? FILE_KEYS.map((k) => input[k]).find((v) => typeof v === "string" && !!v) : void 0;
 function helperOf(input) {
@@ -8084,6 +8141,9 @@ var Report = class {
   effort;
   /** Its calls, by their ids: each tool's name, and the file it writes, for one that writes. */
   calls = /* @__PURE__ */ new Map();
+  /** The writes whose input it is streaming, by their blocks' places in its message: their input so far. */
+  writes = /* @__PURE__ */ new Map();
+  out;
   /** The message it is writing, by the id of the message it streams in. */
   writing = "";
   writingIn = null;
@@ -8105,6 +8165,7 @@ var Report = class {
   constructor(t, effort) {
     this.t = t;
     this.effort = effort;
+    this.out = stretches((p) => t.progress(p));
   }
   named(models, account) {
     for (const m of models)
@@ -8163,25 +8224,72 @@ var Report = class {
   }
   started(sessionId, model, mode) {
     this.model = model;
-    this.t.progress({ type: "session", sessionId });
+    this.out.say({ type: "session", sessionId });
     const { effort } = this;
     const settings = [
       { id: "model", name: "Model", value: this.names.get(model) ?? model },
       { id: "mode", name: "Mode", value: mode },
       ...effort ? [{ id: "effort", name: "Effort", value: effort }] : []
     ];
-    this.t.progress({ type: "settings", settings });
+    this.out.say({ type: "settings", settings: withValues(settings) });
   }
-  /** Its reply as it streams it; a helper's own words aren't the run's. */
+  /**
+   * Its reply as it streams it, its thinking as it starts, and a write by its file before its content is written; a
+   * helper's own aren't the run's.
+   */
   streaming(event, parent) {
     if (parent !== null)
       return;
-    if (event.type === "message_start") {
-      this.streamed.add(event.message.id);
-      this.begin(event.message.id);
+    switch (event.type) {
+      case "message_start":
+        this.streamed.add(event.message.id);
+        this.writes.clear();
+        return this.begin(event.message.id);
+      case "content_block_start": {
+        const block = event.content_block;
+        if (block.type === "thinking" || block.type === "redacted_thinking")
+          return this.out.think();
+        if (block.type === "tool_use" && WRITE_TOOLS.has(block.name))
+          this.writes.set(event.index, { id: block.id, name: block.name, input: "" });
+        return;
+      }
+      case "content_block_delta":
+        if (event.delta.type === "text_delta")
+          return this.add(event.delta.text);
+        if (event.delta.type === "thinking_delta")
+          return this.out.think();
+        if (event.delta.type === "input_json_delta")
+          this.inputOf(event.index, event.delta.partial_json);
+        return;
+      case "content_block_stop":
+        this.writes.delete(event.index);
+        return;
+      default:
+        return;
     }
-    if (event.type === "content_block_delta" && event.delta.type === "text_delta")
-      this.add(event.delta.text);
+  }
+  /** More of a write's input as it streams: once its file is whole there, the write is said by that file. */
+  inputOf(index, more) {
+    const write = this.writes.get(index);
+    if (!write)
+      return;
+    write.input = (write.input + more).slice(0, runtimeLimits.inputProbeChars);
+    const quoted = FILE_IN_JSON.exec(write.input)?.[1];
+    if (quoted === void 0) {
+      if (write.input.length >= runtimeLimits.inputProbeChars)
+        this.writes.delete(index);
+      return;
+    }
+    this.writes.delete(index);
+    const file = jsonString(quoted);
+    if (!file || this.calls.has(write.id))
+      return;
+    this.calls.set(write.id, { name: write.name, file });
+    this.out.say({ type: "tool", tool: write.name, summary: this.writeSummary(write.name, file), call: write.id });
+  }
+  /** A write as a host shows it: by its file's path in the run's folder. */
+  writeSummary(name, file) {
+    return `${name} ${shownPath(file, this.t.spec.cwd)}`;
   }
   /** A new message of its own: what it writes starts again. */
   begin(id) {
@@ -8191,37 +8299,39 @@ var Report = class {
   /** More of the message it is writing. */
   add(text) {
     this.writing += text;
-    this.t.progress({ type: "text", text: this.writing });
+    this.out.say({ type: "text", text: this.writing });
   }
   /** A call once it is made, with what it is to do; a helper's with what it is for; an MCP tool's with its server. */
   tool(id, name, input, parent) {
     if (this.calls.has(id))
       return;
-    this.calls.set(id, { name, file: WRITE_TOOLS.has(name) ? fileOf2(input) : void 0 });
+    const file = WRITE_TOOLS.has(name) ? fileOf2(input) : void 0;
+    this.calls.set(id, { name, file });
     const helper = HELPER_TOOLS.has(name) && isRecord(input) ? helperOf(input) : "";
     const mcp = mcpOf(name, this.t.spec.mcpServers);
-    this.t.progress({
+    this.out.say({
       type: "tool",
-      tool: name,
-      summary: summarize(name, input),
+      tool: shownName(name),
+      summary: file ? this.writeSummary(name, file) : summarize(name, input),
       call: id,
       ...parent ? { parent } : {},
       ...helper ? { helper } : {},
       ...mcp ? { mcp } : {}
     });
   }
-  /** A call's end: the file it wrote, or refused writing outside the folder; a helper done. */
+  /** A call's end: the file it wrote, or refused writing outside the folder; a helper done; the call done. */
   finished(id, ok) {
     const call = this.calls.get(id);
     if (!call)
       return;
     const { file } = call;
     if (file && ok)
-      this.t.progress({ type: "file", file });
+      this.out.say({ type: "file", file });
     if (file && !ok && outside(file, this.t.spec.cwd))
       this.refused.add(file);
     if (HELPER_TOOLS.has(call.name))
-      this.t.progress({ type: "helper-done", call: id, ok });
+      this.out.say({ type: "helper-done", call: id, ok });
+    this.out.say({ type: "tool-done", call: id, ok });
   }
   /** What it asks before it acts, put to the person; nothing is answered in the person's place. */
   permission = async (tool, input, o) => {
@@ -8678,7 +8788,7 @@ init_define_SKALET_CLAUDE_SDK();
 init_define_SKALET_CLAUDE_SDK();
 import { promises as fs } from "fs";
 import os5 from "os";
-import path6 from "path";
+import path7 from "path";
 import { spawn as spawn2 } from "child_process";
 import { statSync as statSync4 } from "fs";
 import path22 from "path";
@@ -8692,8 +8802,8 @@ async function createOutputSchemaFile(schema) {
   if (!isJsonObject(schema)) {
     throw new Error("outputSchema must be a plain JSON object");
   }
-  const schemaDir = await fs.mkdtemp(path6.join(os5.tmpdir(), "codex-output-schema-"));
-  const schemaPath = path6.join(schemaDir, "schema.json");
+  const schemaDir = await fs.mkdtemp(path7.join(os5.tmpdir(), "codex-output-schema-"));
+  const schemaPath = path7.join(schemaDir, "schema.json");
   const cleanup = async () => {
     try {
       await fs.rm(schemaDir, { recursive: true, force: true });
@@ -9314,7 +9424,7 @@ var CODEX_FEATURES_ON = /* @__PURE__ */ new Set([
 
 // ../core/dist/runtime/sandbox/codex.linux.js
 init_define_SKALET_CLAUDE_SDK();
-import path7 from "node:path";
+import path8 from "node:path";
 var SETTINGS = Object.fromEntries(AGENT_SETTINGS.flatMap((name) => [
   [`**/${name}`, "deny"],
   [`**/${name}/**`, "deny"]
@@ -9356,7 +9466,7 @@ function codexOnLinux(p, purpose) {
         HOME: p.scratch.home,
         TMPDIR: p.scratch.tmp,
         XDG_CACHE_HOME: p.scratch.cache,
-        npm_config_cache: path7.join(p.scratch.cache, "npm"),
+        npm_config_cache: path8.join(p.scratch.cache, "npm"),
         GIT_CONFIG_GLOBAL: "/dev/null"
       }
     },
@@ -9373,7 +9483,7 @@ function codexOnLinux(p, purpose) {
 
 // ../core/dist/runtime/sandbox/codex.macos.js
 init_define_SKALET_CLAUDE_SDK();
-import path8 from "node:path";
+import path9 from "node:path";
 var SETTINGS2 = Object.fromEntries(AGENT_SETTINGS.flatMap((name) => [
   [`**/${name}`, "deny"],
   [`**/${name}/**`, "deny"]
@@ -9415,7 +9525,7 @@ function codexOnMacos(p, purpose) {
         HOME: p.scratch.home,
         TMPDIR: p.scratch.tmp,
         XDG_CACHE_HOME: p.scratch.cache,
-        npm_config_cache: path8.join(p.scratch.cache, "npm"),
+        npm_config_cache: path9.join(p.scratch.cache, "npm"),
         GIT_CONFIG_GLOBAL: "/dev/null"
       }
     },
@@ -9432,7 +9542,7 @@ function codexOnMacos(p, purpose) {
 
 // ../core/dist/runtime/sandbox/codex.windows.js
 init_define_SKALET_CLAUDE_SDK();
-import path9 from "node:path";
+import path10 from "node:path";
 var SETTINGS3 = Object.fromEntries(AGENT_SETTINGS.flatMap((name) => [
   [`**/${name}`, "deny"],
   [`**/${name}/**`, "deny"]
@@ -9477,7 +9587,7 @@ function codexOnWindows(p, purpose) {
         TMP: p.scratch.tmp,
         TEMP: p.scratch.tmp,
         XDG_CACHE_HOME: p.scratch.cache,
-        npm_config_cache: path9.join(p.scratch.cache, "npm"),
+        npm_config_cache: path10.join(p.scratch.cache, "npm"),
         GIT_CONFIG_GLOBAL: "NUL"
       }
     },
@@ -9634,6 +9744,9 @@ var Report2 = class {
   effort;
   text = "";
   reported = /* @__PURE__ */ new Set();
+  /** The calls whose end was said. */
+  ended = /* @__PURE__ */ new Set();
+  out;
   usage;
   /** Why its turn failed, else the last error it said on the way, which it may have got past. */
   failed;
@@ -9643,17 +9756,18 @@ var Report2 = class {
     this.t = t;
     this.model = model;
     this.effort = effort;
+    this.out = stretches((p) => t.progress(p));
   }
   event(e) {
     switch (e.type) {
       case "thread.started":
-        this.t.progress({ type: "session", sessionId: e.thread_id });
-        this.t.progress({
+        this.out.say({ type: "session", sessionId: e.thread_id });
+        this.out.say({
           type: "settings",
-          settings: [
+          settings: withValues([
             { id: "model", name: "Model", value: this.model },
             ...this.effort ? [{ id: "effort", name: "Reasoning effort", value: this.effort }] : []
-          ]
+          ])
         });
         return;
       case "item.started":
@@ -9683,27 +9797,32 @@ var Report2 = class {
     switch (item.type) {
       case "agent_message":
         this.text = item.text;
-        return this.t.progress({ type: "text", text: item.text });
+        return this.out.say({ type: "text", text: item.text });
       case "command_execution": {
         const command = IN_SHELL.exec(item.command)?.[2] ?? item.command;
-        return this.tool(item.id, "execute", `execute: ${command.slice(0, runtimeLimits.commandChars)}`);
+        this.tool(item.id, "execute", `execute: ${command.slice(0, runtimeLimits.commandChars)}`);
+        return this.done(item.id, completed, item.status === "completed" && (item.exit_code ?? 0) === 0);
       }
       case "mcp_tool_call": {
-        const named = `${item.server}.${item.tool}`;
-        return this.tool(item.id, named, named, { server: item.server, tool: item.tool });
+        const mcp = { server: shownName(item.server), tool: shownName(item.tool) };
+        const named = shownName(`${mcp.server}.${mcp.tool}`);
+        this.tool(item.id, named, named, mcp);
+        return this.done(item.id, completed, item.status === "completed" && !item.error);
       }
       case "web_search":
-        return this.tool(item.id, "websearch", `websearch "${item.query.slice(0, runtimeLimits.searchChars)}"`);
+        this.tool(item.id, "websearch", `websearch "${item.query.slice(0, runtimeLimits.searchChars)}"`);
+        return this.done(item.id, completed, true);
       case "file_change":
-        if (completed)
-          this.changed(item);
-        return;
-      // Its reasoning and its to-do list are its own, not its reply; an error it goes on after isn't the run's, which
-      // a failed turn says.
+        return this.changed(item, completed);
+      // Its reasoning: the model at work, whose words are its own, not its reply.
       case "reasoning":
+        return this.out.think();
+      // Its to-do list is its own; an error it goes on after isn't the run's, which a failed turn says.
       case "todo_list":
       case "error":
         return;
+      default:
+        return this.other(item, completed);
     }
   }
   /** A call, once; one to an MCP tool with its server and tool, which Codex gives apart. */
@@ -9711,17 +9830,41 @@ var Report2 = class {
     if (this.reported.has(id))
       return;
     this.reported.add(id);
-    this.t.progress({ type: "tool", tool, summary, call: id, ...mcp ? { mcp } : {} });
+    this.out.say({ type: "tool", tool, summary, call: id, ...mcp ? { mcp } : {} });
   }
-  /** The files an edit of its changed, or couldn't: one outside its folder is a write refused. */
-  changed(item) {
+  /** A call's end, once it completed, once. */
+  done(id, completed, ok) {
+    if (!completed || !this.reported.has(id) || this.ended.has(id))
+      return;
+    this.ended.add(id);
+    this.out.say({ type: "tool-done", call: id, ok });
+  }
+  /**
+   * The files an edit of its writes, by their paths in its folder, from the first it says of it; once it completed,
+   * those it changed, or couldn't: one outside its folder is a write refused.
+   */
+  changed(item, completed) {
+    const { cwd } = this.t.spec;
     for (const change of item.changes) {
-      this.tool(`${item.id}:${change.path}`, "edit", `edit ${change.path}`);
+      const call = `${item.id}:${change.path}`;
+      this.tool(call, "edit", `edit ${shownPath(change.path, cwd)}`);
+      if (!completed)
+        continue;
       if (item.status === "completed")
-        this.t.progress({ type: "file", file: change.path });
-      else if (outside(change.path, this.t.spec.cwd))
+        this.out.say({ type: "file", file: change.path });
+      else if (outside(change.path, cwd))
         this.refused.add(change.path);
+      this.done(call, true, item.status === "completed");
     }
+  }
+  /** An item its SDK doesn't name, by its type, never dropped: a call, which ends unless it says it failed. */
+  other(item, completed) {
+    if (typeof item.id !== "string" || typeof item.type !== "string")
+      return;
+    const mcp = typeof item.server === "string" && typeof item.tool === "string" ? { server: shownName(item.server), tool: shownName(item.tool) } : void 0;
+    const named = mcp ? shownName(`${mcp.server}.${mcp.tool}`) : shownName(item.type);
+    this.tool(item.id, named, named, mcp);
+    this.done(item.id, completed, item.status !== "failed");
   }
   /** How the run ended: its reply, or why its turn didn't end; what it spent either way. */
   ending(signedOut) {
@@ -9887,7 +10030,7 @@ function codexAgent(o) {
     started: codexProgram,
     ready: () => {
       mkdirSync3(o.home, { recursive: true, mode: 448 });
-      const file = path10.join(o.home, "config.toml");
+      const file = path11.join(o.home, "config.toml");
       if (readText(file) !== CODEX_HOME_CONFIG)
         writeFileSync3(file, CODEX_HOME_CONFIG);
     },
@@ -12299,8 +12442,8 @@ init_define_SKALET_CLAUDE_SDK();
 import { posix } from "node:path";
 import { gunzipSync } from "node:zlib";
 var refuse = (why) => new Error(`The Claude Agent SDK the npm registry sent wasn't kept: ${why}.`);
-function inPackage(path11) {
-  return path11 !== "" && !/[\\\0]/.test(path11) && !path11.endsWith("/") && !posix.isAbsolute(path11) && posix.normalize(path11) === path11 && !path11.split("/").includes("..");
+function inPackage(path12) {
+  return path12 !== "" && !/[\\\0]/.test(path12) && !path12.endsWith("/") && !posix.isAbsolute(path12) && posix.normalize(path12) === path12 && !path12.split("/").includes("..");
 }
 function packageFiles(tarball, limits) {
   let archive;
@@ -12341,10 +12484,10 @@ function packageFiles(tarball, limits) {
     const prefix = text(345, 155);
     const name = paxPath ?? (prefix ? `${prefix}/${text(0, 100)}` : text(0, 100));
     paxPath = void 0;
-    const path11 = name.startsWith("package/") ? name.slice("package/".length) : "";
-    if (!inPackage(path11)) throw refuse("a file is outside the package");
+    const path12 = name.startsWith("package/") ? name.slice("package/".length) : "";
+    if (!inPackage(path12)) throw refuse("a file is outside the package");
     if (files.size >= limits.files) throw refuse("it holds more files than an SDK does");
-    files.set(path11, content);
+    files.set(path12, content);
   }
   return files;
 }
@@ -12449,9 +12592,9 @@ var ClaudeSdk = class {
     mkdirSync4(this.folder, { recursive: true, mode: 448 });
     const staging = join(this.folder, `.fetch-${randomUUID2()}`);
     try {
-      for (const [path11, content] of files) {
-        mkdirSync4(dirname(join(staging, path11)), { recursive: true, mode: 448 });
-        writeFileSync4(join(staging, path11), content, { mode: 384, flag: "wx" });
+      for (const [path12, content] of files) {
+        mkdirSync4(dirname(join(staging, path12)), { recursive: true, mode: 448 });
+        writeFileSync4(join(staging, path12), content, { mode: 384, flag: "wx" });
       }
       if (!existsSync2(join(place, "package.json"))) rmSync2(place, { recursive: true, force: true });
       try {
@@ -12738,25 +12881,25 @@ async function startTurn(o, request, response) {
   return o.turns.run(parsed.request, response);
 }
 async function route(o, token, request, response) {
-  const path11 = (request.url ?? "/").split("?", 1)[0] ?? "/";
+  const path12 = (request.url ?? "/").split("?", 1)[0] ?? "/";
   const method = request.method ?? "";
-  if (path11 === "/health" && method === "GET") return reply(response, 200, { ok: true });
+  if (path12 === "/health" && method === "GET") return reply(response, 200, { ok: true });
   if (!throughSkalet(request, token)) return refuse3(response, 403, "Through Skalet only.");
-  const only = (allowed) => refuse3(response, 405, `${path11} takes ${allowed}.`, { allow: allowed });
-  if (path11 === "/health") return only("GET");
-  if (path11 === "/runtimes") {
+  const only = (allowed) => refuse3(response, 405, `${path12} takes ${allowed}.`, { allow: allowed });
+  if (path12 === "/health") return only("GET");
+  if (path12 === "/runtimes") {
     if (method !== "GET") return only("GET");
     return reply(response, 200, { runtimes: await o.runtimes.views() });
   }
-  if (path11 === "/turns") return method === "POST" ? startTurn(o, request, response) : only("POST");
-  if (path11.startsWith("/turns/")) {
+  if (path12 === "/turns") return method === "POST" ? startTurn(o, request, response) : only("POST");
+  if (path12.startsWith("/turns/")) {
     if (method !== "DELETE") return only("DELETE");
-    const turn = TURN_PATH.exec(path11)?.[1];
+    const turn = TURN_PATH.exec(path12)?.[1];
     if (turn === void 0 || !o.turns.cancel(turn)) return refuse3(response, 404, "No such turn is under way.");
     response.writeHead(204).end();
     return void 0;
   }
-  return refuse3(response, 404, `There is no ${path11} here.`);
+  return refuse3(response, 404, `There is no ${path12} here.`);
 }
 function engineServer(o) {
   const token = Buffer.from(o.token);
