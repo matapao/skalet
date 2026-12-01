@@ -14,11 +14,12 @@ export type Installable = {
   installRun: InstallRun | null;
 };
 
-/** What the card shows of the install: nothing, the offer, the install under way, why it failed, or that it worked. */
+/** What the card shows of the install: nothing, the offer, the install under way, why it failed, or that it worked.
+ *  While it runs, one word and a spinner: what the installer prints is for a terminal, not for the person. */
 export type InstallStep =
   | { kind: 'none' }
   | { kind: 'offer'; label: string; note: string }
-  | { kind: 'running'; text: string; said: string }
+  | { kind: 'running'; text: string }
   | { kind: 'failed'; error: string; said: string; label: string; note: string }
   | { kind: 'done'; text: string };
 
@@ -27,12 +28,7 @@ export const installNote = (maker: string) => `Skalet runs ${maker}'s own instal
 
 export function installStep(runtime: Installable): InstallStep {
   const run = runtime.installRun;
-  if (run?.state === 'running')
-    return {
-      kind: 'running',
-      text: `Installing ${runtime.name} with ${runtime.maker}'s own installer…`,
-      said: run.said,
-    };
+  if (run?.state === 'running') return { kind: 'running', text: 'Installing…' };
   if (runtime.program) {
     if (run?.state === 'done') return { kind: 'done', text: `Installed with ${runtime.maker}'s own installer.` };
     return { kind: 'none' };

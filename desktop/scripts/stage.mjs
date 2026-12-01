@@ -1,14 +1,21 @@
-// The skalet binary as the packed app carries it (Resources/skalet/skalet, skalet.exe on Windows): the one that
-// `pnpm build:binaries` cross-compiled for the target (bin/skalet-<os>-<arch>), else the checkout's own bin/skalet. The
-// binary's header must name the target's system and processor, so a bundle never carries another platform's binary.
+// The skalet binary as the packed app carries it (Resources/skalet/skalet, skalet.exe on Windows): the newer of the
+// one `pnpm build:binaries` cross-compiled for the target (bin/skalet-<os>-<arch>) and the checkout's own bin/skalet,
+// and never one older than the Go sources, so a bundle never carries a binary that lacks what the code has now (one
+// from before `skalet system` made an installer that failed). The binary's header must name the target's system and
+// processor, so a bundle never carries another platform's binary.
 import fs from 'node:fs';
 import path from 'node:path';
 
 /** Go's names for Node's systems and processors, as the binaries' file names have them. */
+/** @typedef {{ os: 'darwin' | 'linux' | 'win32', cpu: 'arm64' | 'x64' }} Target A system and processor, as Node names them. */
+
+/** @type {Record<Target['os'], string>} */
 const GOOS = { darwin: 'darwin', linux: 'linux', win32: 'windows' };
+/** @type {Record<Target['cpu'], string>} */
 const GOARCH = { arm64: 'arm64', x64: 'amd64' };
 
 /** The system and processor a binary's header names (Mach-O, ELF or PE), as Node names them. */
+/** @param {string} file @returns {{ os: string, cpu: string | undefined }} */
 function machine(file) {
   const head = Buffer.alloc(1024);
   const handle = fs.openSync(file, 'r');
@@ -27,25 +34,43 @@ function machine(file) {
   return { os: 'unknown', cpu: 'unknown' };
 }
 
-/** The skalet binary for a target ({ os, cpu }, as Node names them), from the repository's bin/. */
+/** When the newest Go source (go.mod, go.sum and every .go file under cmd/ and internal/) last changed. */
+/** @param {string} repo @returns {number} */
+function sourcesChanged(repo) {
+  let newest = 0;
+  /** @param {string} folder */
+  const visit = (folder) => {
+    for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+      const file = path.join(folder, entry.name);
+      if (entry.isDirectory()) visit(file);
+      else if (entry.name.endsWith('.go')) newest = Math.max(newest, fs.statSync(file).mtimeMs);
+    }
+  };
+  for (const folder of ['cmd', 'internal']) visit(path.join(repo, folder));
+  for (const file of ['go.mod', 'go.sum'])
+    if (fs.existsSync(path.join(repo, file))) newest = Math.max(newest, fs.statSync(path.join(repo, file)).mtimeMs);
+  return newest;
+}
+
+/** The skalet binary for a target ({ os, cpu }, as Node names them), from the repository's bin/: the newer of the
+ *  two, and refused when it is older than the Go sources. */
+/** @param {string} repo @param {Target} target @returns {string} */
 function skaletBinary(repo, { os, cpu }) {
   const exe = os === 'win32' ? '.exe' : '';
   const target = `${GOOS[os]}/${GOARCH[cpu]}`;
+  const build = `in the repository, run pnpm build:binaries ${target}, or on such a machine go build -o bin/skalet ./cmd/skalet`;
   const found = [`skalet-${GOOS[os]}-${GOARCH[cpu]}${exe}`, `skalet${exe}`]
     .map((name) => path.join(repo, 'bin', name))
-    .find((file) => fs.existsSync(file));
-  if (!found)
-    throw new Error(
-      `No skalet for ${target} in bin/: in the repository, run pnpm build:binaries ${target}, or on such a machine ` +
-        'go build -o bin/skalet ./cmd/skalet.',
-    );
-  const named = machine(found);
-  if (named.os !== os || named.cpu !== cpu)
-    throw new Error(`${path.relative(repo, found)} is for ${named.os}/${named.cpu}, not ${os}/${cpu}.`);
+    .filter((file) => fs.existsSync(file) && machine(file).os === os && machine(file).cpu === cpu)
+    .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0];
+  if (!found) throw new Error(`No skalet for ${target} in bin/: ${build}.`);
+  if (fs.statSync(found).mtimeMs < sourcesChanged(repo))
+    throw new Error(`${path.relative(repo, found)} is older than the Go sources: ${build}.`);
   return found;
 }
 
-/** Copies the target's skalet binary into folder as skalet (skalet.exe), executable; returns the file it came from. */
+/** Copies the target's skalet binary into folder as skalet (skalet.exe), executable; returns the file it came from.
+ *  @param {string} folder @param {string} repo @param {Target} target @returns {string} */
 export function stageSkalet(folder, repo, target) {
   const binary = skaletBinary(repo, target);
   const staged = path.join(folder, target.os === 'win32' ? 'skalet.exe' : 'skalet');

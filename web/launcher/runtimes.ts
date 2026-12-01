@@ -38,6 +38,9 @@ const path = (runtime: Runtime, rest = '') => '/api/runtimes/' + runtime.id + re
 
 function summary(runtime: Runtime): HTMLElement {
   if (runtime.signedIn) return el('span', { class: 'pill yes' }, 'Signed in.');
+  // Being installed, or simply not installed yet: a state, never a problem in red.
+  if (runtime.installRun?.state === 'running') return el('span', { class: 'pill' }, 'Installing…');
+  if (!runtime.program && runtime.installable) return el('span', { class: 'pill' }, 'Not installed.');
   if (runtime.problem) return el('span', { class: 'problem' }, runtime.problem);
   return el(
     'span',
@@ -103,18 +106,24 @@ function signInBox(runtime: Runtime, signIn: SignIn, show: (h: Runtime) => void)
   return box;
 }
 
-/** What the card shows of its maker's installer: the offer, the install under way with what it says, why it failed. */
+/** What the card shows of its maker's installer: the offer, a spinner while it runs, why it failed (with what the
+ *  installer said folded away). */
 function installBox(step: InstallStep): HTMLElement | null {
   const said = (text: string) => (text ? el('pre', { class: 'said' }, text) : null);
   switch (step.kind) {
     case 'offer':
       return el('p', { class: 'muted' }, step.note);
     case 'running':
-      return el('div', { class: 'sign-in' }, el('p', {}, step.text), said(step.said));
+      return el(
+        'p',
+        { class: 'working', role: 'status' },
+        el('span', { class: 'spinner', 'aria-hidden': 'true' }),
+        step.text,
+      );
     case 'failed': {
       const box = el('div', { class: 'sign-in' }, el('p', { class: 'problem' }, step.error));
       if (step.said && step.said !== step.error)
-        box.append(el('details', {}, el('summary', {}, 'What the installer said'), said(step.said)));
+        box.append(el('details', {}, el('summary', {}, 'Details'), said(step.said)));
       box.append(el('p', { class: 'muted' }, step.note));
       return box;
     }
@@ -184,7 +193,7 @@ function row(runtime: Runtime, show: (h: Runtime) => void) {
   if (installing) item.append(installing);
   const signIn = runtime.signIn && signInBox(runtime, runtime.signIn, show);
   if (signIn) item.append(signIn);
-  item.append(where(runtime, show));
+  if (step.kind !== 'running') item.append(where(runtime, show));
   return item;
 }
 

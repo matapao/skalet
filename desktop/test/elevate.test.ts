@@ -173,8 +173,9 @@ test("the package reads as installing Skalet, or uninstalling it, in Installer's
   assert.match(made, /<title>Skalet<\/title>/);
   assert.match(made, /<welcome file="welcome.html" mime-type="text\/html"\/>/);
   assert.match(made, /customize="never"/);
-  assert.match(made, /enable_localSystem="true"/);
-  assert.match(made, /enable_currentUserHome="false"/);
+  // This Mac's own disk only, and no question of where or for whom: Installer's "for all users" pane never shows.
+  assert.match(made, /rootVolumeOnly="true"/);
+  assert.doesNotMatch(made, /<domains/);
   assert.match(made, /<pkg-ref id="app.skalet.install" version="0.1.0" onConclusion="none">component.pkg<\/pkg-ref>/);
   assert.match(distribution('uninstall', 'x'), /<title>Skalet Uninstaller<\/title>[\s\S]*version="0"/);
   const words = (html: string) => html.replaceAll(/<[^>]+>/g, ' ').replaceAll(/\s+/g, ' ');

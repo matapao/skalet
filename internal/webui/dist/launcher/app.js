@@ -598,12 +598,7 @@ async function renderInference(container) {
 var installNote = (maker) => `Skalet runs ${maker}'s own installer, as ${maker} publishes it.`;
 function installStep(runtime) {
   const run = runtime.installRun;
-  if (run?.state === "running")
-    return {
-      kind: "running",
-      text: `Installing ${runtime.name} with ${runtime.maker}'s own installer\u2026`,
-      said: run.said
-    };
+  if (run?.state === "running") return { kind: "running", text: "Installing\u2026" };
   if (runtime.program) {
     if (run?.state === "done") return { kind: "done", text: `Installed with ${runtime.maker}'s own installer.` };
     return { kind: "none" };
@@ -626,6 +621,8 @@ var polls = /* @__PURE__ */ new Map();
 var path2 = (runtime, rest = "") => "/api/runtimes/" + runtime.id + rest;
 function summary(runtime) {
   if (runtime.signedIn) return el("span", { class: "pill yes" }, "Signed in.");
+  if (runtime.installRun?.state === "running") return el("span", { class: "pill" }, "Installing\u2026");
+  if (!runtime.program && runtime.installable) return el("span", { class: "pill" }, "Not installed.");
   if (runtime.problem) return el("span", { class: "problem" }, runtime.problem);
   return el(
     "span",
@@ -691,11 +688,16 @@ function installBox(step) {
     case "offer":
       return el("p", { class: "muted" }, step.note);
     case "running":
-      return el("div", { class: "sign-in" }, el("p", {}, step.text), said(step.said));
+      return el(
+        "p",
+        { class: "working", role: "status" },
+        el("span", { class: "spinner", "aria-hidden": "true" }),
+        step.text
+      );
     case "failed": {
       const box = el("div", { class: "sign-in" }, el("p", { class: "problem" }, step.error));
       if (step.said && step.said !== step.error)
-        box.append(el("details", {}, el("summary", {}, "What the installer said"), said(step.said)));
+        box.append(el("details", {}, el("summary", {}, "Details"), said(step.said)));
       box.append(el("p", { class: "muted" }, step.note));
       return box;
     }
@@ -762,7 +764,7 @@ function row(runtime, show) {
   if (installing) item.append(installing);
   const signIn = runtime.signIn && signInBox(runtime, runtime.signIn, show);
   if (signIn) item.append(signIn);
-  item.append(where(runtime, show));
+  if (step.kind !== "running") item.append(where(runtime, show));
   return item;
 }
 var underWay = (runtime) => runtime.signIn?.state === "waiting" || runtime.installRun?.state === "running";

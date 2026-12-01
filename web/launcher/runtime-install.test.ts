@@ -27,13 +27,9 @@ test("a missing runtime is offered its maker's own installer, by name", () => {
   assert.equal(installNote('OpenAI'), "Skalet runs OpenAI's own installer, as OpenAI publishes it.");
 });
 
-test('an install under way shows how it goes, whatever else is known', () => {
+test('an install under way says only that it is installing, never what its installer prints', () => {
   const running = { state: 'running' as const, said: 'Downloading\n40%', error: null };
-  assert.deepEqual(installStep({ ...claude, installRun: running }), {
-    kind: 'running',
-    text: "Installing Claude Code with Anthropic's own installer…",
-    said: 'Downloading\n40%',
-  });
+  assert.deepEqual(installStep({ ...claude, installRun: running }), { kind: 'running', text: 'Installing…' });
   assert.equal(installStep({ ...codex, program: '/h/.local/bin/codex', installRun: running }).kind, 'running');
 });
 

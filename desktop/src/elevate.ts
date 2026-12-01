@@ -147,8 +147,7 @@ export function distribution(action: Action, version: string): string {
 <installer-gui-script minSpecVersion="2">
   <title>${xml(title)}</title>
   <welcome file="welcome.html" mime-type="text/html"/>
-  <options customize="never" require-scripts="false" hostArchitectures="arm64,x86_64"/>
-  <domains enable_anywhere="false" enable_currentUserHome="false" enable_localSystem="true"/>
+  <options customize="never" require-scripts="false" rootVolumeOnly="true" hostArchitectures="arm64,x86_64"/>
   <choices-outline>
     <line choice="${identifier}"/>
   </choices-outline>
