@@ -3,7 +3,7 @@
 // each turn in a fresh folder with Skalet's owner tools (turns.ts), over the API in server.ts. It ends when Skalet
 // closes its stdin, or on SIGTERM, once its turns are cancelled and their folders gone.
 import { join } from 'node:path';
-import { localRuntimes, SYSTEM_PROMPT } from './agents.ts';
+import { localRuntimes } from './agents.ts';
 import { ClaudeSdk } from './claude-sdk.ts';
 import { readEnvironment, type Environment } from './environment.ts';
 import { oneLine } from './log.ts';
@@ -30,7 +30,6 @@ const turns = new Turns({
   runtimes,
   folder: join(env.privateFolder, 'turns'),
   tools: env.tools,
-  systemPrompt: SYSTEM_PROMPT,
   log,
 });
 await turns.clearLeftovers();

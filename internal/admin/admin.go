@@ -40,13 +40,6 @@ const (
 // versions are the MCP versions this server speaks, newest first, as Skalet's other MCP servers do.
 var versions = []string{"2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"}
 
-// instructions is what an agent reads first of this server.
-const instructions = "Skalet on this computer, or on the one you reached it on over SSH: its apps (install, update, " +
-	"remove, start, stop, their logs), its settings, its runtimes' state and its inference endpoints. Tools named " +
-	"<app>__<tool> are an app's own, for the apps the owner turned them on for. Tools that change something say so. " +
-	"Signing a runtime in, and giving an endpoint its key, happen only in skalet.app, by the person. The skills " +
-	"(resources) say how to build an app for Skalet."
-
 // Server is one session of Skalet's MCP server.
 type Server struct {
 	// Find gives the running Skalet's launcher, found again for each call: it may start or stop during the session.
@@ -133,8 +126,7 @@ func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, *jsonrpc.Er
 		}
 		return map[string]any{"protocolVersion": agreed,
 			"capabilities": map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
-			"serverInfo":   map[string]any{"name": "skalet", "version": version.Version},
-			"instructions": instructions}, nil
+			"serverInfo":   map[string]any{"name": "skalet", "version": version.Version}}, nil
 	case "ping":
 		return map[string]any{}, nil
 	case "tools/list":

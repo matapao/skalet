@@ -12385,13 +12385,6 @@ var CODEX_WORDS = {
   login: `Sign in to Codex in ${SETTINGS4}, then ask again.`,
   signedOut: "not signed in"
 };
-var SYSTEM_PROMPT = [
-  "You are the owner's assistant inside Skalet, the host of their web apps on this device.",
-  "You act through the skalet tools: apps lists the apps; open_app, start_app, stop_app and restart_app each take",
-  "{app}, an app's name or id; set_network takes {on}: true lets devices on this network open the apps meant for",
-  "guests, false keeps them out; recent_activity tells what happened lately.",
-  "Answer briefly, and say what you did."
-].join(" ");
 function localRuntimes(env2, sdk2, log2) {
   const host = { client: { name: "skalet", version: env2.version }, mark: (vars) => vars };
   const claude = env2.claudeHome ? {
@@ -13089,7 +13082,9 @@ var Turns = class {
     return {
       cwd,
       prompt: request.prompt,
-      systemPrompt: this.o.systemPrompt,
+      // Nothing of Skalet's own in the agent's context: what the person asks goes to the runtime as it is, with its
+      // own instructions and the tools' own descriptions.
+      systemPrompt: "",
       model: request.model,
       ...request.effort ? { effort: request.effort } : {},
       sessionId: request.session || randomUUID3(),
@@ -13132,7 +13127,6 @@ var turns = new Turns({
   runtimes,
   folder: join3(env.privateFolder, "turns"),
   tools: env.tools,
-  systemPrompt: SYSTEM_PROMPT,
   log
 });
 await turns.clearLeftovers();

@@ -30,7 +30,6 @@ export interface TurnsOptions {
   folder: string;
   /** Skalet's owner tools: an MCP server over Streamable HTTP, and the token it takes. */
   tools: { url: string; token: string };
-  systemPrompt: string;
   log?: (line: string) => void;
 }
 
@@ -205,7 +204,9 @@ export class Turns {
     return {
       cwd,
       prompt: request.prompt,
-      systemPrompt: this.o.systemPrompt,
+      // Nothing of Skalet's own in the agent's context: what the person asks goes to the runtime as it is, with its
+      // own instructions and the tools' own descriptions.
+      systemPrompt: '',
       model: request.model,
       ...(request.effort ? { effort: request.effort } : {}),
       sessionId: request.session || randomUUID(),
