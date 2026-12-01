@@ -162,7 +162,7 @@ test('a path as shown is in the folder, from there, or a name alone, never where
 });
 
 test('a name as shown is on one line, within its length; settings without a value are left out', () => {
-  assert.equal(shownName('read\npage‮'), 'readpage');
+  assert.equal(shownName('read\npage\u202e'), 'readpage');
   assert.equal(shownName('x'.repeat(1000)).length, runtimeLimits.toolNameChars);
   assert.deepEqual(
     withValues([
