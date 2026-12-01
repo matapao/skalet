@@ -7,6 +7,7 @@ import { inspect } from 'node:util';
 import fc from 'fast-check';
 import {
   dropAction,
+  dropAppAction,
   focusedPane,
   NO_TILES,
   ratioAt,
@@ -25,8 +26,8 @@ const told: TilesView = {
   focus: 'p2',
   room: { x: 0, y: 56, width: 1280, height: 804 },
   panes: [
-    { id: 'p1', origin: A, rect: { x: 0, y: 56, width: 638, height: 804 } },
-    { id: 'p2', origin: B, rect: { x: 643, y: 56, width: 637, height: 804 } },
+    { id: 'p1', origin: A, place: null, rect: { x: 0, y: 56, width: 638, height: 804 } },
+    { id: 'p2', origin: B, place: null, rect: { x: 643, y: 56, width: 637, height: 804 } },
   ],
   separators: [
     {
@@ -44,6 +45,26 @@ test('the panes the shell tells are taken as they are', () => {
   assert.deepEqual(readTiles({ ...told, panes: [told.panes[0]], separators: [] }).panes.length, 1);
   const empty = { ...told, panes: [{ id: 'p1', origin: null, rect: told.room }], separators: [], focus: 'p1' };
   assert.deepEqual(readTiles(empty).panes[0]?.origin, null, 'a pane with no page yet');
+});
+
+test("a pane's place is taken as an app's by its origin, or a connector view's by its names; else it has none", () => {
+  const kept = (place: unknown) =>
+    readTiles({ ...told, panes: [{ ...told.panes[0], origin: null, place }, told.panes[1]] }).panes[0]?.place;
+  assert.deepEqual(kept({ kind: 'app', origin: A }), { kind: 'app', origin: A });
+  assert.deepEqual(kept({ kind: 'view', connector: 'mail', view: 'inbox' }), {
+    kind: 'view',
+    connector: 'mail',
+    view: 'inbox',
+  });
+  for (const place of [
+    { kind: 'app', origin: A + '/x' },
+    { kind: 'app' },
+    { kind: 'view', connector: '', view: 'inbox' },
+    { kind: 'view', connector: 'mail', view: 'x'.repeat(65) },
+    'app',
+    null,
+  ])
+    assert.equal(kept(place), null, inspect(place));
 });
 
 test('what is not the panes is none: a part out of shape, or separators that are not one fewer than the panes', () => {
@@ -93,6 +114,14 @@ test('a page landing beside a pane splits it there; in it, shows there; with no 
   assert.deepEqual(dropAction(pane, 'up', B), { do: 'split', side: 'up', origin: B, pane: 'p1' });
   assert.deepEqual(dropAction(pane, 'middle', B), { do: 'place', pane: 'p1', url: B + '/' });
   assert.deepEqual(dropAction(undefined, 'middle', B), { do: 'split', side: 'right', origin: B });
+});
+
+test("an app's tile landing on a pane keeps the pane, or one beside it, as the app's place; with no panes, the one", () => {
+  const url = A + '/';
+  const pane = told.panes[1];
+  assert.deepEqual(dropAppAction(undefined, 'middle', url), { do: 'keep', url });
+  assert.deepEqual(dropAppAction(pane, 'middle', url), { do: 'keep', url, pane: 'p2' });
+  assert.deepEqual(dropAppAction(pane, 'left', url), { do: 'keep', url, pane: 'p2', side: 'left' });
 });
 
 test("a separator dragged gives its split the first part's share of the room beside the gap, kept off the ends", () => {

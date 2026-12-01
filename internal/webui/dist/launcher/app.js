@@ -318,7 +318,130 @@ function pageName(page, app) {
   return app?.name ?? (page.title || page.origin);
 }
 
+// web/launcher/setups.ts
+var MOST = 9;
+var NAME_CHARS = 32;
+var ID = /^w[1-9]\d{0,2}$/;
+var NO_SETUPS = { list: [], current: "", start: "last", bar: "top" };
+var field = (value, name) => typeof value === "object" && value !== null ? Reflect.get(value, name) : void 0;
+function readSetups(value) {
+  const list = field(value, "list");
+  if (!Array.isArray(list) || list.length === 0 || list.length > MOST) return NO_SETUPS;
+  const read = [];
+  for (const each of list) {
+    const id = field(each, "id");
+    const name = field(each, "name");
+    const kind = field(each, "kind");
+    if (typeof id !== "string" || !ID.test(id) || read.some((setup) => setup.id === id)) return NO_SETUPS;
+    if (typeof name !== "string" || name.length === 0 || name.length > NAME_CHARS) return NO_SETUPS;
+    if (kind !== "single" && kind !== "multi") return NO_SETUPS;
+    read.push({ id, name, kind });
+  }
+  const current = field(value, "current");
+  const start2 = field(value, "start");
+  const bar = field(value, "bar");
+  const known = (id) => read.some((setup) => setup.id === id);
+  if (!known(current)) return NO_SETUPS;
+  return {
+    list: read,
+    current,
+    start: start2 === "last" || known(start2) ? start2 : "last",
+    bar: bar === "bottom" ? "bottom" : "top"
+  };
+}
+function moveBy(setups, id, by) {
+  const at2 = setups.list.findIndex((setup) => setup.id === id);
+  const to = at2 + by;
+  return at2 >= 0 && to >= 0 && to < setups.list.length ? { do: "move", setup: id, to } : void 0;
+}
+var canAdd = (setups) => setups.list.length < MOST;
+
+// web/launcher/setups-bar.ts
+var KIND_NAMES = { single: "One app at a time", multi: "Apps side by side" };
+var KEY = /Mac/.test(navigator.userAgent) ? "\u2318" : "Ctrl+";
+function setupsBar(ask) {
+  const dots = el("div", { class: "setup-dots" });
+  const name = el("button", { id: "setups-edit", class: "setup-name", type: "button", title: "Edit setups" });
+  const element = el("div", { class: "setups", role: "group", "aria-label": "Setups" }, dots, name);
+  element.hidden = true;
+  const rows = el("ol", { class: "setup-rows" });
+  const addSingle = el("button", { type: "button" }, "Add one app at a time");
+  const addMulti = el("button", { type: "button" }, "Add apps side by side");
+  const close = el("button", { class: "round", "aria-label": "Close" }, "\u2715");
+  const dialog = el(
+    "dialog",
+    { id: "setups", "aria-labelledby": "setups-title" },
+    el("form", { method: "dialog", class: "dialog-head" }, el("h2", { id: "setups-title" }, "Setups"), close),
+    el(
+      "div",
+      { class: "dialog-body" },
+      el("p", { class: "muted" }, `Swipe between them, or press ${KEY}1 to 9. Each keeps its own arrangement.`),
+      rows,
+      el("div", { class: "row" }, addSingle, addMulti)
+    )
+  );
+  document.body.append(dialog);
+  addSingle.addEventListener("click", () => ask({ do: "add", kind: "single" }));
+  addMulti.addEventListener("click", () => ask({ do: "add", kind: "multi" }));
+  name.addEventListener("click", () => {
+    if (!dialog.open) dialog.showModal();
+  });
+  let current = NO_SETUPS;
+  function row2(setup, index) {
+    const input = el("input", {
+      type: "text",
+      value: setup.name,
+      maxlength: "32",
+      "aria-label": "Name of setup " + String(index + 1)
+    });
+    input.addEventListener("change", () => {
+      const text = input.value.trim();
+      if (text && text !== setup.name) ask({ do: "rename", setup: setup.id, name: text });
+      else input.value = setup.name;
+    });
+    const button3 = (label, action, title) => {
+      const node = el("button", { type: "button", class: "round", "aria-label": title, title }, label);
+      node.disabled = action === void 0;
+      if (action) node.addEventListener("click", () => ask(action));
+      return node;
+    };
+    return el(
+      "li",
+      { class: setup.id === current.current ? "setup-row shown" : "setup-row" },
+      el("span", { class: "setup-number" }, KEY + String(index + 1)),
+      el("span", { class: "setup-field" }, input, el("small", { class: "muted" }, KIND_NAMES[setup.kind])),
+      button3("\u2191", moveBy(current, setup.id, -1), "Move up"),
+      button3("\u2193", moveBy(current, setup.id, 1), "Move down"),
+      button3("\u2212", current.list.length > 1 ? { do: "remove", setup: setup.id } : void 0, "Remove " + setup.name)
+    );
+  }
+  function draw2(setups) {
+    current = setups;
+    element.hidden = setups.list.length === 0;
+    dots.replaceChildren(
+      ...setups.list.map((setup, index) => {
+        const shown = setup.id === setups.current;
+        const dot2 = el("button", {
+          type: "button",
+          class: "setup-dot",
+          "aria-label": `${setup.name} (${KEY}${String(index + 1)})`,
+          title: setup.name,
+          "aria-pressed": shown ? "true" : "false"
+        });
+        dot2.addEventListener("click", () => ask({ do: "show", setup: setup.id }));
+        return dot2;
+      })
+    );
+    name.textContent = setups.list.find((setup) => setup.id === setups.current)?.name ?? "";
+    if (!rows.contains(document.activeElement)) rows.replaceChildren(...setups.list.map(row2));
+    addSingle.disabled = !canAdd(setups);
+    addMulti.disabled = !canAdd(setups);
+  }
+  return { element, draw: draw2 };
+}
+
 // web/launcher/tiles.ts
+var VIEW_CHARS = 64;
 var MOST_PANES = 16;
 var EDGE = 0.25;
 var EDGE_RATIO = 0.01;
@@ -331,30 +454,39 @@ var NO_TILES = {
   panes: [],
   separators: []
 };
-var field = (value, name) => typeof value === "object" && value !== null ? Reflect.get(value, name) : void 0;
+var field2 = (value, name) => typeof value === "object" && value !== null ? Reflect.get(value, name) : void 0;
 function readBox(value) {
-  const [x, y, width, height] = ["x", "y", "width", "height"].map((name) => field(value, name));
+  const [x, y, width, height] = ["x", "y", "width", "height"].map((name) => field2(value, name));
   const fine = (n) => typeof n === "number" && Number.isFinite(n);
   if (!fine(x) || !fine(y) || !fine(width) || !fine(height) || width < 0 || height < 0) return void 0;
   return { x, y, width, height };
 }
+function readPlace(value) {
+  const kind = field2(value, "kind");
+  const origin = field2(value, "origin");
+  if (kind === "app" && typeof origin === "string" && URL.parse(origin)?.origin === origin) return { kind, origin };
+  const connector = field2(value, "connector");
+  const view = field2(value, "view");
+  const named = (id) => typeof id === "string" && id.length > 0 && id.length <= VIEW_CHARS;
+  return kind === "view" && named(connector) && named(view) ? { kind, connector, view } : null;
+}
 function readTiles(value) {
-  const room = readBox(field(value, "room"));
-  const panes = field(value, "panes");
-  const separators = field(value, "separators");
+  const room = readBox(field2(value, "room"));
+  const panes = field2(value, "panes");
+  const separators = field2(value, "separators");
   if (!room || !Array.isArray(panes) || !Array.isArray(separators) || panes.length > MOST_PANES) return NO_TILES;
   const readPane = (pane) => {
-    const id = field(pane, "id");
-    const origin = field(pane, "origin");
-    const rect = readBox(field(pane, "rect"));
+    const id = field2(pane, "id");
+    const origin = field2(pane, "origin");
+    const rect = readBox(field2(pane, "rect"));
     if (typeof id !== "string" || origin !== null && typeof origin !== "string" || !rect) return void 0;
-    return { id, origin, rect };
+    return { id, origin, place: readPlace(field2(pane, "place")), rect };
   };
   const readSeparator = (separator) => {
-    const id = field(separator, "id");
-    const dir = field(separator, "dir");
-    const gap = readBox(field(separator, "gap"));
-    const box = readBox(field(separator, "box"));
+    const id = field2(separator, "id");
+    const dir = field2(separator, "dir");
+    const gap = readBox(field2(separator, "gap"));
+    const box = readBox(field2(separator, "box"));
     if (typeof id !== "string" || dir !== "row" && dir !== "column" || !gap || !box) return void 0;
     return { id, dir, gap, box };
   };
@@ -362,11 +494,11 @@ function readTiles(value) {
   const lines = separators.map(readSeparator);
   if (read.some((pane) => !pane) || lines.some((line) => !line) || lines.length !== Math.max(0, read.length - 1))
     return NO_TILES;
-  const focus = field(value, "focus");
+  const focus = field2(value, "focus");
   const kept = read.filter((pane) => pane !== void 0);
   return {
-    visible: field(value, "visible") === true,
-    lifted: field(value, "lifted") === true,
+    visible: field2(value, "visible") === true,
+    lifted: field2(value, "lifted") === true,
     focus: typeof focus === "string" && kept.some((pane) => pane.id === focus) ? focus : null,
     room,
     panes: kept,
@@ -406,6 +538,11 @@ function dropAction(pane, zone, origin) {
   if (zone === "middle") return { do: "place", pane: pane.id, url: origin + "/" };
   return { do: "split", side: zone, origin, pane: pane.id };
 }
+function dropAppAction(pane, zone, url) {
+  if (!pane) return { do: "keep", url };
+  if (zone === "middle") return { do: "keep", url, pane: pane.id };
+  return { do: "keep", url, pane: pane.id, side: zone };
+}
 function ratioAt(separator, x, y) {
   const { box, gap } = separator;
   const row2 = separator.dir === "row";
@@ -421,6 +558,7 @@ function focusedPane(tiles) {
 
 // web/launcher/stage.ts
 var DRAGGED = "application/x-skalet-page";
+var DRAGGED_APP = "application/x-skalet-app";
 function at(node, box, room, grow = 0) {
   node.style.left = `${box.x - room.x - grow}px`;
   node.style.top = `${box.y - room.y - grow}px`;
@@ -438,6 +576,7 @@ function stage(ask) {
   const views = /* @__PURE__ */ new Map();
   let current;
   let dragged = null;
+  let draggedApp = null;
   function line(id) {
     const known = lines.get(id);
     if (known) return known;
@@ -498,6 +637,30 @@ function stage(ask) {
     node.addEventListener("pointerdown", () => ask({ do: "focus", pane: pane.id }));
     return node;
   }
+  function kept(pane, place) {
+    const node = el("div", { class: "split-place", "data-pane": pane.id });
+    node.addEventListener("pointerdown", () => ask({ do: "focus", pane: pane.id }));
+    if (place.kind === "view") {
+      node.append(el("span", { class: "muted" }, `${place.connector} \xB7 ${place.view}`));
+      return node;
+    }
+    const app = appOf(place.origin, installedApps());
+    if (!app) {
+      const forget = el("button", { type: "button" }, "Forget this place");
+      forget.addEventListener("click", () => ask({ do: "unkeep", pane: pane.id }));
+      node.append(el("span", { class: "muted" }, place.origin), forget);
+      return node;
+    }
+    const open = el(
+      "button",
+      { type: "button", class: "split-place-app", title: "Open " + app.name },
+      icon(app),
+      el("span", {}, app.name)
+    );
+    open.addEventListener("click", () => ask({ do: "place", pane: pane.id, url: app.open ?? place.origin + "/" }));
+    node.append(open);
+    return node;
+  }
   function dropZone(pane, box, room, name) {
     const node = el("div", { class: "split-drop", ...pane ? { "data-pane": pane.id } : {} }, el("span", {}, name));
     const mark = el("div", { class: "split-zone" });
@@ -506,9 +669,10 @@ function stage(ask) {
     at(node, box, room);
     let zone = "middle";
     node.addEventListener("dragover", (event) => {
-      if (!event.dataTransfer?.types.includes(DRAGGED)) return;
+      const types = event.dataTransfer?.types ?? [];
+      if (!types.includes(DRAGGED) && !types.includes(DRAGGED_APP)) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = "move";
+      if (event.dataTransfer) event.dataTransfer.dropEffect = "move";
       zone = pane ? zoneAt(box, event.clientX, event.clientY) : "middle";
       mark.hidden = false;
       at(mark, zoneBox(box, zone), box);
@@ -517,11 +681,13 @@ function stage(ask) {
       mark.hidden = true;
     });
     node.addEventListener("drop", (event) => {
+      const url = event.dataTransfer?.getData(DRAGGED_APP) || draggedApp;
       const origin = event.dataTransfer?.getData(DRAGGED) || dragged;
-      if (!origin) return;
+      if (!url && !origin) return;
       event.preventDefault();
       dragged = null;
-      ask(dropAction(pane, zone, origin));
+      draggedApp = null;
+      ask(url ? dropAppAction(pane, zone, url) : dropAction(pane, zone, origin ?? ""));
     });
     return node;
   }
@@ -542,7 +708,7 @@ function stage(ask) {
     }
     for (const pane of tiles.panes)
       if (pane.origin === null) {
-        const node = empty(pane, tiles, open);
+        const node = pane.place ? kept(pane, pane.place) : empty(pane, tiles, open);
         at(node, pane.rect, room);
         children.push(node);
       }
@@ -568,12 +734,19 @@ function stage(ask) {
     under.replaceChildren(...children);
     above.replaceChildren(...drops);
   }
+  const lift = (on) => {
+    if (on) ask({ do: "lift", on: true });
+    else if (current?.lifted) ask({ do: "lift", on: false });
+  };
   return {
     draw: draw2,
     dragging: (origin) => {
       dragged = origin;
-      if (origin === null && current?.lifted) ask({ do: "lift", on: false });
-      if (origin !== null) ask({ do: "lift", on: true });
+      lift(origin !== null);
+    },
+    draggingApp: (url) => {
+      draggedApp = url;
+      lift(url !== null);
     }
   };
 }
@@ -598,12 +771,29 @@ function desktopPages() {
   const nav = byId("pages");
   const bar = byId("top");
   const side = byId("sidebar");
+  const dock = el("div", { id: "dock", class: "dock" });
+  dock.hidden = true;
+  document.body.append(dock);
   let current = NONE;
   let tiles = NO_TILES;
+  let setups = NO_SETUPS;
   let held = null;
   const ask = (action) => desktop.tiles?.(action);
   const panes = desktop.tiles ? stage(ask) : void 0;
-  const room = () => desktop.inset(bar.getBoundingClientRect().bottom, side.hidden ? 0 : side.offsetWidth);
+  const dots = desktop.setups ? setupsBar((action) => desktop.setups?.(action)) : void 0;
+  if (dots) bar.insertBefore(dots.element, bar.querySelector(".actions"));
+  const room = () => {
+    const bottom = dock.hidden ? 0 : dock.offsetHeight;
+    document.body.style.setProperty("--dock", `${String(bottom)}px`);
+    desktop.inset(bar.getBoundingClientRect().bottom, side.hidden ? 0 : side.offsetWidth, bottom);
+  };
+  const placeBar = () => {
+    const bottom = setups.bar === "bottom";
+    document.body.classList.toggle("bar-bottom", bottom);
+    if (bottom && nav.parentElement !== dock) dock.append(nav);
+    if (!bottom && nav.parentElement !== bar) bar.insertBefore(nav, dots?.element ?? bar.querySelector(".actions"));
+    dock.hidden = !bottom || nav.hidden;
+  };
   const menu = (origin, x, y) => ask({ do: "menu", origin, x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) });
   const draw2 = () => {
     const { open, shown } = current;
@@ -655,17 +845,33 @@ function desktopPages() {
       return el("span", { class: "page-item" }, button3, more2, close);
     });
     nav.replaceChildren(home, ...items);
+    placeBar();
+    dots?.draw(setups);
     panes?.draw(tiles, open);
     room();
   };
   desktop.onPages((value) => {
     current = readPages(value);
-    tiles = readTiles(typeof value === "object" && value !== null ? Reflect.get(value, "tiles") : void 0);
+    const told = (name) => typeof value === "object" && value !== null ? Reflect.get(value, name) : void 0;
+    tiles = readTiles(told("tiles"));
+    setups = readSetups(told("setups"));
     draw2();
   });
+  if (panes) {
+    document.addEventListener("dragstart", (event) => {
+      const tile2 = event.target instanceof Element ? event.target.closest("#apps .tile a.tile-open") : null;
+      const url = tile2 instanceof HTMLAnchorElement ? tile2.href : "";
+      if (!url || !event.dataTransfer) return;
+      event.dataTransfer.setData(DRAGGED_APP, url);
+      event.dataTransfer.effectAllowed = "copyMove";
+      panes.draggingApp(url);
+    });
+    document.addEventListener("dragend", () => panes.draggingApp(null));
+  }
   document.addEventListener("skalet:apps", draw2);
   new ResizeObserver(room).observe(bar);
   new ResizeObserver(room).observe(side);
+  new ResizeObserver(room).observe(dock);
   new MutationObserver(room).observe(side, { attributes: true, attributeFilter: ["hidden"] });
   const dialogs = [...document.querySelectorAll("dialog")];
   new MutationObserver(() => {
