@@ -357,9 +357,11 @@ func TestWindowsInstallMakesAStandardUserAndABootTask(t *testing.T) {
 	}
 	again := commands(must(windowsInstall(l, madeHere(l, State{Executable: l.Program, UserExists: true,
 		Installed: true}))))
-	// A second install stops the task first, gives the user this run's password and the task the same one.
-	if again[0][1] != "/End" || again[1][0] != "claim" ||
-		strings.Join(again[5], " ") != `C:\WINDOWS\System32\net.exe user skalet `+password+` /active:yes /passwordchg:no /expires:never` {
+	// A second install stops the task and every program running as skalet first (a Skalet that restarted itself for an
+	// update is no longer the task's), gives the user this run's password and the task the same one.
+	if again[0][1] != "/End" || strings.Join(again[1], " ") != `C:\WINDOWS\System32\taskkill.exe /F /T /FI USERNAME eq skalet` ||
+		again[2][0] != "claim" ||
+		strings.Join(again[6], " ") != `C:\WINDOWS\System32\net.exe user skalet `+password+` /active:yes /passwordchg:no /expires:never` {
 		t.Errorf("a second install: %q", again)
 	}
 	for _, steps := range [][][]string{all, again} {
@@ -378,8 +380,9 @@ func TestWindowsInstallMakesAStandardUserAndABootTask(t *testing.T) {
 		}
 	}
 	gone := commands(windowsUninstall(l, madeHere(l, State{Installed: true, UserExists: true})))
-	if gone[2][1] != `C:\ProgramData\Skalet\owner-token.sha256` ||
-		strings.Join(gone[3], " ") != `batch skalet false C:\WINDOWS\System32` || gone[4][len(gone[4])-1] != "/delete" ||
+	if strings.Join(gone[1], " ") != `C:\WINDOWS\System32\taskkill.exe /F /T /FI USERNAME eq skalet` ||
+		gone[3][1] != `C:\ProgramData\Skalet\owner-token.sha256` ||
+		strings.Join(gone[4], " ") != `batch skalet false C:\WINDOWS\System32` || gone[5][len(gone[5])-1] != "/delete" ||
 		gone[len(gone)-1][1] != `C:\ProgramData\Skalet` {
 		t.Errorf("uninstall takes the right away before the user goes: %q", gone)
 	}

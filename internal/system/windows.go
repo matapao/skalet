@@ -43,6 +43,7 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 	if s.Installed {
 		add(Step{What: "Stop Skalet if it runs, so its program can be replaced", MayFail: true,
 			Command: run("schtasks.exe", "/End", "/TN", taskName)})
+		add(endPrograms(l, run))
 	}
 	// Skalet's folder in ProgramData, which any user may have made first, is the administrators' alone before
 	// anything of Skalet's goes in it: the record, the launcher's address, the owner's token's hash and the task.
@@ -95,6 +96,7 @@ func windowsUninstall(l Layout, s State) Plan {
 	add := func(step Step) { p.Steps = append(p.Steps, step) }
 	if s.Installed {
 		add(Step{What: "Stop Skalet", Command: run("schtasks.exe", "/End", "/TN", taskName), MayFail: true})
+		add(endPrograms(l, run))
 		add(Step{What: "Remove its task", Command: run("schtasks.exe", "/Delete", "/TN", taskName, "/F")})
 	}
 	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
@@ -214,4 +216,12 @@ func newPassword() (string, error) {
 		out[i], out[j] = out[j], out[i]
 	}
 	return string(out), nil
+}
+
+// endPrograms ends every program running as Skalet's user, its apps' among them: a Skalet that restarted itself for an
+// update runs as a program of its own, which schtasks /End no longer reaches, and holds its program open. Nothing to
+// end is nothing to do.
+func endPrograms(l Layout, run func(program string, args ...string) []string) Step {
+	return Step{What: "End every program running as " + l.User + ", Skalet's and its apps'", MayFail: true,
+		Command: run("taskkill.exe", "/F", "/T", "/FI", "USERNAME eq "+l.User)}
 }
