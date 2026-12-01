@@ -140,13 +140,10 @@ jobs:
       - run: go build -o bin/ ./cmd/skalet
       - run: node scripts/test-system.mjs
 
-  # Windows' run reports without failing Checks until Windows registers Skalet's task as its own user: its first run
-  # (1 December 2026) was refused at schtasks /Create, "Access is denied", after every step before it passed. Not in
-  # Checks' needs, and its failure doesn't fail the run.
+  # Windows' own: its task runs with skalet's password, which only Windows keeps, once skalet may log on as a batch job.
   system-user-windows:
     name: Its own user (Windows)
     runs-on: windows-latest
-    continue-on-error: true
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -365,7 +362,22 @@ jobs:
   checks:
     name: Checks
     if: always()
-    needs: [check, first, build, systems, system-user, desktop, engine, core, core-node24, ui, ui-runtime, sdk]
+    needs:
+      [
+        check,
+        first,
+        build,
+        systems,
+        system-user,
+        system-user-windows,
+        desktop,
+        engine,
+        core,
+        core-node24,
+        ui,
+        ui-runtime,
+        sdk,
+      ]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:
