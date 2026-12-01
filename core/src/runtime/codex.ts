@@ -15,6 +15,7 @@ import {
 import { runtimeLimits as L } from '../limits.js';
 import { codexInferenceSettings } from './inference.js';
 import { VALUES } from './programs.js';
+import { shownName, shownPath, stretches, withValues } from './progress.js';
 import { forThisSystem, promptOf, saysSignedOut, type Turn } from './runtime.js';
 import { CODEX_FEATURES, CODEX_FEATURES_ON } from './sandbox/codex-features.js';
 import { codexOnLinux } from './sandbox/codex.linux.js';
@@ -207,10 +208,19 @@ function stoppedWithin(read: Promise<void>, signal: AbortSignal): Promise<void> 
   });
 }
 
+/**
+ * An item its SDK doesn't name, as Codex sends it: one a newer Codex adds (its code mode's, its helpers'), reported by
+ * its type, with the server and tool it calls where it says them.
+ */
+type OtherItem = { id?: unknown; type?: unknown; status?: unknown; server?: unknown; tool?: unknown };
+
 /** One run as Codex reports it: its reply, its commands, edits and tool calls, its usage, what it couldn't write. */
 class Report {
   private text = '';
   private reported = new Set<string>();
+  /** The calls whose end was said. */
+  private ended = new Set<string>();
+  private out: ReturnType<typeof stretches>;
   private usage?: Usage;
   /** Why its turn failed, else the last error it said on the way, which it may have got past. */
   private failed?: string;
@@ -221,18 +231,21 @@ class Report {
     private t: Turn,
     private model: string,
     private effort: string | undefined,
-  ) {}
+  ) {
+    this.out = stretches((p) => t.progress(p));
+  }
 
   event(e: ThreadEvent): void {
     switch (e.type) {
       case 'thread.started':
-        this.t.progress({ type: 'session', sessionId: e.thread_id });
-        this.t.progress({
+        this.out.say({ type: 'session', sessionId: e.thread_id });
+        // Its model when the run chose one: Codex doesn't say which it runs on otherwise.
+        this.out.say({
           type: 'settings',
-          settings: [
+          settings: withValues([
             { id: 'model', name: 'Model', value: this.model },
             ...(this.effort ? [{ id: 'effort', name: 'Reasoning effort', value: this.effort }] : []),
-          ],
+          ]),
         });
         return;
       case 'item.started':
@@ -264,26 +277,32 @@ class Report {
     switch (item.type) {
       case 'agent_message':
         this.text = item.text;
-        return this.t.progress({ type: 'text', text: item.text });
+        return this.out.say({ type: 'text', text: item.text });
       case 'command_execution': {
         const command = IN_SHELL.exec(item.command)?.[2] ?? item.command;
-        return this.tool(item.id, 'execute', `execute: ${command.slice(0, L.commandChars)}`);
+        this.tool(item.id, 'execute', `execute: ${command.slice(0, L.commandChars)}`);
+        return this.done(item.id, completed, item.status === 'completed' && (item.exit_code ?? 0) === 0);
       }
       case 'mcp_tool_call': {
-        const named = `${item.server}.${item.tool}`;
-        return this.tool(item.id, named, named, { server: item.server, tool: item.tool });
+        const mcp = { server: shownName(item.server), tool: shownName(item.tool) };
+        const named = shownName(`${mcp.server}.${mcp.tool}`);
+        this.tool(item.id, named, named, mcp);
+        return this.done(item.id, completed, item.status === 'completed' && !item.error);
       }
       case 'web_search':
-        return this.tool(item.id, 'websearch', `websearch "${item.query.slice(0, L.searchChars)}"`);
+        this.tool(item.id, 'websearch', `websearch "${item.query.slice(0, L.searchChars)}"`);
+        return this.done(item.id, completed, true);
       case 'file_change':
-        if (completed) this.changed(item);
-        return;
-      // Its reasoning and its to-do list are its own, not its reply; an error it goes on after isn't the run's, which
-      // a failed turn says.
+        return this.changed(item, completed);
+      // Its reasoning: the model at work, whose words are its own, not its reply.
       case 'reasoning':
+        return this.out.think();
+      // Its to-do list is its own; an error it goes on after isn't the run's, which a failed turn says.
       case 'todo_list':
       case 'error':
         return;
+      default:
+        return this.other(item, completed);
     }
   }
 
@@ -291,16 +310,42 @@ class Report {
   private tool(id: string, tool: string, summary: string, mcp?: { server: string; tool: string }): void {
     if (this.reported.has(id)) return;
     this.reported.add(id);
-    this.t.progress({ type: 'tool', tool, summary, call: id, ...(mcp ? { mcp } : {}) });
+    this.out.say({ type: 'tool', tool, summary, call: id, ...(mcp ? { mcp } : {}) });
   }
 
-  /** The files an edit of its changed, or couldn't: one outside its folder is a write refused. */
-  private changed(item: FileChangeItem): void {
+  /** A call's end, once it completed, once. */
+  private done(id: string, completed: boolean, ok: boolean): void {
+    if (!completed || !this.reported.has(id) || this.ended.has(id)) return;
+    this.ended.add(id);
+    this.out.say({ type: 'tool-done', call: id, ok });
+  }
+
+  /**
+   * The files an edit of its writes, by their paths in its folder, from the first it says of it; once it completed,
+   * those it changed, or couldn't: one outside its folder is a write refused.
+   */
+  private changed(item: FileChangeItem, completed: boolean): void {
+    const { cwd } = this.t.spec;
     for (const change of item.changes) {
-      this.tool(`${item.id}:${change.path}`, 'edit', `edit ${change.path}`);
-      if (item.status === 'completed') this.t.progress({ type: 'file', file: change.path });
-      else if (outside(change.path, this.t.spec.cwd)) this.refused.add(change.path);
+      const call = `${item.id}:${change.path}`;
+      this.tool(call, 'edit', `edit ${shownPath(change.path, cwd)}`);
+      if (!completed) continue;
+      if (item.status === 'completed') this.out.say({ type: 'file', file: change.path });
+      else if (outside(change.path, cwd)) this.refused.add(change.path);
+      this.done(call, true, item.status === 'completed');
     }
+  }
+
+  /** An item its SDK doesn't name, by its type, never dropped: a call, which ends unless it says it failed. */
+  private other(item: OtherItem, completed: boolean): void {
+    if (typeof item.id !== 'string' || typeof item.type !== 'string') return;
+    const mcp =
+      typeof item.server === 'string' && typeof item.tool === 'string'
+        ? { server: shownName(item.server), tool: shownName(item.tool) }
+        : undefined;
+    const named = mcp ? shownName(`${mcp.server}.${mcp.tool}`) : shownName(item.type);
+    this.tool(item.id, named, named, mcp);
+    this.done(item.id, completed, item.status !== 'failed');
   }
 
   /** How the run ended: its reply, or why its turn didn't end; what it spent either way. */

@@ -88,6 +88,18 @@ export const runtimeLimits = {
   commandChars: 160,
   searchChars: 80,
   helperChars: 200,
+  /**
+   * A tool's name as a host is given it, on one line: an MCP tool's whole `mcp__<server>__<tool>` (each part within
+   * the 64 characters a model's tool name has), or the type of an item a newer Codex adds.
+   */
+  toolNameChars: 160,
+  /** A file's path as a host shows it while it is written: its end, which names the file, past any deep folders. */
+  shownPathChars: 200,
+  /**
+   * How much of a write's input, as Claude Code streams it, is read for its file's path before the call is whole: the
+   * path is its first key, so it is whole long before this; the content after it is never kept.
+   */
+  inputProbeChars: 8192,
   /** Why an agent asks before it acts, in its own words, as a host is given it. */
   reasonChars: 1000,
   /**

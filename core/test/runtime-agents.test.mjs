@@ -320,12 +320,12 @@ test("Codex's run says what it ran, edited and replied, with its usage and model
     assert.deepEqual([result.text, result.model, result.costUsd], ['Ran them.', 'gpt-6-luna', null]);
     // Its input without what it read from its cache, which is counted on its own: 10 tokens in all.
     assert.deepEqual(result.usage, { input: 6, output: 20, cacheRead: 4, cacheWrite5m: 2, cacheWrite1h: 0 });
-    // A command as it was given, not as its shell ran it.
+    // A command as it was given, not as its shell ran it; a file by its path in the run's folder.
     assert.deepEqual(
       progress.filter((p) => p.type === 'tool').map((p) => [p.tool, p.summary]),
       [
         ['execute', 'execute: npm test'],
-        ['edit', `edit ${path.join(dir, 'notes.md')}`],
+        ['edit', 'edit notes.md'],
       ],
     );
     assert.deepEqual(

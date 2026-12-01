@@ -17,6 +17,7 @@ import type {
 import { stripVTControlCharacters } from 'node:util';
 import { runtimeLimits as L } from '../limits.js';
 import { formOf, isRecord, questionFields } from './claude-forms.js';
+import { shownName, shownPath, stretches, withValues } from './progress.js';
 import { saysSignedOut, type Turn } from './runtime.js';
 import { outside } from './sandbox/places.js';
 import {
@@ -34,6 +35,8 @@ const WRITE_TOOLS = new Set(['Write', 'Edit', 'NotebookEdit']);
 const HELPER_TOOLS = new Set(['Task', 'Agent']);
 /** Where a call's input names its file, and how a call reads by the first of the other keys its input has. */
 const FILE_KEYS = ['file_path', 'notebook_path'];
+/** A write's file in its input as it streams, once its path is whole there: the JSON string after its key. */
+const FILE_IN_JSON = /"(?:file_path|notebook_path)"\s*:\s*("(?:[^"\\]|\\.)*")/;
 const SUMMARIES: [string, (name: string, v: string) => string][] = [
   ['command', (n, v) => `${n}: ${v.slice(0, L.commandChars)}`],
   ['pattern', (n, v) => `${n} "${v.slice(0, L.searchChars)}"`],
@@ -75,6 +78,16 @@ function plainText(text: string | undefined, chars: number): string | undefined 
     .trim()
     .slice(0, chars);
   return plain || undefined;
+}
+
+/** A JSON string as its text, or nothing for one that isn't whole JSON: what streams may break off anywhere. */
+function jsonString(quoted: string): string | undefined {
+  try {
+    const value: unknown = JSON.parse(quoted);
+    return typeof value === 'string' ? value : undefined;
+  } catch {
+    return undefined;
+  }
 }
 
 const fileOf = (input: unknown) =>
@@ -127,6 +140,9 @@ function usageOf(u: SDKResultMessage['usage']): TokenUsage {
 export class Report {
   /** Its calls, by their ids: each tool's name, and the file it writes, for one that writes. */
   private calls = new Map<string, { name: string; file: string | undefined }>();
+  /** The writes whose input it is streaming, by their blocks' places in its message: their input so far. */
+  private writes = new Map<number, { id: string; name: string; input: string }>();
+  private out: ReturnType<typeof stretches>;
   /** The message it is writing, by the id of the message it streams in. */
   private writing = '';
   private writingIn: string | null = null;
@@ -150,7 +166,9 @@ export class Report {
     private t: Turn,
     /** The run's effort, when it is one Claude Code takes. */
     private effort?: EffortLevel,
-  ) {}
+  ) {
+    this.out = stretches((p) => t.progress(p));
+  }
 
   named(models: ModelInfo[], account: AccountInfo | undefined): void {
     for (const m of models) this.names.set(m.resolvedModel ?? m.value, m.displayName);
@@ -204,24 +222,67 @@ export class Report {
 
   private started(sessionId: string, model: string, mode: string): void {
     this.model = model;
-    this.t.progress({ type: 'session', sessionId });
+    this.out.say({ type: 'session', sessionId });
     const { effort } = this;
     const settings: AgentSetting[] = [
       { id: 'model', name: 'Model', value: this.names.get(model) ?? model },
       { id: 'mode', name: 'Mode', value: mode },
       ...(effort ? [{ id: 'effort', name: 'Effort', value: effort }] : []),
     ];
-    this.t.progress({ type: 'settings', settings });
+    this.out.say({ type: 'settings', settings: withValues(settings) });
   }
 
-  /** Its reply as it streams it; a helper's own words aren't the run's. */
+  /**
+   * Its reply as it streams it, its thinking as it starts, and a write by its file before its content is written; a
+   * helper's own aren't the run's.
+   */
   private streaming(event: SDKPartialAssistantMessage['event'], parent: string | null): void {
     if (parent !== null) return;
-    if (event.type === 'message_start') {
-      this.streamed.add(event.message.id);
-      this.begin(event.message.id);
+    switch (event.type) {
+      case 'message_start':
+        this.streamed.add(event.message.id);
+        this.writes.clear();
+        return this.begin(event.message.id);
+      case 'content_block_start': {
+        const block = event.content_block;
+        if (block.type === 'thinking' || block.type === 'redacted_thinking') return this.out.think();
+        if (block.type === 'tool_use' && WRITE_TOOLS.has(block.name))
+          this.writes.set(event.index, { id: block.id, name: block.name, input: '' });
+        return;
+      }
+      case 'content_block_delta':
+        if (event.delta.type === 'text_delta') return this.add(event.delta.text);
+        if (event.delta.type === 'thinking_delta') return this.out.think();
+        if (event.delta.type === 'input_json_delta') this.inputOf(event.index, event.delta.partial_json);
+        return;
+      case 'content_block_stop':
+        this.writes.delete(event.index);
+        return;
+      default:
+        return;
     }
-    if (event.type === 'content_block_delta' && event.delta.type === 'text_delta') this.add(event.delta.text);
+  }
+
+  /** More of a write's input as it streams: once its file is whole there, the write is said by that file. */
+  private inputOf(index: number, more: string): void {
+    const write = this.writes.get(index);
+    if (!write) return;
+    write.input = (write.input + more).slice(0, L.inputProbeChars);
+    const quoted = FILE_IN_JSON.exec(write.input)?.[1];
+    if (quoted === undefined) {
+      if (write.input.length >= L.inputProbeChars) this.writes.delete(index);
+      return;
+    }
+    this.writes.delete(index);
+    const file = jsonString(quoted);
+    if (!file || this.calls.has(write.id)) return;
+    this.calls.set(write.id, { name: write.name, file });
+    this.out.say({ type: 'tool', tool: write.name, summary: this.writeSummary(write.name, file), call: write.id });
+  }
+
+  /** A write as a host shows it: by its file's path in the run's folder. */
+  private writeSummary(name: string, file: string): string {
+    return `${name} ${shownPath(file, this.t.spec.cwd)}`;
   }
 
   /** A new message of its own: what it writes starts again. */
@@ -233,19 +294,20 @@ export class Report {
   /** More of the message it is writing. */
   private add(text: string): void {
     this.writing += text;
-    this.t.progress({ type: 'text', text: this.writing });
+    this.out.say({ type: 'text', text: this.writing });
   }
 
   /** A call once it is made, with what it is to do; a helper's with what it is for; an MCP tool's with its server. */
   private tool(id: string, name: string, input: unknown, parent: string | null): void {
     if (this.calls.has(id)) return;
-    this.calls.set(id, { name, file: WRITE_TOOLS.has(name) ? fileOf(input) : undefined });
+    const file = WRITE_TOOLS.has(name) ? fileOf(input) : undefined;
+    this.calls.set(id, { name, file });
     const helper = HELPER_TOOLS.has(name) && isRecord(input) ? helperOf(input) : '';
     const mcp = mcpOf(name, this.t.spec.mcpServers);
-    this.t.progress({
+    this.out.say({
       type: 'tool',
-      tool: name,
-      summary: summarize(name, input),
+      tool: shownName(name),
+      summary: file ? this.writeSummary(name, file) : summarize(name, input),
       call: id,
       ...(parent ? { parent } : {}),
       ...(helper ? { helper } : {}),
@@ -253,14 +315,15 @@ export class Report {
     });
   }
 
-  /** A call's end: the file it wrote, or refused writing outside the folder; a helper done. */
+  /** A call's end: the file it wrote, or refused writing outside the folder; a helper done; the call done. */
   private finished(id: string, ok: boolean): void {
     const call = this.calls.get(id);
     if (!call) return;
     const { file } = call;
-    if (file && ok) this.t.progress({ type: 'file', file });
+    if (file && ok) this.out.say({ type: 'file', file });
     if (file && !ok && outside(file, this.t.spec.cwd)) this.refused.add(file);
-    if (HELPER_TOOLS.has(call.name)) this.t.progress({ type: 'helper-done', call: id, ok });
+    if (HELPER_TOOLS.has(call.name)) this.out.say({ type: 'helper-done', call: id, ok });
+    this.out.say({ type: 'tool-done', call: id, ok });
   }
 
   /** What it asks before it acts, put to the person; nothing is answered in the person's place. */
