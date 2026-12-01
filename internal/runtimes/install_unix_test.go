@@ -188,6 +188,11 @@ func TestAnInstallThatRunsTooLongEndsWithAllItStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
+	// Its group was sent SIGKILL before the install ended; a loaded computer may take a moment to end the child.
+	deadline := time.Now().Add(5 * time.Second)
+	for pid > 0 && stillRuns(pid) && time.Now().Before(deadline) {
+		time.Sleep(20 * time.Millisecond)
+	}
 	if pid <= 0 || stillRuns(pid) {
 		t.Fatal("what the installer started still runs:", pid)
 	}
