@@ -20,12 +20,17 @@ const (
 	sidUsers  = "*S-1-5-32-545"
 )
 
-// passwordChars is a new user's password length: net user asks to confirm on stdin, which no one answers here, for
-// one longer than 14. The user never signs in with it (the task runs by S4U), so 14 random characters of 67 suffice.
+// passwordChars is the user's password length: net user asks to confirm on stdin, which no one answers here, for one
+// longer than 14. No one signs in with it (only Windows' Task Scheduler keeps it, to start the task as the user), so 14
+// random characters of 67 suffice.
 const passwordChars = 14
 
 // Skalet starts as its own user at boot through a scheduled task, not a Windows service: registering a service and
-// its account takes the Service Control Manager's API, which Go's standard library doesn't have.
+// its account takes the Service Control Manager's API, which Go's standard library doesn't have. The task runs with
+// the user's password, which this run makes, gives the user and hands Task Scheduler, and which only Windows keeps
+// (LSA). A task as another user without a stored password (S4U) is refused at registration, even to an administrator,
+// and one with its password starts only once the user may log on as a batch job, which Windows gives standard users
+// nowhere (checked on a Windows runner, 1 December 2026).
 func windowsInstall(l Layout, s State) (Plan, error) {
 	if err := refuseTakeover(l, s); err != nil {
 		return Plan{}, err
@@ -57,13 +62,16 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 		add(recordStep(l, Made{User: l.User}, false))
 	}
 	if s.UserExists {
-		add(Step{What: "Keep the user skalet as Skalet runs it: active, its password never changed",
-			Command: run("net.exe", "user", l.User, "/active:yes", "/passwordchg:no", "/expires:never")})
+		add(Step{What: "Give the user skalet this run's password, for its task, and keep it as Skalet runs it: active, " +
+			"its password never changed by it",
+			Command: run("net.exe", "user", l.User, password, "/active:yes", "/passwordchg:no", "/expires:never")})
 	} else {
-		add(Step{What: "Make the user skalet: a standard user, not an administrator",
+		add(Step{What: "Make the user skalet: a standard user, not an administrator, with this run's password, for its task",
 			Command: run("net.exe", "user", l.User, password, "/add", "/fullname:"+shownName,
 				"/comment:Skalet's own user, for its service", "/passwordchg:no", "/expires:never")})
 	}
+	add(Step{What: "Let skalet log on as a batch job, as its task needs to start",
+		Batch: &BatchLogon{User: l.User, Grant: true, System32: l.System32}})
 	add(Step{What: "Leave it off the sign-in screen",
 		Command: run("reg.exe", "add", hiddenUsers, "/v", l.User, "/t", "REG_DWORD", "/d", "0", "/f")})
 	add(Step{What: "Make the folder of the launcher's address", MakeDir: l.Run})
@@ -73,8 +81,8 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{})...)
 	add(Step{What: "Write the task's definition" + s.Node.said(), Write: &Write{Path: l.Service, Mode: 0o644,
 		Data: WindowsTask(l, s.Node), UTF16: true}})
-	add(Step{What: "Have Windows start Skalet as skalet at every boot",
-		Command: run("schtasks.exe", "/Create", "/TN", taskName, "/XML", l.Service, "/F")})
+	add(Step{What: "Have Windows start Skalet as skalet at every boot, with its password, which only Windows keeps",
+		Command: run("schtasks.exe", "/Create", "/TN", taskName, "/XML", l.Service, "/RU", l.User, "/RP", password, "/F")})
 	add(Step{What: "Start it now", Command: run("schtasks.exe", "/Run", "/TN", taskName)})
 	return p, nil
 }
@@ -92,6 +100,8 @@ func windowsUninstall(l Layout, s State) Plan {
 	p.Steps = append(p.Steps, ownerRemoval(l, s.Person)...)
 	user, _, left := removable(l, s)
 	if user {
+		add(Step{What: "Take skalet's right to log on as a batch job away, before the user goes",
+			Batch: &BatchLogon{User: l.User, System32: l.System32}})
 		add(Step{What: "Remove the user skalet, which install made", Command: run("net.exe", "user", l.User, "/delete")})
 	}
 	add(Step{What: "Take it off the sign-in screen's list", MayFail: true,
@@ -104,8 +114,10 @@ func windowsUninstall(l Layout, s State) Plan {
 	return p
 }
 
-// WindowsTask is the scheduled task: Skalet as skalet, by S4U (no password stored, local resources only), at boot,
-// with the least privilege, started again a minute after it fails, and never stopped for running long. Its folders are
+// WindowsTask is the scheduled task: Skalet as skalet, with its password (registered by schtasks /RU /RP, kept by Task
+// Scheduler in Windows' protected store, never by Skalet; a logon with a password also gives the account Windows' own
+// per-user protection, DPAPI, for later), at boot, with the least privilege, started again a minute after it fails, and
+// never stopped for running long. Its folders are
 // the defaults in skalet's own profile, which Windows loads for the task: a task can't set the environment, so n goes
 // in serve's arguments, each path in quotes, as Windows' command lines take them.
 func WindowsTask(l Layout, n Node) []byte {
@@ -129,7 +141,7 @@ func WindowsTask(l Layout, n Node) []byte {
   <Principals>
     <Principal id="Skalet">
       <UserId>` + l.User + `</UserId>
-      <LogonType>S4U</LogonType>
+      <LogonType>Password</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
   </Principals>

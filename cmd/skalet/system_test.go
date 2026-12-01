@@ -43,6 +43,10 @@ func (h *standIn) Shared(s system.Shared) error {
 	return nil
 }
 func (h *standIn) Claim(c system.Claim) error { h.did = append(h.did, "claim "+c.Path); return nil }
+func (h *standIn) BatchLogon(b system.BatchLogon) error {
+	h.did = append(h.did, "batch "+b.User)
+	return nil
+}
 
 // standInSystem points skalet system at a Linux computer that has every program and changes nothing, with an
 // administrator's rights or without, for one test.
@@ -179,5 +183,37 @@ func TestTheLauncherRecordIsTheStartLineOfASkaletThatRuns(t *testing.T) {
 	}
 	if announce(path, &errs) == nil {
 		t.Error("--announce, and no hook")
+	}
+}
+
+// On Windows, --dry-run prints the batch logon right given and taken through secedit, and the task registered with
+// the run's password as what it is, and touches nothing: no secedit, no password.
+func TestSystemDryRunOnWindowsSaysTheRightAndTouchesNothing(t *testing.T) {
+	h := standInSystem(t, true)
+	systemLayout = func() system.Layout {
+		return system.LayoutFor("windows", func(name string) string {
+			return map[string]string{"ProgramFiles": `C:\Program Files`, "ProgramData": `C:\ProgramData`,
+				"SystemRoot": `C:\WINDOWS`}[name]
+		})
+	}
+	systemLook = func(system.Layout, system.Asked) system.State {
+		return system.State{Executable: `C:\me\skalet.exe`, Installed: true, UserExists: true,
+			Made: &system.Made{User: "skalet"}, Person: system.Person{Name: "me", Home: `C:\Users\me\AppData\Local`,
+				Account: `C:\Users\me\AppData\Local\Skalet`}}
+	}
+	for action, want := range map[string]string{
+		"install":   `give skalet the right to log on as a batch job (SeBatchLogonRight)`,
+		"uninstall": `take skalet's SID out of the right to log on as a batch job (SeBatchLogonRight)`,
+	} {
+		var out, errs bytes.Buffer
+		if code := run([]string{"system", action, "--dry-run"}, &out, &errs); code != 0 {
+			t.Fatalf("%s: exit %d: %s", action, code, errs.String())
+		}
+		if !strings.Contains(out.String(), want) || strings.Contains(out.String(), "Stand-in-9") {
+			t.Errorf("%s printed:\n%s", action, out.String())
+		}
+	}
+	if len(h.did) != 0 {
+		t.Errorf("a dry run did %q", h.did)
 	}
 }

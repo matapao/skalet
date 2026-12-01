@@ -11,7 +11,7 @@
   <Principals>
     <Principal id="Skalet">
       <UserId>skalet</UserId>
-      <LogonType>S4U</LogonType>
+      <LogonType>Password</LogonType>
       <RunLevel>LeastPrivilege</RunLevel>
     </Principal>
   </Principals>

@@ -3,6 +3,7 @@ package system
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -41,6 +42,10 @@ func (h *host) Shared(s Shared) error {
 	return nil
 }
 func (h *host) Claim(c Claim) error { h.did = append(h.did, "claim "+c.Path); return nil }
+func (h *host) BatchLogon(b BatchLogon) error {
+	h.did = append(h.did, fmt.Sprintf("batch %s %v", b.User, b.Grant))
+	return nil
+}
 
 // --dry-run shows every step: each command as the person would type it, each file's text, the password as what it
 // is and never a value, and what the plan leaves.
@@ -53,10 +58,13 @@ func TestPrintShowsEveryStepAndNoSecret(t *testing.T) {
 	for _, want := range []string{
 		"skalet system install, on windows, as an administrator:",
 		`copy C:\me\skalet.exe to C:\Program Files\Skalet\skalet.exe (0755)`,
-		"<a random password, used once and kept nowhere>",
+		"<a random password made for this run, which only Windows keeps>",
+		`give skalet the right to log on as a batch job (SeBatchLogonRight)`,
+		`C:\WINDOWS\System32\secedit.exe exports the user rights, that line alone gets skalet's SID`,
 		"| <Task version=\"1.2\"",
 		`make C:\Program Files\Skalet`,
-		`C:\WINDOWS\System32\schtasks.exe /Create /TN Skalet /XML C:\ProgramData\Skalet\task.xml /F`,
+		`C:\WINDOWS\System32\schtasks.exe /Create /TN Skalet /XML C:\ProgramData\Skalet\task.xml /RU skalet /RP ` +
+			`<a random password made for this run, which only Windows keeps> /F`,
 		`/comment:Skalet's own user, for its service"`,
 		"Note: a note",
 	} {

@@ -2,7 +2,6 @@ package system
 
 import (
 	"flag"
-	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -119,6 +118,8 @@ func commands(p Plan) [][]string {
 			out = append(out, []string{"shared", s.Under, s.Name, s.File, s.From, s.Owner.User + ":" + s.Owner.Group})
 		case step.Claim != nil:
 			out = append(out, []string{"claim", step.Claim.Path, step.Claim.System32})
+		case step.Batch != nil:
+			out = append(out, []string{"batch", step.Batch.User, strconv.FormatBool(step.Batch.Grant), step.Batch.System32})
 		}
 	}
 	return out
@@ -356,12 +357,30 @@ func TestWindowsInstallMakesAStandardUserAndABootTask(t *testing.T) {
 	}
 	again := commands(must(windowsInstall(l, madeHere(l, State{Executable: l.Program, UserExists: true,
 		Installed: true}))))
-	if again[0][1] != "/End" || again[1][0] != "claim" || strings.Contains(fmt.Sprint(again), password) {
-		t.Errorf("a second install stops the task first and makes no new password: %q", again)
+	// A second install stops the task first, gives the user this run's password and the task the same one.
+	if again[0][1] != "/End" || again[1][0] != "claim" ||
+		strings.Join(again[5], " ") != `C:\WINDOWS\System32\net.exe user skalet `+password+` /active:yes /passwordchg:no /expires:never` {
+		t.Errorf("a second install: %q", again)
+	}
+	for _, steps := range [][][]string{all, again} {
+		granted, registered := -1, -1
+		for i, c := range steps {
+			if strings.Join(c, " ") == `batch skalet true C:\WINDOWS\System32` {
+				granted = i
+			}
+			if strings.Join(c, " ") == `C:\WINDOWS\System32\schtasks.exe /Create /TN Skalet /XML C:\ProgramData\Skalet\task.xml `+
+				`/RU skalet /RP `+password+` /F` {
+				registered = i
+			}
+		}
+		if granted < 0 || registered < granted {
+			t.Errorf("the batch logon right before the task, registered with the run's password: %q", steps)
+		}
 	}
 	gone := commands(windowsUninstall(l, madeHere(l, State{Installed: true, UserExists: true})))
-	if gone[2][1] != `C:\ProgramData\Skalet\owner-token.sha256` || gone[3][len(gone[3])-1] != "/delete" ||
+	if gone[2][1] != `C:\ProgramData\Skalet\owner-token.sha256` ||
+		strings.Join(gone[3], " ") != `batch skalet false C:\WINDOWS\System32` || gone[4][len(gone[4])-1] != "/delete" ||
 		gone[len(gone)-1][1] != `C:\ProgramData\Skalet` {
-		t.Errorf("uninstall: %q", gone)
+		t.Errorf("uninstall takes the right away before the user goes: %q", gone)
 	}
 }

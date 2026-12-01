@@ -8,8 +8,10 @@ import (
 	"strings"
 )
 
-// password stands in a command for a random password made when the step runs: Windows' net user takes one for a new
-// user, which then signs in by S4U and never with it. It is printed as what it is and never written anywhere.
+// password stands in a command for a random password, made once as a plan is applied and used by every step that
+// names it: Windows' net user sets it for Skalet's user, and Task Scheduler takes it with the task, which it keeps in
+// Windows' protected store (LSA) to start the task as that user. Skalet keeps it nowhere: it is printed as what it is,
+// and never written to a file or a log.
 const password = "\x00password"
 
 // Step is one change a plan makes, taken in order: a command, a file written, a folder made, or a path removed.
@@ -40,6 +42,8 @@ type Step struct {
 	Shared *Shared
 	// Claim makes a folder anyone may have made first an administrator's alone, before anything goes in it (Claim).
 	Claim *Claim
+	// Batch gives a Windows user the right to log on as a batch job, or takes it away (BatchLogon).
+	Batch *BatchLogon
 }
 
 // Write is a file a step writes.
@@ -66,7 +70,7 @@ type Host interface {
 	Write(w Write) error
 	MakeDir(path string) error
 	Remove(path string) error
-	// Password is a new random password for one step.
+	// Password is a new random password, asked for once as a plan is applied.
 	Password() (string, error)
 	// OwnerToken makes the owner's token and writes it, and its hash, where the step says.
 	OwnerToken(t OwnerToken) error
@@ -77,6 +81,8 @@ type Host interface {
 	// Shared places Skalet's program and its folder, the owner's; Claim makes a folder an administrator's alone.
 	Shared(s Shared) error
 	Claim(c Claim) error
+	// BatchLogon gives a Windows user the right to log on as a batch job, or takes it away.
+	BatchLogon(b BatchLogon) error
 }
 
 // shown is a command as the person reads it: each argument quoted where it needs to be, and the password as what it is.
@@ -85,7 +91,7 @@ func shown(command []string) string {
 	for i, arg := range command {
 		switch {
 		case arg == password:
-			parts[i] = "<a random password, used once and kept nowhere>"
+			parts[i] = "<a random password made for this run, which only Windows keeps>"
 		case strings.Contains(arg, `"`):
 			parts[i] = fmt.Sprintf("%q", arg)
 		case arg == "" || strings.ContainsAny(arg, " \t'$`*?;&|<>()"):
@@ -136,6 +142,8 @@ func Print(p Plan, out io.Writer) {
 			_, _ = fmt.Fprintf(out, "     make %s, and all in it, the administrators' alone, whoever made it: refused if "+
 				"it or anything in it is a link; its owner Administrators; its rights SYSTEM and Administrators full, "+
 				"Users read, none inherited (icacls)\n", step.Claim.Path)
+		case step.Batch != nil:
+			printBatch(*step.Batch, out)
 		}
 		if step.MayFail {
 			_, _ = fmt.Fprintln(out, "     (a failure here means there was nothing to do)")
@@ -149,9 +157,21 @@ func Print(p Plan, out io.Writer) {
 // Apply takes the plan's steps in order, saying each as it goes, and stops at the first that fails, saying which and
 // how to take it where the system refused it.
 func Apply(p Plan, host Host, out io.Writer) error {
+	// One password for the whole run: the user is given it, and the task registered with it.
+	made := ""
+	secret := func() (string, error) {
+		if made == "" {
+			s, err := host.Password()
+			if err != nil {
+				return "", err
+			}
+			made = s
+		}
+		return made, nil
+	}
 	for i, step := range p.Steps {
 		_, _ = fmt.Fprintf(out, "%3d. %s\n", i+1, step.What)
-		err := take(step, host)
+		err := take(step, host, secret)
 		if err != nil && step.MayFail {
 			_, _ = fmt.Fprintln(out, "     nothing to do")
 			continue
@@ -170,7 +190,7 @@ func Apply(p Plan, host Host, out io.Writer) error {
 	return nil
 }
 
-func take(step Step, host Host) error {
+func take(step Step, host Host, secret func() (string, error)) error {
 	switch {
 	case step.Command != nil:
 		command := step.Command
@@ -178,16 +198,16 @@ func take(step Step, host Host) error {
 			if arg != password {
 				continue
 			}
-			secret, err := host.Password()
+			value, err := secret()
 			if err != nil {
 				return err
 			}
 			command = append([]string(nil), command...)
-			command[i] = secret
+			command[i] = value
 		}
 		output, err := host.Run(command)
 		if err != nil {
-			// What the program said, on its last lines; a password never appears in what net user prints.
+			// What the program said, on its last lines; a password never appears in what net user or schtasks prints.
 			return fmt.Errorf("%s: %w%s", shown(step.Command), err, said(output))
 		}
 		return nil
@@ -209,8 +229,23 @@ func take(step Step, host Host) error {
 		return host.Shared(*step.Shared)
 	case step.Claim != nil:
 		return host.Claim(*step.Claim)
+	case step.Batch != nil:
+		return host.BatchLogon(*step.Batch)
 	}
 	return errors.New("a step with nothing to do")
+}
+
+// printBatch says how the batch logon right is given or taken, as --dry-run prints it.
+func printBatch(b BatchLogon, out io.Writer) {
+	if b.Grant {
+		_, _ = fmt.Fprintf(out, "     give %s the right to log on as a batch job (%s), which a task registered with its "+
+			"password needs to start: %s\\secedit.exe exports the user rights, that line alone gets %s's SID, and "+
+			"secedit configures them again; its files in a private temporary folder, removed after\n",
+			b.User, batchRight, b.System32, b.User)
+		return
+	}
+	_, _ = fmt.Fprintf(out, "     take %s's SID out of the right to log on as a batch job (%s), the same way through "+
+		"%s\\secedit.exe; a right it doesn't have is nothing to do\n", b.User, batchRight, b.System32)
 }
 
 // printShared says how the program and its folder are placed, as --dry-run prints it.
