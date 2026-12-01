@@ -206,7 +206,7 @@ func stillRuns(pid int) bool {
 			return text[i+2] != 'Z'
 		}
 	}
-	out, err := exec.Command("/bin/ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	out, err := exec.CommandContext(context.Background(), "/bin/ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output() // #nosec G204 -- the system's ps by its path, with a process id
 	return err == nil && !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
 }
 

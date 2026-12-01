@@ -1,6 +1,6 @@
 {
   "name": "@skalet/ui",
-  "version": "0.3.6",
+  "version": "0.3.7",
   "license": "MIT",
   "type": "module",
   "description": "Protocol support for agents that drive an app's UI: A2UI surfaces, MCP Apps and an MCP provider, with a per-connector choice of the provider's own app or one registered here. Draws nothing of its own.",
