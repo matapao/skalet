@@ -8,7 +8,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { SimulatedRuntime } from '@skalet/core/runtime';
-import { SYSTEM_PROMPT } from '../src/agents.ts';
 import { MAX_TURNS } from '../src/turns.ts';
 import { AUTH, Events, FakeRuntime, runtime, postTurn, startEngine, TOOLS, turnBody, UUID } from './support.ts';
 
@@ -85,7 +84,7 @@ test("a turn's run: to read, in a fresh empty folder of its own, with Skalet's o
   assert.deepEqual(run.spec, {
     cwd: folder,
     prompt: 'What apps do I have?',
-    systemPrompt: SYSTEM_PROMPT,
+    systemPrompt: '',
     model: 'strong',
     effort: 'high',
     sessionId: run.spec.sessionId,

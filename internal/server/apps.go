@@ -161,4 +161,6 @@ func (l localApps) Link(id, listener string) string {
 	return a.ListenerURL(listener, "") + a.JoinPath(listener)
 }
 
-func (l localApps) Busy(id string, n int) { l.m.SetBusy(id, n) }
+func (l localApps) Status(id string, busy, needs int) {
+	l.m.SetStatus(id, apps.Status{Busy: busy, Needs: needs})
+}

@@ -112,7 +112,17 @@ test("an app's page the launcher opens shows in the main window, on its loopback
   const told = await page.evaluate(
     () => new Promise((resolve) => Reflect.get(Reflect.get(window, 'skaletDesktop'), 'onPages')(resolve)),
   );
-  assert.deepEqual(told, { open: [{ origin, title: 'An app' }], shown: origin }, 'the launcher is told');
+  const { open, shown: toldShown, tiles } = told as { open: unknown; shown: unknown; tiles: { panes: unknown[] } };
+  assert.deepEqual(
+    { open, shown: toldShown },
+    { open: [{ origin, title: 'An app' }], shown: origin },
+    'the launcher is told',
+  );
+  assert.deepEqual(
+    tiles.panes.map((pane) => (pane as { origin: unknown }).origin),
+    [origin],
+    'one pane, which shows the page',
+  );
   const top = await page.evaluate(() => Math.ceil(document.getElementById('top')?.getBoundingClientRect().bottom ?? 0));
   await until(async () => (await pageIn(app, origin))?.bounds.y === top, "the page below the launcher's bar");
   // The shell takes from the launcher only an app's page's origin and the room it says it takes in numbers.

@@ -15,7 +15,6 @@ import {
   type Runtime,
   type RuntimeHealth,
 } from '@skalet/core/runtime';
-import { SYSTEM_PROMPT } from '../src/agents.ts';
 import { Runtimes, type LocalRuntime, type RuntimeId } from '../src/runtimes.ts';
 import { engineServer } from '../src/server.ts';
 import { Turns } from '../src/turns.ts';
@@ -120,7 +119,7 @@ export interface TestEngine {
 export async function startEngine(t: TestContext, list: LocalRuntime[]): Promise<TestEngine> {
   const root = mkdtempSync(join(tmpdir(), 'skalet-engine-test-'));
   const runtimes = new Runtimes(list);
-  const turns = new Turns({ runtimes, folder: join(root, 'turns'), tools: TOOLS, systemPrompt: SYSTEM_PROMPT });
+  const turns = new Turns({ runtimes, folder: join(root, 'turns'), tools: TOOLS });
   await turns.clearLeftovers();
   const server = engineServer({ token: TOKEN, runtimes, turns });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));

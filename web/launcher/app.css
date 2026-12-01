@@ -1,6 +1,7 @@
 @import '../shared/base.css';
-/* The launcher's styles, in this order: the page, the apps, the dialogs, the sidebar. */
+/* The launcher's styles, in this order: the page, the apps, the dialogs, the sidebar, the panes' stage. */
 @import './layout.css';
 @import './apps.css';
 @import './dialogs.css';
 @import './sidebar.css';
+@import './tiles.css';

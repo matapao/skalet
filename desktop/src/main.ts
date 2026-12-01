@@ -49,6 +49,7 @@ import {
 } from './service.js';
 import { keepUpdated } from './update.js';
 import { sendOwnerToken } from './user.js';
+import { viewMenu } from './view-menu.js';
 
 /** The Skalet on another computer this instance shows, by its SSH destination (--connect=user@host); else its own. */
 const CONNECT = '--connect=';
@@ -148,6 +149,7 @@ function showLauncher() {
     webPreferences: webPreferences ?? {},
     backgroundColor,
     connect: openConnection,
+    menu: installMenu,
   });
   main.loadURL(origin + '/').catch((error: Error & { code?: string }) => {
     if (error.code !== 'ERR_ABORTED') fail(`The launcher at ${origin} did not load: ${error.message}`);
@@ -427,7 +429,7 @@ function installMenu() {
     own.push({ label: 'Uninstall Skalet…', click: () => void uninstallSkalet() }, { type: 'separator' });
   if (origin && !connecting && !service)
     own.push({ label: 'Finish Installing Skalet…', click: () => void finishFromMenu() }, { type: 'separator' });
-  const usual: MenuItemConstructorOptions[] = [{ role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }];
+  const usual: MenuItemConstructorOptions[] = [{ role: 'editMenu' }, viewMenu(() => pages), { role: 'windowMenu' }];
   const first: MenuItemConstructorOptions =
     process.platform === 'darwin'
       ? {

@@ -4,20 +4,23 @@ import (
 	"bufio"
 	"context"
 	"encoding/json"
+	"fmt"
 	"net"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"skalet.app/skalet/internal/jsonrpc"
 	"skalet.app/skalet/internal/manifest"
+	"skalet.app/skalet/schemas"
 )
 
 type fakeApps struct{ app App }
 
 func (f fakeApps) App(id string) (App, bool)  { return f.app, id == f.app.ID }
 func (f fakeApps) Link(string, string) string { return "http://127.0.0.1:1/join" }
-func (f fakeApps) Busy(string, int)           {}
+func (f fakeApps) Status(string, int, int)    {}
 
 // service is a test app service on the local socket: it reads Skalet's lines and answers its requests.
 type service struct {
@@ -151,5 +154,92 @@ func TestRulesInTheAppsOwnService(t *testing.T) {
 	reply = svc.call("space.info", map[string]any{"space": "000000000000"})
 	if reply.Error == nil {
 		t.Fatal("an app read a space that isn't its own")
+	}
+}
+
+// statuses hands on what the local socket says each app reports of itself, as the manager would keep it.
+type statuses struct {
+	fakeApps
+	mu    sync.Mutex
+	heard chan string
+}
+
+func (s *statuses) Status(app string, busy, needs int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.heard <- fmt.Sprintf("%s:%d/%d", app, busy, needs)
+}
+
+// next is the next status the manager heard, within a limit on the wait.
+func (s *statuses) next(t *testing.T) string {
+	t.Helper()
+	select {
+	case heard := <-s.heard:
+		return heard
+	case <-time.After(3 * time.Second):
+		t.Fatal("no status came")
+		return ""
+	}
+}
+
+// An app with no Spaces in its manifest reaches the local socket too, to say how it is: what it reports is held to its
+// schema and ends with its connection, and rules stay its manifest's to name.
+func TestAnAppSaysHowItIsAndTakesItBackAsItGoes(t *testing.T) {
+	app := App{ID: "plain", Listeners: map[string]manifest.Listener{"main": {Audience: "owner"}}}
+	r := newRig(t, app)
+	apps := &statuses{fakeApps: fakeApps{app}, heard: make(chan string, 16)}
+	local, err := r.k.Listen(context.Background(), t.TempDir(), apps, func() string { return "" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer local.Close()
+	svc := connect(t, local, "plain")
+	if reply := svc.call("app.status", map[string]any{"busy": 2, "needs": 1}); reply.Error != nil {
+		t.Fatal(reply.Error)
+	}
+	if reply := svc.call("app.status", map[string]any{"busy": StatusMost}); reply.Error != nil {
+		t.Fatal(reply.Error)
+	}
+	for _, refused := range []any{
+		map[string]any{"busy": StatusMost + 1}, map[string]any{"needs": -1}, map[string]any{"busy": "2"},
+		map[string]any{"busy": 1, "waiting": 3}, []int{1},
+	} {
+		if reply := svc.call("app.status", refused); reply.Error == nil || reply.Error.Code != jsonrpc.InvalidParams {
+			t.Fatalf("app.status took %v", refused)
+		}
+	}
+	// A space with no rules relays for any app, as ever; rules are the manifest's to name.
+	if reply := svc.call("space.open", map[string]any{"rules": "counter-v1", "listener": "main"}); reply.Error == nil {
+		t.Fatal("an app whose manifest has no Spaces opened a space with rules")
+	}
+	if reply := svc.call("rules.provide", map[string]any{"ids": []string{"counter-v1"}}); reply.Error == nil {
+		t.Fatal("an app whose manifest has no Spaces provided rules")
+	}
+	for _, want := range []string{"plain:2/1", fmt.Sprintf("plain:%d/0", StatusMost)} {
+		if got := apps.next(t); got != want {
+			t.Fatalf("the manager heard %s, not %s", got, want)
+		}
+	}
+	_ = svc.conn.Close()
+	if got := apps.next(t); got != "plain:0/0" {
+		t.Fatal("the app's status outlived its connection:", got)
+	}
+}
+
+// The largest count an app may report is the schema's, which says why.
+func TestStatusMostIsTheSchemas(t *testing.T) {
+	var schema struct {
+		Properties map[string]struct {
+			Maximum int `json:"maximum"`
+		} `json:"properties"`
+	}
+	source, err := schemas.Source("app-status")
+	if err != nil || json.Unmarshal(source, &schema) != nil {
+		t.Fatal(err)
+	}
+	for _, field := range []string{"busy", "needs"} {
+		if schema.Properties[field].Maximum != StatusMost {
+			t.Fatalf("%s's maximum is %d, StatusMost %d", field, schema.Properties[field].Maximum, StatusMost)
+		}
 	}
 }

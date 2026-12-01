@@ -144,6 +144,8 @@ func (m *Manager) view(a *App) View {
 		view.Tools = len(a.Manifest.Tools.List)
 	}
 	view.ToolsOn = m.ToolsOn(a.Manifest.ID)
+	status := m.StatusOf(a.Manifest.ID)
+	view.Busy, view.Needs = status.Busy, status.Needs
 	return view
 }
 

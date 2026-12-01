@@ -1,6 +1,6 @@
 {
   "name": "skalet",
-  "version": "0.1.4",
+  "version": "0.2.1",
   "description": "Skalet's SDK: what an app's service learns from the Skalet that runs it, with Skalet's core as skalet/core and its UI protocols (MCP, MCP Apps, A2UI) as skalet/ui",
   "license": "MIT",
   "repository": {
@@ -59,8 +59,8 @@
     "test:coverage": "node --test --test-randomize --test-timeout=30000 --import ./test/setup.ts --experimental-test-coverage --test-coverage-include='src/**' --test-coverage-lines=80 --test-coverage-branches=70 --test-coverage-functions=75 'test/*.test.ts'"
   },
   "peerDependencies": {
-    "@skalet/core": "^0.8.3",
-    "@skalet/ui": "^0.3.4"
+    "@skalet/core": "^0.9.1",
+    "@skalet/ui": "^0.3.5"
   },
   "peerDependenciesMeta": {
     "@skalet/core": {

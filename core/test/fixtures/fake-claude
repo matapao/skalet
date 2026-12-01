@@ -10,7 +10,8 @@
 // FAKE_CLAUDE_HELPER, a path outside its folder, it starts a helper, which searches, and is refused writing that file.
 // With FAKE_CLAUDE_ENDS, its turn ends at a limit as Claude Code says it: a result of that subtype, or with
 // "rate_limit", a last message with that error, its account at its usage limit. With FAKE_CLAUDE_NO_SESSION, a session
-// it is asked to resume isn't one it has: it says so on its error output, as Claude Code does, and ends.
+// it is asked to resume isn't one it has: it says so on its error output, as Claude Code does, and ends. With
+// FAKE_CLAUDE_PROGRESS, it first streams its thinking and a file it writes, as Claude Code does (progress()).
 import { spawn } from 'node:child_process';
 import { appendFileSync } from 'node:fs';
 import path from 'node:path';
@@ -97,6 +98,59 @@ const streamed = (id, text) => {
     });
   assistant([{ type: 'text', text }], id);
 };
+/**
+ * With FAKE_CLAUDE_PROGRESS, before its reply, what it streams on its way as Claude Code does: its thinking, in parts; a
+ * file it writes, its input streamed a few characters at a time, then a word of its reply before the message is whole;
+ * the write's result; and another stretch of thinking.
+ */
+function progress() {
+  const event = (e) =>
+    send({ type: 'stream_event', event: e, parent_tool_use_id: null, session_id: session, uuid: `u-${++count}` });
+  const start = (id) =>
+    event({
+      type: 'message_start',
+      message: { id, type: 'message', role: 'assistant', content: [], model: 'claude-haiku-fake' },
+    });
+  const thinking = (index, parts) => {
+    event({ type: 'content_block_start', index, content_block: { type: 'thinking', thinking: '', signature: '' } });
+    for (const thinking of parts)
+      event({ type: 'content_block_delta', index, delta: { type: 'thinking_delta', thinking } });
+    event({ type: 'content_block_stop', index });
+  };
+  start('m0');
+  thinking(0, ['Plan', ' the', ' page']);
+  const file = path.join(process.cwd(), 'game', 'index.html');
+  const input = { file_path: file, content: '<html><body>A cube</body></html>' };
+  event({
+    type: 'content_block_start',
+    index: 1,
+    content_block: { type: 'tool_use', id: 'wr1', name: 'Write', input: {} },
+  });
+  for (const partial_json of JSON.stringify(input).match(/.{1,7}/gs))
+    event({ type: 'content_block_delta', index: 1, delta: { type: 'input_json_delta', partial_json } });
+  event({ type: 'content_block_start', index: 2, content_block: { type: 'text', text: '' } });
+  event({ type: 'content_block_delta', index: 2, delta: { type: 'text_delta', text: 'Writing.' } });
+  event({ type: 'content_block_stop', index: 1 });
+  event({ type: 'content_block_stop', index: 2 });
+  assistant(
+    [
+      { type: 'thinking', thinking: 'Plan the page', signature: 'fake' },
+      { type: 'tool_use', id: 'wr1', name: 'Write', input },
+      { type: 'text', text: 'Writing.' },
+    ],
+    'm0',
+  );
+  send({
+    type: 'user',
+    message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'wr1', content: 'ok', is_error: false }] },
+    parent_tool_use_id: null,
+    session_id: session,
+    uuid: `u-${++count}`,
+  });
+  start('m0b');
+  thinking(0, ['Check', ' it']);
+}
+
 const usage = {
   input_tokens: 10,
   output_tokens: 20,
@@ -216,6 +270,7 @@ async function turn(prompt) {
   if (process.env.FAKE_CLAUDE_ENDS)
     return result({ subtype: process.env.FAKE_CLAUDE_ENDS, is_error: true, errors: [], stop_reason: null });
   const used = await toolAnswer();
+  if (process.env.FAKE_CLAUDE_PROGRESS) progress();
   streamed('m1', 'Hello.');
   // A search of the folder, which asks nothing.
   assistant([{ type: 'tool_use', id: 'g1', name: 'Grep', input: { pattern: 'TODO', path: 'src' } }]);

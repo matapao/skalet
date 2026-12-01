@@ -131,8 +131,9 @@ func TestItIntroducesItselfListsItsToolsAndServesTheSkills(t *testing.T) {
 		t.Fatalf("a notification was answered, or a request wasn't: %d answers", len(a))
 	}
 	first := obj(t, a["1"]["result"])
-	if first["protocolVersion"] != "2025-11-25" || obj(t, first["serverInfo"])["name"] != "skalet" ||
-		!strings.Contains(str(t, first["instructions"]), "only in skalet.app") {
+	// No instructions: Skalet puts nothing in the agent's context; its tools' own descriptions say what they do.
+	if _, has := first["instructions"]; first["protocolVersion"] != "2025-11-25" ||
+		obj(t, first["serverInfo"])["name"] != "skalet" || has {
 		t.Fatalf("initialize: %v", first)
 	}
 	if obj(t, a["2"]["result"])["protocolVersion"] != versions[1] {

@@ -35,6 +35,26 @@ const platform = runtimePlatform({
 - **A run's model.** `model` is a tier (`fast`, `balanced`, `strong`) or a model id. The agents' versions are pinned by
   the core; an agent updated is a new core.
 
+## A run's progress
+
+`runtime.run(spec, onProgress)` (and the platform's `progress(run, p)`) says what the run does as it goes, the same for
+both agents, so a host can show one line that is always true: the call running, else "Thinking…", else the file being
+written.
+
+- `{ type: 'tool', tool, summary, call, mcp? }`: a call as it starts, once (`execute: npm test`,
+  `notes.read_page`, `edit game/index.html`). A file shows by its path in the run's folder as soon as the agent names
+  it, before its content is written; one outside the folder by its name alone. An item the agent's SDK doesn't name
+  (Codex's code mode) shows by its type, or by the server and tool it calls (`mcp`).
+- `{ type: 'tool-done', call, ok }`: that call's end, for every call. Between a call's end and the next event the
+  model is at work.
+- `{ type: 'thinking' }`: the model reasoning or thinking, once for each stretch, until anything else is said.
+- `{ type: 'text', text }`: the reply as far as it has come. `{ type: 'file', file }`: a file a call changed.
+- `{ type: 'settings', settings }`: the agent's settings as the run started, only those with a value (no model when
+  the run chose none and the agent doesn't say).
+
+Older events (`session`, `helper-done`) are as they were; a host that ignores the newer ones still works. Names and
+paths are cut to their lengths (`runtimeLimits`).
+
 ## Inference per run
 
 When the owner allowed an app's runtime models of their inference endpoints (the SDK skill), give the runtime that set

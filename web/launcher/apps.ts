@@ -1,8 +1,10 @@
-// The launcher's home: each installed app as a box that opens it on its own origin, its few actions behind ⋯, and a
-// box to add one. A package installs by upload (.tgz); a folder installs with `skalet install <folder>`. The apps as
-// last drawn are installedApps(), and 'skalet:apps' on the document says they were drawn again.
+// The launcher's home: each installed app as a box that opens it on its own origin, its few actions behind ⋯, its dot
+// (app-status.ts), and a box to add one: the app downloaded from its maker's site, uploaded (.tgz). While the launcher
+// shows, it looks at the apps again every LIVE_MS and changes dots and states in place. The apps as last drawn are
+// installedApps(), and 'skalet:apps' on the document says they were drawn again.
 import { api } from '../shared/api.ts';
 import { dialogById, el, showError } from '../shared/dom.ts';
+import { dotOf, sameApps } from './app-status.ts';
 
 type Listener = { name: string; audience: string; url: string | null };
 export type AppView = {
@@ -18,6 +20,10 @@ export type AppView = {
   listeners: Listener[];
   tools: number;
   toolsOn: boolean;
+  /** What the app last said of itself as it runs: its work in progress, and what waits for the person (none from a
+   *  Skalet older than app.status's). */
+  busy?: number;
+  needs?: number;
 };
 type Action = { label: string; run: () => Promise<unknown>; kind?: string };
 
@@ -149,7 +155,7 @@ function tile(app: AppView, refresh: () => void) {
     el('span', { class: 'tile-name' }, app.name),
     el('span', { class: 'tile-state ' + kind }, said),
   ];
-  const running = !app.static && app.state === 'running' ? el('span', { class: 'dot', title: 'Running' }) : null;
+  const running = dot(app);
   if (app.open) {
     const open = el(
       'a',
@@ -182,12 +188,68 @@ export function installedApps(): readonly AppView[] {
   return installed;
 }
 
-export async function renderApps(list: HTMLElement) {
+/** An app's dot, with the words its colour says, or none. */
+function dot(app: AppView): HTMLElement | null {
+  const shown = dotOf(app);
+  if (!shown) return null;
+  return el('span', { class: 'dot ' + shown.kind, title: shown.label, role: 'img', 'aria-label': shown.label });
+}
+
+function draw(list: HTMLElement, apps: AppView[]) {
   const refresh = () => void renderApps(list).catch(showError);
-  const { apps } = await api<{ apps: AppView[] }>('/api/apps');
   installed = apps;
   list.replaceChildren(...apps.map((app) => tile(app, refresh)), addTile());
   document.dispatchEvent(new Event('skalet:apps'));
+}
+
+export async function renderApps(list: HTMLElement) {
+  const { apps } = await api<{ apps: AppView[] }>('/api/apps');
+  draw(list, apps);
+}
+
+/** How often the launcher looks at the apps again while it shows: a dot that turns to Working or Needs you is seen
+ *  within this, and each look is one small request on this computer's loopback. */
+const LIVE_MS = 2000;
+
+/** Looks at the apps again: the same apps keep their boxes (a menu open stays open), and only their dots and states
+ *  change; apps that came, went or changed are drawn again. */
+async function lookAgain(list: HTMLElement) {
+  const { apps } = await api<{ apps: AppView[] }>('/api/apps');
+  if (!sameApps(installed, apps)) {
+    draw(list, apps);
+    return;
+  }
+  installed = apps;
+  for (const app of apps) {
+    const item = list.querySelector(`li[data-app="${CSS.escape(app.id)}"]`);
+    const open = item?.querySelector('.tile-open');
+    if (!item || !open) continue;
+    item.querySelector('.dot')?.remove();
+    const shown = dot(app);
+    if (shown) open.prepend(shown);
+    const [said, kind] = state(app);
+    const line = item.querySelector('.tile-state');
+    if (line) {
+      line.textContent = said;
+      line.className = 'tile-state ' + kind;
+    }
+  }
+}
+
+/** Keeps the apps' dots and states live while the launcher shows, and looks no more while it is hidden. */
+export function watchApps(list: HTMLElement) {
+  let timer: ReturnType<typeof setInterval> | undefined;
+  // A look that fails is quiet: the next one tries again, and the launcher's own requests say what is wrong.
+  const look = () => void lookAgain(list).catch(() => undefined);
+  const follow = () => {
+    clearInterval(timer);
+    timer = undefined;
+    if (document.visibilityState !== 'visible') return;
+    look();
+    timer = setInterval(look, LIVE_MS);
+  };
+  document.addEventListener('visibilitychange', follow);
+  if (document.visibilityState === 'visible') timer = setInterval(look, LIVE_MS);
 }
 
 /** The dialog that adds an app: a package chosen, or dropped on it. */

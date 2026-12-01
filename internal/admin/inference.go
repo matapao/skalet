@@ -12,14 +12,11 @@ import (
 )
 
 // The inference endpoint tools, through the launcher's inference API (internal/inference), for a build that carries
-// the inference part: they add themselves to the server's tools and words. An endpoint's key never passes here:
-// add_endpoint takes none (schemas/inference/admin-inputs.part.json), and no answer carries one.
+// the inference part: they add themselves to the server's tools. An endpoint's key never passes here: add_endpoint
+// takes none (schemas/inference/admin-inputs.part.json), and no answer carries one; giving an endpoint its key happens
+// only in skalet.app, by the person.
 
-func init() {
-	tools = append(tools, inferenceTools...)
-	about = append(about, "It also has the inference endpoints the owner added for the runtimes' models: giving an "+
-		"endpoint its key happens only in skalet.app, by the person.")
-}
+func init() { tools = append(tools, inferenceTools...) }
 
 var inferenceTools = []tool{
 	{name: "inference_endpoints", title: "Inference endpoints", readOnly: true, idempotent: true,

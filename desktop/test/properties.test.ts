@@ -137,14 +137,15 @@ test('whatever room the launcher says it takes, a page has the rest of the windo
   const size = fc.nat(20_000);
   const number = fc.oneof(fc.double(), fc.integer({ min: -1000, max: 5000 }));
   fc.assert(
-    fc.property(size, size, number, number, fc.double(), (width, height, top, right, zoom) => {
-      const room = readInset(top, right) ?? { top: 0, right: 0 };
+    fc.property(size, size, number, number, number, fc.double(), (width, height, top, right, bottom, zoom) => {
+      const room = readInset(top, right, bottom) ?? { top: 0, right: 0, bottom: 0 };
       const page = frame({ width, height }, room, zoom);
       for (const value of Object.values(page)) assert.ok(Number.isInteger(value) && value >= 0, JSON.stringify(page));
       assert.equal(page.x, 0);
-      assert.equal(page.y + page.height, height);
+      assert.ok(page.y + page.height <= height);
+      if (room.bottom === 0) assert.equal(page.y + page.height, height);
       assert.ok(page.width <= width);
-      if (readInset(top, right) === undefined) assert.deepEqual(page, { x: 0, y: 0, width, height });
+      if (readInset(top, right, bottom) === undefined) assert.deepEqual(page, { x: 0, y: 0, width, height });
     }),
   );
 });

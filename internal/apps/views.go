@@ -24,6 +24,10 @@ type View struct {
 	Runtimes    []string       `json:"runtimes"`
 	Tools       int            `json:"tools"`   // how many tools the app declares
 	ToolsOn     bool           `json:"toolsOn"` // the owner's switch: whether the owner's agents may use them
+	// Busy and Needs are what the app last said of itself as it runs (Status): its work in progress, and what waits
+	// for the person.
+	Busy  int `json:"busy"`
+	Needs int `json:"needs"`
 }
 
 // ListenerView is one listener of an app: its address, or none while its front isn't open (its audience not served).

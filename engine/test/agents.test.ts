@@ -6,7 +6,7 @@ import { mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, type TestContext } from 'node:test';
-import { localRuntimes, SYSTEM_PROMPT } from '../src/agents.ts';
+import { localRuntimes } from '../src/agents.ts';
 import { ClaudeSdk } from '../src/claude-sdk.ts';
 import type { Environment } from '../src/environment.ts';
 import { AUTH, Events, postTurn, startEngine, turnBody } from './support.ts';
@@ -88,11 +88,7 @@ test("a runtime whose folder Skalet didn't hand over can't run, and says so", as
   ]);
 });
 
-test('the agent is told where it is, each of the skalet tools, and to answer briefly with what it did', () => {
-  for (const tool of ['apps', 'open_app', 'start_app', 'stop_app', 'restart_app', 'set_network', 'recent_activity'])
-    assert.match(SYSTEM_PROMPT, new RegExp(`\\b${tool}\\b`));
-  assert.match(SYSTEM_PROMPT, /\{app\}/);
-  assert.match(SYSTEM_PROMPT, /\{on\}/);
-  assert.match(SYSTEM_PROMPT, /Answer briefly, and say what you did\./);
-  assert.ok(SYSTEM_PROMPT.length < 1000);
+test('Skalet tells the agent nothing of its own: the module has no instructions for it', async () => {
+  const exported = Object.keys(await import('../src/agents.ts'));
+  assert.ok(!exported.some((name) => /prompt|instruction/i.test(name)), exported.join(', '));
 });

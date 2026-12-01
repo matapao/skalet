@@ -1,0 +1,229 @@
+/* The panes' stage in the desktop app (stage.ts): the apps' pages lie over it, so it shows only in the gaps between
+   them. A gap is a few pixels wide, to grab, and only its middle pixel is drawn: one thin line in the line's colour,
+   deepened a little so it reads against any app's own background, and the accent's while it is held or hovered. The
+   focused pane has a one-pixel edge in the accent's colour, in the gaps beside it. */
+.stage {
+  --split-line: color-mix(in srgb, var(--line), var(--ink) 18%);
+  position: fixed;
+  z-index: 5;
+  overflow: hidden;
+  background: var(--paper);
+}
+.stage-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.stage-layer > * {
+  pointer-events: auto;
+}
+.split-line {
+  position: absolute;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-line[data-dir='column'] {
+  cursor: row-resize;
+}
+.split-line::before {
+  content: '';
+  position: absolute;
+  background: var(--split-line);
+}
+.split-line[data-dir='row']::before {
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+}
+.split-line[data-dir='column']::before {
+  left: 0;
+  right: 0;
+  top: calc(50% - 0.5px);
+  height: 1px;
+}
+.split-line:hover::before,
+.split-line.dragging::before {
+  background: var(--accent);
+}
+.split-focus {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  pointer-events: none;
+}
+/* A pane with no page yet: what it could show. */
+.split-empty {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  overflow: auto;
+  text-align: center;
+  color: var(--muted);
+}
+.split-empty p {
+  margin: 0;
+}
+.split-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.split-choices button {
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+}
+/* While a tab is dragged: each pane, and where the page would land on it. */
+.split-drop {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line);
+  background: var(--card);
+  color: var(--muted);
+}
+.split-drop span {
+  pointer-events: none;
+}
+.split-zone {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+/* A tab whose page shows in a pane, and its ⋯. */
+.page.in-pane:not([aria-current='page']) {
+  border-color: var(--line);
+}
+.page-more {
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  line-height: 1;
+}
+.page-more:hover {
+  background: var(--card);
+  color: var(--ink);
+}
+/* A pane kept as an app's place, with nothing in it: the app's icon and name, quiet, which open it there. */
+.split-place {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 0.6rem;
+  padding: 1rem;
+  color: var(--muted);
+}
+.split-place-app {
+  display: grid;
+  justify-items: center;
+  gap: 0.45rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0.75;
+}
+.split-place-app:hover {
+  background: var(--card);
+  border-color: var(--line);
+  color: var(--ink);
+  opacity: 1;
+}
+.split-place-app .tile-icon {
+  width: 3rem;
+  height: 3rem;
+}
+/* The window's setups beside the bar: a quiet dot each, the one shown filled, and its name. */
+.setups {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.setup-dots {
+  display: flex;
+  gap: 0.15rem;
+}
+.setup-dot {
+  width: 1rem;
+  height: 1rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  display: grid;
+  place-items: center;
+}
+.setup-dot::before {
+  content: '';
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 999px;
+  border: 1px solid var(--muted);
+}
+.setup-dot[aria-pressed='true']::before {
+  background: var(--ink);
+  border-color: var(--ink);
+}
+.setup-name {
+  padding: 0.15rem 0.5rem;
+  border-color: transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.setup-name:hover {
+  color: var(--ink);
+  border-color: var(--line);
+}
+/* The Setups dialog: one row a setup, its number's key, its name to edit, and its buttons. */
+.setup-rows {
+  margin: 0.75rem 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+}
+.setup-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.setup-row.shown .setup-number {
+  color: var(--ink);
+}
+.setup-number {
+  width: 3rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+.setup-field {
+  flex: 1;
+  display: grid;
+}
+/* The bar of open apps at the bottom, as a dock: the pages leave its room, and the sidebar stops above it. */
+.dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 10;
+  display: flex;
+  padding: 0.45rem clamp(1rem, 4vw, 2.5rem);
+  background: var(--paper);
+  border-top: 1px solid var(--line);
+}
+.bar-bottom .sidebar {
+  bottom: var(--dock, 0px);
+}

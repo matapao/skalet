@@ -2,7 +2,7 @@
 // sidebar, with Skalet's thread where the owner asks for things and every app's session; the settings, with the
 // suggestions' switch and the runtimes' sign-ins. Run as app.ts is, on the checkout's bin/skalet and examples/.
 import assert from 'node:assert/strict';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import { after, before, test } from 'node:test';
@@ -117,6 +117,178 @@ test("an app opens below Skalet's bar, in the same window: the bar lists it, App
     'a window of its own',
   );
   await own.close();
+});
+
+test("pages tile as a terminal's panes: split right, a thin line between, beside the sidebar, resized and closed", async () => {
+  const launcher = new URL(page.url()).origin;
+  const added = await fetch(launcher + '/api/apps', {
+    method: 'POST',
+    headers: { origin: launcher, 'content-type': 'application/json' },
+    body: JSON.stringify({ source: path.join(DESKTOP, '..', 'examples', 'shared-notes') }),
+  });
+  assert.equal(added.status, 201, await added.text());
+  await page.reload();
+  const hello = page.locator('.tile[data-app=static-hello] a.tile-open');
+  const notes = page.locator('.tile[data-app=shared-notes] a.tile-open');
+  await notes.waitFor();
+  const first = new URL((await hello.getAttribute('href')) ?? '').origin;
+  const second = new URL((await notes.getAttribute('href')) ?? '').origin;
+  const bar = page.locator('#pages');
+
+  // Opened one after the other, the second shows in the focused pane, and the first stays open in the bar.
+  await Promise.all([app.waitForEvent('window'), hello.click()]);
+  await until(async () => (await pageIn(app, first))?.shown === true, 'the first page');
+  await bar.getByRole('button', { name: 'Apps', exact: true }).click();
+  await Promise.all([app.waitForEvent('window'), notes.click()]);
+  await until(async () => (await pageIn(app, second))?.shown === true, 'the second page');
+  assert.equal((await pageIn(app, first))?.shown, false, 'in the same pane, the first aside');
+
+  // Split right with the first, as its tab's menu does: from the single setup, which shows one page at a time, the
+  // multi one shows, the single one's page and the first side by side, a gap of five pixels between, filling the room.
+  await page.evaluate(
+    (origin) =>
+      Reflect.apply(Reflect.get(Reflect.get(window, 'skaletDesktop'), 'tiles'), undefined, [
+        { do: 'split', side: 'right', origin },
+      ]),
+    first,
+  );
+  await until(async () => (await pageIn(app, first))?.shown === true, 'both pages shown');
+  const top = await page.evaluate(() => Math.ceil(document.getElementById('top')?.getBoundingClientRect().bottom ?? 0));
+  const sideBySide = async (right: number) => {
+    const left = await pageIn(app, second);
+    const other = await pageIn(app, first);
+    if (!left?.shown || !other?.shown) return false;
+    const [width = 0, height = 0] = left.content;
+    const a = left.bounds;
+    const b = other.bounds;
+    return (
+      a.x === 0 &&
+      a.y === top &&
+      b.y === top &&
+      a.height === height - top &&
+      b.height === a.height &&
+      b.x === a.x + a.width + 5 &&
+      b.x + b.width === width - right &&
+      Math.abs(a.width - b.width) <= 1
+    );
+  };
+  await until(() => sideBySide(0), 'two panes side by side, five pixels apart');
+  const line = page.locator('#stage .split-line');
+  assert.equal(await line.count(), 1, 'one line between them');
+  const gap = await line.boundingBox();
+  const left = (await pageIn(app, second))?.bounds;
+  assert.deepEqual(
+    { x: gap?.x, width: gap?.width },
+    { x: (left?.x ?? 0) + (left?.width ?? 0), width: 5 },
+    'the line in the gap between the panes',
+  );
+
+  // The sidebar opens beside both, and they make room for it, evenly.
+  await page.click('#sidebar-button');
+  const side = await page.evaluate(() => document.getElementById('sidebar')?.offsetWidth ?? 0);
+  await until(() => sideBySide(side), 'both panes beside the sidebar');
+  await page.getByRole('button', { name: 'Close the sidebar' }).click();
+  await until(() => sideBySide(0), 'both panes across the window again');
+
+  // The line, dragged, resizes the panes; double-clicked, evens them out.
+  const before = (await pageIn(app, second))?.bounds.width ?? 0;
+  const at = (await line.boundingBox()) ?? { x: 0, y: 0, width: 0, height: 0 };
+  await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width / 2 + 100, at.y + at.height / 2, { steps: 5 });
+  await page.mouse.up();
+  await until(
+    async () => Math.abs(((await pageIn(app, second))?.bounds.width ?? 0) - (before + 100)) <= 2,
+    'the left pane a hundred pixels wider',
+  );
+  await line.dblclick();
+  await until(() => sideBySide(0), 'the panes even again');
+
+  // The View menu's Close Pane closes the focused pane, the new one: the other takes the room, and the page stays open.
+  await app.evaluate(({ Menu }) => Menu.getApplicationMenu()?.getMenuItemById('close-pane')?.click());
+  await until(async () => (await pageIn(app, first))?.shown === false, 'the pane closed');
+  const [width = 0, height = 0] = (await pageIn(app, second))?.content ?? [];
+  assert.deepEqual((await pageIn(app, second))?.bounds, { x: 0, y: top, width, height: height - top });
+  assert.equal(await line.count(), 0, 'no line with one pane');
+
+  // The setups are kept in the shell's profile for the next start: the multi one shown, its pane the second's.
+  const setupsFile = path.join(made.profile, 'skalet-setups.json');
+  await until(() => existsSync(setupsFile), 'the setups kept');
+  const kept = JSON.parse(readFileSync(setupsFile, 'utf8')) as {
+    version: number;
+    setups: { current: string; list: { name: string; tiles: { root: { kind: string; origin: string } } }[] };
+  };
+  const multi = kept.setups.list[1];
+  assert.deepEqual(
+    [kept.version, kept.setups.current, multi?.name, multi?.tiles.root.kind, multi?.tiles.root.origin],
+    [1, 'w2', 'Multi', 'pane', second],
+  );
+
+  // Two setups, a dot each beside the bar, the one shown filled; Cmd/Ctrl+1 (the View menu's item) shows the single
+  // one, its one page across the room, and Next Setup the multi one again, its panes as they were.
+  await page.evaluate(
+    (origin) =>
+      Reflect.apply(Reflect.get(Reflect.get(window, 'skaletDesktop'), 'tiles'), undefined, [
+        { do: 'split', side: 'right', origin },
+      ]),
+    first,
+  );
+  await until(() => sideBySide(0), 'two panes again');
+  const dots = page.locator('#top .setup-dot');
+  assert.equal(await dots.count(), 2);
+  assert.equal(await dots.nth(1).getAttribute('aria-pressed'), 'true', 'the multi one shown');
+  const menu = (id: string) =>
+    app.evaluate(({ Menu }, item) => Menu.getApplicationMenu()?.getMenuItemById(item)?.click(), id);
+  await menu('setup-1');
+  await until(async () => (await pageIn(app, first))?.shown === false, 'the single setup: one page');
+  const alone = await pageIn(app, second);
+  assert.deepEqual(alone?.bounds, { x: 0, y: top, width: alone?.content[0], height: (alone?.content[1] ?? 0) - top });
+  assert.equal(await dots.nth(0).getAttribute('aria-pressed'), 'true');
+  await menu('setup-next');
+  await until(() => sideBySide(0), 'the multi setup again, as it was');
+
+  // Kept here, the first's pane is its place: its page closed, the pane stays with the app's icon and name, which
+  // open it there again.
+  await page.evaluate(
+    (url) =>
+      Reflect.apply(Reflect.get(Reflect.get(window, 'skaletDesktop'), 'tiles'), undefined, [{ do: 'keep', url }]),
+    first + '/',
+  );
+  await bar.getByRole('button', { name: 'Close Static hello' }).click();
+  await until(async () => (await pageIn(app, first)) === null, 'its page closed');
+  const placed = page.locator('#stage .split-place-app');
+  await placed.waitFor();
+  assert.equal((await placed.textContent())?.trim(), 'Static hello');
+  assert.equal(await placed.locator('.tile-icon').count(), 1, "the app's icon");
+  await Promise.all([app.waitForEvent('window'), placed.click()]);
+  await until(() => sideBySide(0), 'the app in its place again');
+
+  // At the bottom, the bar of open apps is a dock, and the panes stop above it; back at the top, as before.
+  await menu('bar-bottom');
+  const dock = page.locator('#dock');
+  await dock.locator('#pages').waitFor();
+  // The bar at the top keeps the name, the setups and the buttons; the panes start below it and stop above the dock.
+  const room = () =>
+    page.evaluate(() => ({
+      top: Math.ceil(document.getElementById('top')?.getBoundingClientRect().bottom ?? 0),
+      dock: Math.ceil(document.getElementById('dock')?.getBoundingClientRect().top ?? 0),
+    }));
+  await until(async () => {
+    const left = await pageIn(app, second);
+    const { top: below, dock: above } = await room();
+    return left !== null && left.bounds.y === below && Math.abs(left.bounds.y + left.bounds.height - above) <= 1;
+  }, 'the panes between the bar and the dock');
+  await menu('bar-top');
+  await page.locator('#top #pages').waitFor();
+  await until(() => sideBySide(0), 'the panes to the bottom again');
+
+  for (const name of ['Static hello', 'Shared notes']) await bar.getByRole('button', { name: 'Close ' + name }).click();
+  await bar.waitFor({ state: 'hidden' });
+  // The steps after this one have the one app they started with.
+  const removed = await fetch(launcher + '/api/apps/shared-notes', { method: 'DELETE', headers: { origin: launcher } });
+  assert.ok(removed.ok, await removed.text());
+  await page.reload();
+  await notes.waitFor({ state: 'detached' });
 });
 
 test('suggestions are on: Skalet’s own shows at the bottom, here the network’s for an app with guests', async () => {

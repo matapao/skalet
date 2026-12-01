@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/app-status.json",
+  "title": "An app's status, as its service reports it: app.status on the local socket",
+  "description": "What the launcher shows as the app's dot. busy is its work in progress (Working); needs is what waits for the person, a question or an approval (Needs you). Each is a count to show, never a queue: at most StatusMost (internal/spaces/limits.go), more than anyone reads at a glance. A field left out is 0.",
+  "type": "object",
+  "properties": {
+    "busy": { "type": "integer", "minimum": 0, "maximum": 1000 },
+    "needs": { "type": "integer", "minimum": 0, "maximum": 1000 }
+  },
+  "additionalProperties": false
+}

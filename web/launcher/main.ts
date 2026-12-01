@@ -4,7 +4,7 @@
 // starts it with the parts it carries.
 import { api } from '../shared/api.ts';
 import { byId, showError } from '../shared/dom.ts';
-import { addAppActions, addDialog, renderApps } from './apps.ts';
+import { addAppActions, addDialog, renderApps, watchApps } from './apps.ts';
 import { desktopPages } from './desktop.ts';
 import type { LauncherPart } from './parts.ts';
 import { settings } from './settings.ts';
@@ -32,6 +32,7 @@ export async function start(parts: LauncherPart[]) {
     void showSuggestions(refresh).catch(showError);
   };
   await renderApps(byId('apps'));
+  watchApps(byId('apps'));
   addDialog(refresh);
   sidebar(refresh, parts);
   settings(() => version, refresh, parts);

@@ -18,9 +18,6 @@ func TestTheFirstVariantsServerHasOnlyItsOwnTools(t *testing.T) {
 			t.Errorf("%s is listed", name)
 		}
 	}
-	if strings.Contains(instructions(), "inference") {
-		t.Error("the instructions speak of inference")
-	}
 	f := &fakeLauncher{answers: map[string]func(string) (int, string){}}
 	a := session(t, f, call(1, "set_settings", `{"lan":true}`), call(2, "add_endpoint", `{"name":"x","url":"http://x"}`))
 	for _, id := range []string{"1", "2"} {

@@ -104,7 +104,26 @@ What `skaletApp()` gives, inside a Skalet:
   request without it did not come through Skalet: refuse it.
 - `runtime('claude-code' | 'codex')`: the runtime's folder (its sign-in) and program, when the manifest asks for it.
 - `inference(runtime)`: the models the owner allowed that runtime (below).
-- `spaces`: Spaces' local socket, when the manifest asks for Spaces (the `skalet-spaces` skill).
+- `spaces`: Skalet's local socket, which every app's service gets: for `status` below, and for its spaces when the
+  manifest asks for Spaces (the `skalet-spaces` skill).
+- `status({ busy, needs })`: says how the app is now, which the launcher shows as the dot on its box. `needs`, what
+  waits for the person (a question, an approval), shows first, blue ("Needs you"); then `busy`, its work in progress,
+  amber and breathing ("Working"); else green ("Running"). Each is a count from 0 to 1000; what it leaves out is 0.
+
+## Saying how the app is
+
+Report whenever it changes; the SDK keeps one connection to Skalet's local socket and opens it again quietly while
+something is still reported (Skalet takes back what an app said once the connection that said it ends, or the app
+stops). Where the app runs on its own, `status` does nothing.
+
+```js
+app.status({ busy: 1 }); // a run started: Working
+app.status({ busy: 0, needs: 1 }); // it asks the person something: Needs you
+app.status({}); // nothing working, nothing waiting: Running
+```
+
+An app on the core reports its runs under way as `busy`, and the approvals and questions waiting in its inbox as
+`needs`, each time one starts, ends, arrives or is answered.
 
 ## Runtimes and their sign-in
 

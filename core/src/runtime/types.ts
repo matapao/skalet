@@ -74,8 +74,11 @@ export interface RunSpec {
 export type RunProgress =
   | { type: 'session'; sessionId: string }
   /**
-   * A tool call once its summary is known; `parent`: the helper's call it came from; `helper`: what a helper it starts
-   * is to do; `mcp`: for a call to one of the run's MCP servers, that server and its tool, as its agent names them.
+   * A tool call once its summary is known, once for each call; `parent`: the helper's call it came from; `helper`: what
+   * a helper it starts is to do; `mcp`: for a call to an MCP server, that server and its tool, as its agent names them.
+   * A file it writes shows by its path in the run's folder (`edit game/index.html`), as soon as its agent says which
+   * file, before the content is written; one outside the folder by its name alone. A tool its agent's SDK doesn't name
+   * shows by its type. Names and paths are cut to their lengths (limits.ts).
    */
   | {
       type: 'tool';
@@ -87,9 +90,17 @@ export type RunProgress =
       mcp?: { server: string; tool: string };
     }
   | { type: 'helper-done'; call: string; ok: boolean }
+  /**
+   * A tool call's end, whatever its tool (a helper's as `helper-done` too): `call` is its `tool` event's, `ok` whether
+   * it did what it was asked (a command that exited 0, a write that took, an MCP tool that answered without an error).
+   * Between a call's end and the next event the model is at work: a host may say so.
+   */
+  | { type: 'tool-done'; call: string; ok: boolean }
+  /** The model at work on its reasoning or its thinking, once for each stretch of it: until another event comes. */
+  | { type: 'thinking' }
   /** A file a completed tool call changed. */
   | { type: 'file'; file: string }
-  /** The agent's own settings as the run started them. */
+  /** The agent's own settings as the run started them: only those with a value, never one left empty. */
   | { type: 'settings'; settings: AgentSetting[] }
   /** The message the agent is writing, as far as it has come. */
   | { type: 'text'; text: string };

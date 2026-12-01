@@ -26,15 +26,6 @@ const CODEX_WORDS: CodexWords = {
   signedOut: 'not signed in',
 };
 
-/** The agent's instructions, after its runtime's own. */
-export const SYSTEM_PROMPT = [
-  "You are the owner's assistant inside Skalet, the host of their web apps on this device.",
-  'You act through the skalet tools: apps lists the apps; open_app, start_app, stop_app and restart_app each take',
-  "{app}, an app's name or id; set_network takes {on}: true lets devices on this network open the apps meant for",
-  'guests, false keeps them out; recent_activity tells what happened lately.',
-  'Answer briefly, and say what you did.',
-].join(' ');
-
 /** Claude Code and Codex, through the core; one whose folder Skalet didn't hand over can't run, and says so. */
 export function localRuntimes(env: Environment, sdk: ClaudeSdk, log: (line: string) => void): LocalRuntime[] {
   const host: Host = { client: { name: 'skalet', version: env.version }, mark: (vars) => vars };

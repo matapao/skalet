@@ -60,7 +60,7 @@ type Manager struct {
 	servedMu sync.Mutex
 	// serving is held through a whole Serve or Withdraw, so two at once apply one after the other.
 	serving sync.Mutex
-	busy    map[string]int // work in progress, as each app reports it
+	status  map[string]Status // what each app says of itself as it runs (app.status)
 
 	nodeOnce sync.Once
 	node     Node
@@ -70,8 +70,8 @@ type Manager struct {
 // Open reads the installed apps and opens their owner fronts.
 func Open(ctx context.Context, o Options) (*Manager, error) {
 	m := &Manager{o: o, records: appsFile{Version: 1, Apps: map[string]Record{}},
-		ports: portsFile{Version: 1, Ports: map[string]map[string]int{}}, apps: map[string]*App{}, busy: map[string]int{},
-		served: map[string]front.Audience{}}
+		ports: portsFile{Version: 1, Ports: map[string]map[string]int{}}, apps: map[string]*App{},
+		status: map[string]Status{}, served: map[string]front.Audience{}}
 	if err := readState(o.Data.State("apps.json"), "state-apps", &m.records); err != nil {
 		return nil, err
 	}
@@ -304,7 +304,7 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	app.closeFronts(ctx, "")
 	app.log.close()
 	delete(m.apps, id)
-	delete(m.busy, id)
+	delete(m.status, id)
 	m.note(id, app.Manifest.Name, "removed", "Removed; its data is kept aside.")
 	if purge {
 		m.note(id, app.Manifest.Name, "removed", "Its data is removed too.")
@@ -332,11 +332,29 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	return os.Rename(data, aside) // #nosec G703 -- an installed app's id
 }
 
-// SetBusy records an app's work in progress, as it reports it over the local socket.
-func (m *Manager) SetBusy(id string, n int) {
+// Status is what an app says of itself as it runs (app.status over the local socket), which the launcher shows as its
+// dot: Busy, its work in progress (Working); Needs, what waits for the person, a question or an approval (Needs you).
+type Status struct {
+	Busy  int `json:"busy"`
+	Needs int `json:"needs"`
+}
+
+// SetStatus records what an app says of itself; an app that says nothing is neither working nor waiting.
+func (m *Manager) SetStatus(id string, s Status) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.busy[id] = n
+	if s == (Status{}) {
+		delete(m.status, id)
+		return
+	}
+	m.status[id] = s
+}
+
+// StatusOf is what an app last said of itself, while it runs.
+func (m *Manager) StatusOf(id string) Status {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return m.status[id]
 }
 
 // Busy is the work in progress of every app: what the desktop shell asks about before it quits.
@@ -344,8 +362,8 @@ func (m *Manager) Busy() int {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	total := 0
-	for _, n := range m.busy {
-		total += n
+	for _, s := range m.status {
+		total += s.Busy
 	}
 	return total
 }

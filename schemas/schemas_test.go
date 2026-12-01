@@ -37,6 +37,14 @@ func TestExamples(t *testing.T) {
 		{"start", `{"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12,"data":"/d"}`, true},
 		{"start", `{"existing":true,"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12}`, true},
 		{"start", `{"skalet":"0.1.0","launcher":"http://0.0.0.0:4100","pid":12,"data":"/d"}`, false},
+		{"app-status", `{}`, true},
+		{"app-status", `{"busy":2,"needs":1}`, true},
+		{"app-status", `{"busy":1000}`, true},
+		{"app-status", `{"busy":1001}`, false},
+		{"app-status", `{"needs":-1}`, false},
+		{"app-status", `{"busy":1.5}`, false},
+		{"app-status", `{"busy":"2"}`, false},
+		{"app-status", `{"busy":1,"waiting":2}`, false},
 	}
 	for _, c := range cases {
 		_, err := Parse(c.schema, []byte(c.value))
