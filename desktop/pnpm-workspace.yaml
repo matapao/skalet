@@ -25,3 +25,12 @@ pmOnFail: ignore
 overrides:
   'app-builder-lib>minimatch': 11.0.9
   '@electron/universal>minimatch': 11.0.9
+  # The owner's exception to the week (1 December 2026), for security fixes only, out on 28 November: cross-spawn 7.1.0
+  # (GHSA-ghv9-86vm-4v8m, critical, command injection on Windows) and tar 8.0.0 (GHSA-25mm-r35j-6hgm, high, a hang
+  # unpacking; no 7.x has the fix), both in the packer's own tools. Exempt from the week below; take the exemption out
+  # on or after 5 December 2026.
+  cross-spawn: 7.1.0
+  tar: 8.0.0
+minimumReleaseAgeExclude:
+  - cross-spawn
+  - tar

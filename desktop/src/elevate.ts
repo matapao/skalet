@@ -120,6 +120,7 @@ export function postinstall(binary: string, args: readonly string[]): string {
 
 /** Text for XML, as it is. */
 function xml(text: string): string {
+  // nosemgrep: javascript.audit.detect-replaceall-sanitization.detect-replaceall-sanitization -- XML's five escapes in full, & first, for Skalet's own title and version in the installer package's distribution
   return text
     .replaceAll('&', '&amp;')
     .replaceAll('<', '&lt;')

@@ -13,3 +13,10 @@ pmOnFail: ignore
 # A2UI uses the Zod 3 schema API. Keep the bounds check on its locked copy.
 patchedDependencies:
   zod@3.25.76: patches/zod@3.25.76.patch
+# The owner's exception to the week (1 December 2026), for a security fix only: cross-spawn 7.1.0 fixes GHSA-ghv9-86vm-4v8m
+# (critical: command injection on Windows when a batch file is spawned), out on 28 November. Pinned here and exempt from
+# the week until it is a week old; take both entries out on or after 5 December 2026.
+minimumReleaseAgeExclude:
+  - cross-spawn
+overrides:
+  cross-spawn: 7.1.0
