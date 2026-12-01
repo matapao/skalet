@@ -8,7 +8,7 @@ import path from 'node:path';
 import test from 'node:test';
 import { inspect } from 'node:util';
 import fc from 'fast-check';
-import { loadTiles, NOTHING_SAVED, saveTiles } from '../src/tiles-file.js';
+import { loadTiles, NOTHING_SAVED } from '../src/tiles-file.js';
 import {
   arrange,
   closePane,
@@ -17,19 +17,23 @@ import {
   focused,
   focusPane,
   GAP,
+  keep,
   MAX_DEPTH,
   MAX_PANES,
   MIN_PANE,
   neighbour,
   NO_TILES,
+  paneFor,
   panes,
   place,
   readAction,
+  readPlace,
   readTiles,
   resize,
   showPage,
   split,
   tabMenu,
+  unkeep,
   type Rect,
   type Side,
   type Tile,
@@ -178,14 +182,14 @@ test('the focus walks to the pane beside, by side, and nowhere past the edge', (
 test("a tab's menu splits its page right or down, and closes its pane only when it has one", () => {
   const tiles = split(showPage(NO_TILES, A), 'right', B);
   assert.deepEqual(
-    tabMenu(tiles, B).map(({ label, enabled, action }) => [label, enabled, action]),
+    tabMenu(tiles, B, false).map(({ label, enabled, action }) => [label, enabled, action]),
     [
       ['Split Right', true, { do: 'split', side: 'right', origin: B }],
       ['Split Down', true, { do: 'split', side: 'down', origin: B }],
       ['Close Pane', true, { do: 'close', pane: 'p2' }],
     ],
   );
-  assert.equal(tabMenu(tiles, C)[2]?.enabled, false, 'a page in no pane has none to close');
+  assert.equal(tabMenu(tiles, C, false)[2]?.enabled, false, 'a page in no pane has none to close');
 });
 
 test('a tree is read only as it should be: ids of their kind once, ratios inside, pages once, within the bounds', () => {
@@ -354,15 +358,15 @@ test('for any tree, each page shows once, the focus is a pane, and the tree read
   );
 });
 
-test('the panes are kept in the profile whole, and read back only as they should be', (t) => {
+test('the panes kept before setups are read back only as they should be, to be taken as a setup', (t) => {
   const folder = mkdtempSync(path.join(tmpdir(), 'skalet-tiles-'));
   t.after(() => rmSync(folder, { recursive: true, force: true }));
   const file = path.join(folder, 'skalet-tiles.json');
-  assert.deepEqual(loadTiles(file, asOrigin), NOTHING_SAVED, 'no file yet');
+  assert.deepEqual(loadTiles(file, asOrigin), NOTHING_SAVED, 'no file');
   const tiles = split(showPage(NO_TILES, A), 'right', B);
-  saveTiles(file, { tiles, visible: true });
+  writeFileSync(file, JSON.stringify({ version: 1, tiles, visible: true }));
   assert.deepEqual(loadTiles(file, asOrigin), { tiles, visible: true });
-  saveTiles(file, { tiles: NO_TILES, visible: true });
+  writeFileSync(file, JSON.stringify({ version: 1, tiles: NO_TILES, visible: true }));
   assert.deepEqual(loadTiles(file, asOrigin), NOTHING_SAVED, 'no panes show none');
   for (const text of ['{', 'null', '{"version":2,"tiles":{"root":null},"visible":true}', ' '.repeat(70_000)]) {
     writeFileSync(file, text);
@@ -371,3 +375,121 @@ test('the panes are kept in the profile whole, and read back only as they should
   writeFileSync(file, JSON.stringify({ version: 1, tiles: { root: { kind: 'pane', id: 'x' } }, visible: true }));
   assert.deepEqual(loadTiles(file, asOrigin), NOTHING_SAVED, 'a tree that is not one');
 });
+
+test("a pane kept as an app's place stays when its page closes, and is the one place for that app", () => {
+  const two = split(showPage(NO_TILES, A), 'right', B);
+  const second = paneWithOrigin(two, B);
+  const kept = keep(two, second, { kind: 'app', origin: B });
+  assert.equal(paneFor(kept, { kind: 'app', origin: B })?.id, second);
+  // Closed, its page leaves the place empty, the pane kept; another page's pane closes as before.
+  const closed = dropPage(kept, B);
+  assert.deepEqual(origins(closed), [A, null]);
+  assert.deepEqual(panes(closed.root)[1]?.place, { kind: 'app', origin: B });
+  assert.deepEqual(origins(dropPage(kept, A)), [B]);
+  // A page placed there shows in it; the place stays the app's.
+  assert.deepEqual(panes(place(closed, second, C).root)[1], {
+    kind: 'pane',
+    id: second,
+    origin: C,
+    place: { kind: 'app', origin: B },
+  });
+  // Kept elsewhere, the first pane is kept for it no more; unkept, the pane stays as any pane.
+  const moved = keep(kept, paneWithOrigin(kept, A), { kind: 'app', origin: B });
+  assert.equal(panes(moved.root).filter((pane) => pane.place).length, 1);
+  assert.deepEqual(panes(unkeep(kept, second).root)[1], { kind: 'pane', id: second, origin: B });
+  assert.equal(keep(kept, 'p9', { kind: 'app', origin: C }), kept, 'no such pane: nothing');
+  assert.equal(unkeep(kept, 'p9'), kept);
+  // Split away from its place, a page leaves the place behind, empty.
+  const away = split(kept, 'down', B, paneWithOrigin(kept, A));
+  assert.equal(panes(away.root).length, 3);
+  assert.deepEqual(panes(away.root).find((pane) => pane.place)?.origin, null);
+});
+
+test("a tab's menu keeps its pane as the app's place where panes split, or keeps it no more", () => {
+  const two = split(showPage(NO_TILES, A), 'right', B);
+  const pane = paneWithOrigin(two, B);
+  assert.deepEqual(
+    tabMenu(two, B).map(({ label, enabled, checked }) => [label, enabled, checked]),
+    [
+      ['Split Right', true, undefined],
+      ['Split Down', true, undefined],
+      ['Keep Here', true, false],
+      ['Close Pane', true, undefined],
+    ],
+  );
+  assert.deepEqual(tabMenu(two, B)[2]?.action, { do: 'keep', url: B + '/', pane });
+  const kept = keep(two, pane, { kind: 'app', origin: B });
+  assert.deepEqual(tabMenu(kept, B)[2], {
+    label: 'Keep Here',
+    action: { do: 'unkeep', pane },
+    enabled: true,
+    checked: true,
+  });
+  assert.deepEqual(
+    tabMenu(two, B, false).map(({ label }) => label),
+    ['Split Right', 'Split Down', 'Close Pane'],
+    'no places one page at a time',
+  );
+});
+
+test('a place is read only as it should be: an app by its page, or a connector view by their ids, once', () => {
+  assert.deepEqual(readPlace({ kind: 'app', origin: A }, asOrigin), { kind: 'app', origin: A });
+  assert.deepEqual(readPlace({ kind: 'view', connector: 'mail', view: 'inbox.v1' }, asOrigin), {
+    kind: 'view',
+    connector: 'mail',
+    view: 'inbox.v1',
+  });
+  for (const value of [
+    { kind: 'app', origin: 'https://example.com' },
+    { kind: 'view', connector: '../x', view: 'a' },
+    { kind: 'view', connector: 'a', view: 'x'.repeat(65) },
+    { kind: 'site', origin: A },
+    null,
+  ])
+    assert.equal(readPlace(value, asOrigin), undefined, inspect(value));
+  const kept = { root: { kind: 'pane', id: 'p1', origin: null, place: { kind: 'app', origin: A } }, focus: 'p1' };
+  assert.deepEqual(readTiles(kept, asOrigin), kept);
+  const twice = {
+    root: {
+      kind: 'split',
+      id: 's1',
+      dir: 'row',
+      ratio: 0.5,
+      first: { kind: 'pane', id: 'p1', origin: null, place: { kind: 'app', origin: A } },
+      second: { kind: 'pane', id: 'p2', origin: null, place: { kind: 'app', origin: A } },
+    },
+    focus: 'p1',
+  };
+  assert.equal(readTiles(twice, asOrigin), undefined, 'one place for an app');
+  assert.equal(
+    readTiles({ root: { kind: 'pane', id: 'p1', origin: null, place: { kind: 'app' } }, focus: 'p1' }, asOrigin),
+    undefined,
+  );
+});
+
+test('what the launcher asks of places is read only as it should be', () => {
+  assert.deepEqual(readAction({ do: 'keep', url: A + '/' }, asOrigin, asUrl), { do: 'keep', url: A + '/' });
+  assert.deepEqual(readAction({ do: 'keep', url: A + '/', pane: 'p2', side: 'down' }, asOrigin, asUrl), {
+    do: 'keep',
+    url: A + '/',
+    pane: 'p2',
+    side: 'down',
+  });
+  assert.deepEqual(readAction({ do: 'unkeep', pane: 'p2' }, asOrigin, asUrl), { do: 'unkeep', pane: 'p2' });
+  for (const value of [
+    { do: 'keep' },
+    { do: 'keep', url: 'https://example.com/' },
+    { do: 'keep', url: A + '/', pane: 's1' },
+    { do: 'keep', url: A + '/', side: 'middle' },
+    { do: 'unkeep' },
+    { do: 'unkeep', pane: 'x' },
+  ])
+    assert.equal(readAction(value, asOrigin, asUrl), undefined, inspect(value));
+});
+
+/** The id of the pane that shows origin. */
+function paneWithOrigin(tiles: Tiles, origin: string): string {
+  const pane = panes(tiles.root).find((each) => each.origin === origin);
+  assert.ok(pane, origin);
+  return pane.id;
+}

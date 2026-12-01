@@ -1,11 +1,15 @@
 // The main window's panes, tiled as a terminal's are (pages.ts): a tree of splits, each a row (side by side) or a
 // column (one above the other), down to panes that each show one app's page, or none yet (the launcher draws what to
 // choose there). Panes are kept apart by a gap whose middle pixel the launcher draws as a thin line (GAP). Every change
-// makes a new tree; nothing here changes one in place. What comes from the launcher or the profile's file is read only
+// makes a new tree; nothing here changes one in place. A pane can be a place: kept for what it is meant to show, an
+// app (by its page's origin) or, later, a connector's view, so that opening the app shows it there, and the pane
+// stays, showing the app's icon, when its page closes. What comes from the launcher or the profile's file is read only
 // as it should be (readTiles, readAction). No Electron import, so its tests run on plain Node.
 
 export type Rect = { x: number; y: number; width: number; height: number };
-export type Pane = { kind: 'pane'; id: string; origin: string | null };
+/** What a pane is kept for: an app, by its page's origin, or a connector's view (an MCP App), by their ids. */
+export type Place = { kind: 'app'; origin: string } | { kind: 'view'; connector: string; view: string };
+export type Pane = { kind: 'pane'; id: string; origin: string | null; place?: Place };
 type Split = { kind: 'split'; id: string; dir: 'row' | 'column'; ratio: number; first: Tile; second: Tile };
 export type Tile = Pane | Split;
 /** The panes and the one with the focus: what the shell keeps of them, in its profile too. */
@@ -20,6 +24,8 @@ export type Placed = {
 export type TileAction =
   | { do: 'split'; side: Side; origin: string | null; pane?: string }
   | { do: 'place'; pane: string; url: string }
+  | { do: 'keep'; url: string; pane?: string; side?: Side }
+  | { do: 'unkeep'; pane: string }
   | { do: 'close'; pane?: string }
   | { do: 'focus'; pane: string }
   | { do: 'move'; side: Side }
@@ -45,6 +51,8 @@ export const NO_TILES: Tiles = { root: null, focus: null };
 
 const SIDES: readonly Side[] = ['left', 'right', 'up', 'down'];
 const ID = /^[ps][1-9]\d{0,5}$/;
+/** A connector's or a view's id, as a place names them. */
+const VIEW_ID = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 
 /** The panes of a tree, first to last. */
 export function panes(tile: Tile | null): Pane[] {
@@ -130,10 +138,42 @@ export function closePane(tiles: Tiles, id?: string): Tiles {
   return { root, focus: panes(sibling ?? root)[0]?.id ?? null };
 }
 
-/** The page on origin closed: its pane closes too. */
+/** The page on origin closed: its pane closes too, but a place, which stays with nothing in it. */
 export function dropPage(tiles: Tiles, origin: string): Tiles {
   const pane = paneWith(tiles, origin);
-  return pane ? closePane(tiles, pane.id) : tiles;
+  if (!pane || !tiles.root) return tiles;
+  if (pane.place) return { ...tiles, root: replace(tiles.root, pane.id, () => ({ ...pane, origin: null })) };
+  return closePane(tiles, pane.id);
+}
+
+/** The pane kept for what place names, if one is. */
+export function paneFor(tiles: Tiles, place: Place): Pane | undefined {
+  return panes(tiles.root).find((pane) => pane.place !== undefined && samePlace(pane.place, place));
+}
+
+function samePlace(a: Place, b: Place): boolean {
+  if (a.kind === 'app' && b.kind === 'app') return a.origin === b.origin;
+  return a.kind === 'view' && b.kind === 'view' && a.connector === b.connector && a.view === b.view;
+}
+
+/** A pane kept for place: no other pane is kept for it any more. */
+export function keep(tiles: Tiles, id: string, place: Place): Tiles {
+  if (!tiles.root || !panes(tiles.root).some((pane) => pane.id === id)) return tiles;
+  let root: Tile = tiles.root;
+  const before = paneFor(tiles, place);
+  if (before && before.id !== id) root = replace(root, before.id, (tile) => forget(tile));
+  return { ...tiles, root: replace(root, id, (tile) => ({ ...tile, place })) };
+}
+
+/** A pane kept for nothing: it stays as it is, as any pane. */
+export function unkeep(tiles: Tiles, id: string): Tiles {
+  if (!tiles.root || !panes(tiles.root).some((pane) => pane.id === id)) return tiles;
+  return { ...tiles, root: replace(tiles.root, id, forget) };
+}
+
+function forget(tile: Tile): Tile {
+  if (tile.kind !== 'pane' || !tile.place) return tile;
+  return { kind: 'pane', id: tile.id, origin: tile.origin };
 }
 
 /** Splits a pane (else the focused one) on side, the new pane showing origin, or nothing yet (null), and with the
@@ -146,7 +186,9 @@ export function split(tiles: Tiles, side: Side, origin: string | null, at?: stri
   if (panes(tiles.root).length >= MAX_PANES || (depthOf(tiles.root, target.id) ?? 0) >= MAX_DEPTH) return tiles;
   let root: Tile = tiles.root;
   const shown = origin === null ? undefined : paneWith(tiles, origin);
-  if (shown?.id === target.id) root = replace(root, target.id, () => ({ ...target, origin: null }));
+  // The pane the page leaves stays, with nothing in it, when it is the one split or a place; else it closes.
+  if (shown && (shown.id === target.id || shown.place))
+    root = replace(root, shown.id, () => ({ ...shown, origin: null }));
   else if (shown) root = without(root, shown.id) ?? root;
   const pane: Pane = { kind: 'pane', id: newId(root, 'p'), origin };
   const id = newId(root, 's');
@@ -254,14 +296,29 @@ export function neighbour(placed: Placed, from: string | null, side: Side): stri
   return best?.id;
 }
 
-/** The menu of a page's tab: the page beside the focused pane, or below it, and its own pane closed. */
-export function tabMenu(tiles: Tiles, origin: string): { label: string; action: TileAction; enabled: boolean }[] {
+export type MenuItem = { label: string; action: TileAction; enabled: boolean; checked?: boolean };
+
+/** The menu of a page's tab: the page beside the focused pane, or below it; its pane kept as the app's place, where
+ *  panes are split (multi), or kept no more; and its own pane closed. */
+export function tabMenu(tiles: Tiles, origin: string, multi = true): MenuItem[] {
   const pane = paneWith(tiles, origin);
-  return [
+  const kept = pane?.place?.kind === 'app' && pane.place.origin === origin;
+  const items: MenuItem[] = [
     { label: 'Split Right', action: { do: 'split', side: 'right', origin }, enabled: true },
     { label: 'Split Down', action: { do: 'split', side: 'down', origin }, enabled: true },
-    { label: 'Close Pane', action: pane ? { do: 'close', pane: pane.id } : { do: 'close' }, enabled: !!pane },
   ];
+  if (multi)
+    items.push({
+      label: 'Keep Here',
+      action:
+        kept && pane
+          ? { do: 'unkeep', pane: pane.id }
+          : { do: 'keep', url: origin + '/', ...(pane ? { pane: pane.id } : {}) },
+      enabled: !!pane,
+      checked: kept,
+    });
+  items.push({ label: 'Close Pane', action: pane ? { do: 'close', pane: pane.id } : { do: 'close' }, enabled: !!pane });
+  return items;
 }
 
 const field = (value: unknown, name: string): unknown =>
@@ -274,11 +331,26 @@ const isRatio = (value: unknown): value is number =>
 const isCoordinate = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 100_000;
 
+/** A place as the profile's file has it: an app by a page's origin (origin()), or a connector's view by their ids. */
+export function readPlace(value: unknown, origin: (value: unknown) => string | undefined): Place | undefined {
+  const kind = field(value, 'kind');
+  if (kind === 'app') {
+    const page = origin(field(value, 'origin'));
+    return page ? { kind, origin: page } : undefined;
+  }
+  const connector = field(value, 'connector');
+  const view = field(value, 'view');
+  if (kind !== 'view' || typeof connector !== 'string' || typeof view !== 'string') return undefined;
+  return VIEW_ID.test(connector) && VIEW_ID.test(view) ? { kind, connector, view } : undefined;
+}
+
 /** A tree as the profile's file or the launcher has it, taken only as it should be: every id once and of its kind,
- *  every ratio in (0, 1), every origin a page's (origin()), each shown once, within MAX_DEPTH and MAX_PANES. */
+ *  every ratio in (0, 1), every origin a page's (origin()), each shown once, each place a place and kept by one pane,
+ *  within MAX_DEPTH and MAX_PANES. */
 export function readTiles(value: unknown, origin: (value: unknown) => string | undefined): Tiles | undefined {
   const seen = new Set<string>();
   const origins = new Set<string>();
+  const places: Place[] = [];
   let count = 0;
   const read = (tile: unknown, depth: number): Tile | undefined => {
     if (depth > MAX_DEPTH) return undefined;
@@ -291,7 +363,12 @@ export function readTiles(value: unknown, origin: (value: unknown) => string | u
       const page = shown === null ? null : origin(shown);
       if (page === undefined || (page !== null && origins.has(page)) || ++count > MAX_PANES) return undefined;
       if (page !== null) origins.add(page);
-      return { kind, id, origin: page };
+      const kept = field(tile, 'place');
+      if (kept === undefined) return { kind, id, origin: page };
+      const place = readPlace(kept, origin);
+      if (!place || places.some((each) => samePlace(each, place))) return undefined;
+      places.push(place);
+      return { kind, id, origin: page, place };
     }
     const dir = field(tile, 'dir');
     const ratio = field(tile, 'ratio');
@@ -329,6 +406,19 @@ export function readAction(
       const address = url(field(value, 'url'));
       return isId(pane, 'p') && address ? { do: 'place', pane, url: address } : undefined;
     }
+    case 'keep': {
+      const address = url(field(value, 'url'));
+      if (!address || (pane !== undefined && !isId(pane, 'p')) || (side !== undefined && !isSide(side)))
+        return undefined;
+      return {
+        do: 'keep',
+        url: address,
+        ...(pane === undefined ? {} : { pane }),
+        ...(side === undefined ? {} : { side }),
+      };
+    }
+    case 'unkeep':
+      return isId(pane, 'p') ? { do: 'unkeep', pane } : undefined;
     case 'close':
       if (pane === undefined) return { do: 'close' };
       return isId(pane, 'p') ? { do: 'close', pane } : undefined;

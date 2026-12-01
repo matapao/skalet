@@ -143,7 +143,8 @@ test("pages tile as a terminal's panes: split right, a thin line between, beside
   await until(async () => (await pageIn(app, second))?.shown === true, 'the second page');
   assert.equal((await pageIn(app, first))?.shown, false, 'in the same pane, the first aside');
 
-  // Split right with the first, as its tab's menu does: side by side, a gap of five pixels between, filling the room.
+  // Split right with the first, as its tab's menu does: from the single setup, which shows one page at a time, the
+  // multi one shows, the single one's page and the first side by side, a gap of five pixels between, filling the room.
   await page.evaluate(
     (origin) =>
       Reflect.apply(Reflect.get(Reflect.get(window, 'skaletDesktop'), 'tiles'), undefined, [
@@ -210,13 +211,76 @@ test("pages tile as a terminal's panes: split right, a thin line between, beside
   assert.deepEqual((await pageIn(app, second))?.bounds, { x: 0, y: top, width, height: height - top });
   assert.equal(await line.count(), 0, 'no line with one pane');
 
-  // The panes are kept in the shell's profile for the next start.
-  await until(() => existsSync(path.join(made.profile, 'skalet-tiles.json')), 'the panes kept');
-  const kept = JSON.parse(readFileSync(path.join(made.profile, 'skalet-tiles.json'), 'utf8')) as {
+  // The setups are kept in the shell's profile for the next start: the multi one shown, its pane the second's.
+  const setupsFile = path.join(made.profile, 'skalet-setups.json');
+  await until(() => existsSync(setupsFile), 'the setups kept');
+  const kept = JSON.parse(readFileSync(setupsFile, 'utf8')) as {
     version: number;
-    tiles: { root: { kind: string; origin: string } };
+    setups: { current: string; list: { name: string; tiles: { root: { kind: string; origin: string } } }[] };
   };
-  assert.deepEqual([kept.version, kept.tiles.root.kind, kept.tiles.root.origin], [1, 'pane', second]);
+  const multi = kept.setups.list[1];
+  assert.deepEqual(
+    [kept.version, kept.setups.current, multi?.name, multi?.tiles.root.kind, multi?.tiles.root.origin],
+    [1, 'w2', 'Multi', 'pane', second],
+  );
+
+  // Two setups, a dot each beside the bar, the one shown filled; Cmd/Ctrl+1 (the View menu's item) shows the single
+  // one, its one page across the room, and Next Setup the multi one again, its panes as they were.
+  await page.evaluate(
+    (origin) =>
+      Reflect.apply(Reflect.get(Reflect.get(window, 'skaletDesktop'), 'tiles'), undefined, [
+        { do: 'split', side: 'right', origin },
+      ]),
+    first,
+  );
+  await until(() => sideBySide(0), 'two panes again');
+  const dots = page.locator('#top .setup-dot');
+  assert.equal(await dots.count(), 2);
+  assert.equal(await dots.nth(1).getAttribute('aria-pressed'), 'true', 'the multi one shown');
+  const menu = (id: string) =>
+    app.evaluate(({ Menu }, item) => Menu.getApplicationMenu()?.getMenuItemById(item)?.click(), id);
+  await menu('setup-1');
+  await until(async () => (await pageIn(app, first))?.shown === false, 'the single setup: one page');
+  const alone = await pageIn(app, second);
+  assert.deepEqual(alone?.bounds, { x: 0, y: top, width: alone?.content[0], height: (alone?.content[1] ?? 0) - top });
+  assert.equal(await dots.nth(0).getAttribute('aria-pressed'), 'true');
+  await menu('setup-next');
+  await until(() => sideBySide(0), 'the multi setup again, as it was');
+
+  // Kept here, the first's pane is its place: its page closed, the pane stays with the app's icon and name, which
+  // open it there again.
+  await page.evaluate(
+    (url) =>
+      Reflect.apply(Reflect.get(Reflect.get(window, 'skaletDesktop'), 'tiles'), undefined, [{ do: 'keep', url }]),
+    first + '/',
+  );
+  await bar.getByRole('button', { name: 'Close Static hello' }).click();
+  await until(async () => (await pageIn(app, first)) === null, 'its page closed');
+  const placed = page.locator('#stage .split-place-app');
+  await placed.waitFor();
+  assert.equal((await placed.textContent())?.trim(), 'Static hello');
+  assert.equal(await placed.locator('.tile-icon').count(), 1, "the app's icon");
+  await Promise.all([app.waitForEvent('window'), placed.click()]);
+  await until(() => sideBySide(0), 'the app in its place again');
+
+  // At the bottom, the bar of open apps is a dock, and the panes stop above it; back at the top, as before.
+  await menu('bar-bottom');
+  const dock = page.locator('#dock');
+  await dock.locator('#pages').waitFor();
+  // The bar at the top keeps the name, the setups and the buttons; the panes start below it and stop above the dock.
+  const room = () =>
+    page.evaluate(() => ({
+      top: Math.ceil(document.getElementById('top')?.getBoundingClientRect().bottom ?? 0),
+      dock: Math.ceil(document.getElementById('dock')?.getBoundingClientRect().top ?? 0),
+    }));
+  await until(async () => {
+    const left = await pageIn(app, second);
+    const { top: below, dock: above } = await room();
+    return left !== null && left.bounds.y === below && Math.abs(left.bounds.y + left.bounds.height - above) <= 1;
+  }, 'the panes between the bar and the dock');
+  await menu('bar-top');
+  await page.locator('#top #pages').waitFor();
+  await until(() => sideBySide(0), 'the panes to the bottom again');
 
   for (const name of ['Static hello', 'Shared notes']) await bar.getByRole('button', { name: 'Close ' + name }).click();
   await bar.waitFor({ state: 'hidden' });

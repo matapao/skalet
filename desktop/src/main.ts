@@ -32,7 +32,7 @@ import {
 import { mayQuit, startCore, type Core } from './core.js';
 import type { Why } from './finish.js';
 import { askToStopApps, finishInstall, personRequest, uninstall } from './finishing.js';
-import { appPages, viewMenu, type Pages } from './pages.js';
+import { appPages, type Pages } from './pages.js';
 import { connectCore, sshDestination } from './remote.js';
 import { mayNavigate, opening, pageGoing, place } from './routes.js';
 import {
@@ -49,6 +49,7 @@ import {
 } from './service.js';
 import { keepUpdated } from './update.js';
 import { sendOwnerToken } from './user.js';
+import { viewMenu } from './view-menu.js';
 
 /** The Skalet on another computer this instance shows, by its SSH destination (--connect=user@host); else its own. */
 const CONNECT = '--connect=';
@@ -148,6 +149,7 @@ function showLauncher() {
     webPreferences: webPreferences ?? {},
     backgroundColor,
     connect: openConnection,
+    menu: installMenu,
   });
   main.loadURL(origin + '/').catch((error: Error & { code?: string }) => {
     if (error.code !== 'ERR_ABORTED') fail(`The launcher at ${origin} did not load: ${error.message}`);

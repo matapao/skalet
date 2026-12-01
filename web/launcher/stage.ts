@@ -1,14 +1,17 @@
 // The panes' stage in the desktop app's main window: what the launcher draws under and between the panes the shell
 // tiles its window into (tiles.ts, desktop/src/tiles.ts). The apps' pages lie over it, so only the gaps between them
 // show it: there, one thin line, which a drag moves and a double-click evens out, and the focused pane's edge in the
-// accent's colour. A pane that shows no page yet shows what it could: the pages open, and the apps. While a tab is
-// dragged, the pages step aside, and each pane shows where the page would land. Its elements are kept by their pane's
-// or split's id from one drawing to the next, so a separator being dragged keeps the pointer.
+// accent's colour. A pane that shows no page yet shows what it could: the pages open, and the apps; or, when it is a
+// place kept for an app, that app's icon and name, which open it there. While a tab or an app's tile is dragged, the
+// pages step aside, and each pane shows where it would land; an app dropped there keeps the pane as its place. Its
+// elements are kept by their pane's or split's id from one drawing to the next, so a separator being dragged keeps the
+// pointer.
 import { el } from '../shared/dom.ts';
-import { installedApps } from './apps.ts';
+import { icon, installedApps } from './apps.ts';
 import { appOf, pageName, type OpenPage } from './pages.ts';
 import {
   dropAction,
+  dropAppAction,
   focusedPane,
   ratioAt,
   zoneAt,
@@ -23,6 +26,8 @@ import {
 
 /** The type a dragged tab carries its page's origin as. */
 export const DRAGGED = 'application/x-skalet-page';
+/** The type a dragged app's tile carries the address it opens at as. */
+export const DRAGGED_APP = 'application/x-skalet-app';
 
 /** Places an element at a box of the window, as the stage's own child. */
 function at(node: HTMLElement, box: Box, room: Box, grow = 0) {
@@ -36,6 +41,8 @@ export type Stage = {
   draw(tiles: TilesView, open: readonly OpenPage[]): void;
   /** The origin of the tab being dragged, which the drop zones take; null once it is dropped or let go. */
   dragging(origin: string | null): void;
+  /** The address of the app whose tile is being dragged, as a tab's; null once it is dropped or let go. */
+  draggingApp(url: string | null): void;
 };
 
 export function stage(ask: (action: TileAction) => void): Stage {
@@ -51,6 +58,7 @@ export function stage(ask: (action: TileAction) => void): Stage {
   const views = new Map<string, SeparatorView>();
   let current: TilesView | undefined;
   let dragged: string | null = null;
+  let draggedApp: string | null = null;
 
   /** A separator's line: dragged to resize its split, double-clicked to even it out. */
   function line(id: string): HTMLElement {
@@ -116,6 +124,34 @@ export function stage(ask: (action: TileAction) => void): Stage {
     return node;
   }
 
+  /** A pane kept as an app's place, with nothing in it: the app's icon and name, quiet, which show it there; an app no
+   *  longer installed is named by its address, and its place can be forgotten. A connector's view, which no pane is
+   *  kept for yet, by its names. */
+  function kept(pane: PaneView, place: NonNullable<PaneView['place']>): HTMLElement {
+    const node = el('div', { class: 'split-place', 'data-pane': pane.id });
+    node.addEventListener('pointerdown', () => ask({ do: 'focus', pane: pane.id }));
+    if (place.kind === 'view') {
+      node.append(el('span', { class: 'muted' }, `${place.connector} · ${place.view}`));
+      return node;
+    }
+    const app = appOf(place.origin, installedApps());
+    if (!app) {
+      const forget = el('button', { type: 'button' }, 'Forget this place');
+      forget.addEventListener('click', () => ask({ do: 'unkeep', pane: pane.id }));
+      node.append(el('span', { class: 'muted' }, place.origin), forget);
+      return node;
+    }
+    const open = el(
+      'button',
+      { type: 'button', class: 'split-place-app', title: 'Open ' + app.name },
+      icon(app),
+      el('span', {}, app.name),
+    );
+    open.addEventListener('click', () => ask({ do: 'place', pane: pane.id, url: app.open ?? place.origin + '/' }));
+    node.append(open);
+    return node;
+  }
+
   /** Where the dragged page would land on a pane (or on the room, with no panes), shown as the pointer moves. */
   function dropZone(pane: PaneView | undefined, box: Box, room: Box, name: string): HTMLElement {
     const node = el('div', { class: 'split-drop', ...(pane ? { 'data-pane': pane.id } : {}) }, el('span', {}, name));
@@ -125,9 +161,10 @@ export function stage(ask: (action: TileAction) => void): Stage {
     at(node, box, room);
     let zone: Zone = 'middle';
     node.addEventListener('dragover', (event) => {
-      if (!event.dataTransfer?.types.includes(DRAGGED)) return;
+      const types = event.dataTransfer?.types ?? [];
+      if (!types.includes(DRAGGED) && !types.includes(DRAGGED_APP)) return;
       event.preventDefault();
-      event.dataTransfer.dropEffect = 'move';
+      if (event.dataTransfer) event.dataTransfer.dropEffect = 'move';
       zone = pane ? zoneAt(box, event.clientX, event.clientY) : 'middle';
       mark.hidden = false;
       at(mark, zoneBox(box, zone), box);
@@ -136,11 +173,13 @@ export function stage(ask: (action: TileAction) => void): Stage {
       mark.hidden = true;
     });
     node.addEventListener('drop', (event) => {
+      const url = event.dataTransfer?.getData(DRAGGED_APP) || draggedApp;
       const origin = event.dataTransfer?.getData(DRAGGED) || dragged;
-      if (!origin) return;
+      if (!url && !origin) return;
       event.preventDefault();
       dragged = null;
-      ask(dropAction(pane, zone, origin));
+      draggedApp = null;
+      ask(url ? dropAppAction(pane, zone, url) : dropAction(pane, zone, origin ?? ''));
     });
     return node;
   }
@@ -162,7 +201,7 @@ export function stage(ask: (action: TileAction) => void): Stage {
     }
     for (const pane of tiles.panes)
       if (pane.origin === null) {
-        const node = empty(pane, tiles, open);
+        const node = pane.place ? kept(pane, pane.place) : empty(pane, tiles, open);
         at(node, pane.rect, room);
         children.push(node);
       }
@@ -189,12 +228,20 @@ export function stage(ask: (action: TileAction) => void): Stage {
     above.replaceChildren(...drops);
   }
 
+  /** The pages step aside while something is dragged, and come back once it is let go. */
+  const lift = (on: boolean) => {
+    if (on) ask({ do: 'lift', on: true });
+    else if (current?.lifted) ask({ do: 'lift', on: false });
+  };
   return {
     draw,
     dragging: (origin) => {
       dragged = origin;
-      if (origin === null && current?.lifted) ask({ do: 'lift', on: false });
-      if (origin !== null) ask({ do: 'lift', on: true });
+      lift(origin !== null);
+    },
+    draggingApp: (url) => {
+      draggedApp = url;
+      lift(url !== null);
     },
   };
 }

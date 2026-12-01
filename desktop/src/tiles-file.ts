@@ -1,8 +1,7 @@
-// The main window's panes as the shell's profile keeps them (tiles.ts), for the next start: the tree, the focus, and
-// whether they showed or the launcher did. Read only as it should be, else none; written whole, beside the file and
-// renamed over it, so a crash never leaves half of one. A window on another computer's Skalet has a profile of its
-// own (main.ts), so its own file. No Electron import, so its tests run on plain Node.
-import { readFileSync, renameSync, writeFileSync } from 'node:fs';
+// The main window's panes as the shell's profile kept them before setups (setups-file.ts keeps them now, and takes
+// this file's panes as a setup): the tree, the focus, and whether they showed or the launcher did. Read only as it
+// should be, else none. No Electron import, so its tests run on plain Node.
+import { readFileSync } from 'node:fs';
 import { NO_TILES, panes, readTiles, type Tiles } from './tiles.js';
 
 /** The file's name in the shell's profile. */
@@ -33,11 +32,4 @@ export function loadTiles(file: string, origin: (value: unknown) => string | und
   } catch {
     return NOTHING_SAVED;
   }
-}
-
-/** Keeps the panes in file, whole: written beside it, then renamed over it. */
-export function saveTiles(file: string, saved: Saved) {
-  const next = file + '.next';
-  writeFileSync(next, JSON.stringify({ version: 1, ...saved }) + '\n', { mode: 0o600 });
-  renameSync(next, file);
 }
