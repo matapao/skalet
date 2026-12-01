@@ -27,7 +27,7 @@ export function serverFor(
   const kept = hostPaths.length
     ? ` The host fills these places of the data model itself: ${hostPaths.join(', ')}. Bind your components to them to show what is there; an updateDataModel at, inside or holding one is refused.`
     : '';
-  const server = new McpServer({ name: 'ui', version: '0.3.7' }, { instructions: INSTRUCTIONS + kept });
+  const server = new McpServer({ name: 'ui', version: '0.3.8' }, { instructions: INSTRUCTIONS + kept });
   server.registerTool(
     'a2ui_capabilities',
     {

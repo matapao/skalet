@@ -1,6 +1,6 @@
 {
   "name": "@skalet/core",
-  "version": "0.9.3",
+  "version": "0.9.4",
   "description": "An MCP gateway for agent runtimes: a published graph of cells and tools, with grants, delegation, an audit log and an approval inbox for everything that leaves the host",
   "license": "MIT",
   "repository": {
