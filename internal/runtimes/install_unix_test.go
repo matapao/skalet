@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -187,9 +188,26 @@ func TestAnInstallThatRunsTooLongEndsWithAllItStarted(t *testing.T) {
 		t.Fatal(err)
 	}
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(data)))
-	if pid <= 0 || alive(pid) {
+	if pid <= 0 || stillRuns(pid) {
 		t.Fatal("what the installer started still runs:", pid)
 	}
+}
+
+// stillRuns is whether pid runs, a zombie not counted: a process killed but not yet reaped (by its parent, or by the
+// system once its parent is gone too) still answers signal 0 for a moment, as Linux's CI showed.
+func stillRuns(pid int) bool {
+	if !alive(pid) {
+		return false
+	}
+	if data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat"); err == nil {
+		// pid (comm) state …: a command's name may hold spaces and parentheses, so the state follows the last ')'.
+		text := string(data)
+		if i := strings.LastIndexByte(text, ')'); i >= 0 && i+2 < len(text) {
+			return text[i+2] != 'Z'
+		}
+	}
+	out, err := exec.Command("/bin/ps", "-o", "stat=", "-p", strconv.Itoa(pid)).Output()
+	return err == nil && !strings.HasPrefix(strings.TrimSpace(string(out)), "Z")
 }
 
 func TestAnInstallKeepsTheEndOfWhatItSays(t *testing.T) {
