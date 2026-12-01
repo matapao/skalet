@@ -32,7 +32,7 @@ import {
 import { mayQuit, startCore, type Core } from './core.js';
 import type { Why } from './finish.js';
 import { askToStopApps, finishInstall, personRequest, uninstall } from './finishing.js';
-import { appPages, type Pages } from './pages.js';
+import { appPages, viewMenu, type Pages } from './pages.js';
 import { connectCore, sshDestination } from './remote.js';
 import { mayNavigate, opening, pageGoing, place } from './routes.js';
 import {
@@ -427,7 +427,7 @@ function installMenu() {
     own.push({ label: 'Uninstall Skalet…', click: () => void uninstallSkalet() }, { type: 'separator' });
   if (origin && !connecting && !service)
     own.push({ label: 'Finish Installing Skalet…', click: () => void finishFromMenu() }, { type: 'separator' });
-  const usual: MenuItemConstructorOptions[] = [{ role: 'editMenu' }, { role: 'viewMenu' }, { role: 'windowMenu' }];
+  const usual: MenuItemConstructorOptions[] = [{ role: 'editMenu' }, viewMenu(() => pages), { role: 'windowMenu' }];
   const first: MenuItemConstructorOptions =
     process.platform === 'darwin'
       ? {

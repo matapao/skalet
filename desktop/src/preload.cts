@@ -1,7 +1,8 @@
 // The launcher's way to the desktop shell, in the main window only (pages.ts): which app's page shows below its bar,
-// or the launcher itself; closing a page; the room its bar and sidebar take, which a page leaves free; the pages open,
-// which the shell tells it on every change and again whenever it loads; and another Skalet to connect to, by its SSH
-// destination (remote.ts). Nothing else crosses: the shell checks every message, and opening a page stays
+// or the launcher itself; closing a page; the room its bar and sidebar take, which the pages leave free; what it asks
+// of the panes the pages are tiled in (a split, a move, a resize, a tab's menu), which the shell checks; the pages open
+// and where the panes are, which the shell tells it on every change and again whenever it loads; and another Skalet
+// to connect to, by its SSH destination (remote.ts). Nothing else crosses: the shell checks every message, and opening a page stays
 // window.open's, as in a browser. A sandboxed preload is a CommonJS script,
 // whose require gives Electron's renderer modules only.
 {
@@ -18,6 +19,7 @@
       if (typeof origin === 'string') ipcRenderer.send('desktop:close', origin);
     },
     inset: (top: unknown, right: unknown) => ipcRenderer.send('desktop:inset', top, right),
+    tiles: (action: unknown) => ipcRenderer.send('desktop:tiles', action),
     connect: (destination: unknown) => {
       if (typeof destination === 'string') ipcRenderer.send('desktop:connect', destination);
     },

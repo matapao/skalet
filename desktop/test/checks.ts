@@ -8,7 +8,7 @@ const windows = (app: ElectronApplication) => app.evaluate(({ BrowserWindow }) =
 
 /** The page has no Node, no Web Bluetooth and no <webview>, its renderer runs in the system's sandbox, and no preload is
  *  registered for every page. The launcher's page in the main window (launcher) has its way to its pages and to
- *  another Skalet, with its five calls only; no other page has it. */
+ *  another Skalet, and the panes its pages tile into, with its six calls only; no other page has it. */
 export async function checkHardening(app: ElectronApplication, page: Page, launcher = false) {
   const globals = await page.evaluate(() => {
     document.body.append(Object.assign(document.createElement('webview'), { src: 'https://example.com/' }));
@@ -25,7 +25,7 @@ export async function checkHardening(app: ElectronApplication, page: Page, launc
   });
   assert.deepEqual(
     bridge,
-    launcher ? ['close', 'connect', 'inset', 'onPages', 'show'] : 'undefined',
+    launcher ? ['close', 'connect', 'inset', 'onPages', 'show', 'tiles'] : 'undefined',
     "the launcher's way",
   );
   await sleep(500);

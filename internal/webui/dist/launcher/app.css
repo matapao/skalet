@@ -952,4 +952,116 @@ dialog::backdrop {
   padding: 0.3rem 0.8rem;
 }
 
+/* web/launcher/tiles.css */
+.stage {
+  --split-line: color-mix(in srgb, var(--line), var(--ink) 18%);
+  position: fixed;
+  z-index: 5;
+  overflow: hidden;
+  background: var(--paper);
+}
+.stage-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.stage-layer > * {
+  pointer-events: auto;
+}
+.split-line {
+  position: absolute;
+  cursor: col-resize;
+  touch-action: none;
+}
+.split-line[data-dir=column] {
+  cursor: row-resize;
+}
+.split-line::before {
+  content: "";
+  position: absolute;
+  background: var(--split-line);
+}
+.split-line[data-dir=row]::before {
+  top: 0;
+  bottom: 0;
+  left: calc(50% - 0.5px);
+  width: 1px;
+}
+.split-line[data-dir=column]::before {
+  left: 0;
+  right: 0;
+  top: calc(50% - 0.5px);
+  height: 1px;
+}
+.split-line:hover::before,
+.split-line.dragging::before {
+  background: var(--accent);
+}
+.split-focus {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  pointer-events: none;
+}
+.split-empty {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  overflow: auto;
+  text-align: center;
+  color: var(--muted);
+}
+.split-empty p {
+  margin: 0;
+}
+.split-choices {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.4rem;
+}
+.split-choices button {
+  border-radius: 999px;
+  padding: 0.3rem 0.85rem;
+}
+.split-drop {
+  position: absolute;
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  border: 1px dashed var(--line);
+  background: var(--card);
+  color: var(--muted);
+}
+.split-drop span {
+  pointer-events: none;
+}
+.split-zone {
+  position: absolute;
+  box-sizing: border-box;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  pointer-events: none;
+}
+.page.in-pane:not([aria-current=page]) {
+  border-color: var(--line);
+}
+.page-more {
+  width: 1.6rem;
+  height: 1.6rem;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--muted);
+  line-height: 1;
+}
+.page-more:hover {
+  background: var(--card);
+  color: var(--ink);
+}
+
 /* web/launcher/app.css */

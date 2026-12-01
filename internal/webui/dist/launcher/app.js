@@ -251,6 +251,266 @@ function pageName(page, app) {
   return app?.name ?? (page.title || page.origin);
 }
 
+// web/launcher/tiles.ts
+var MOST_PANES = 16;
+var EDGE = 0.25;
+var EDGE_RATIO = 0.01;
+var NOWHERE = { x: 0, y: 0, width: 0, height: 0 };
+var NO_TILES = {
+  visible: false,
+  lifted: false,
+  focus: null,
+  room: NOWHERE,
+  panes: [],
+  separators: []
+};
+var field = (value, name) => typeof value === "object" && value !== null ? Reflect.get(value, name) : void 0;
+function readBox(value) {
+  const [x, y, width, height] = ["x", "y", "width", "height"].map((name) => field(value, name));
+  const fine = (n) => typeof n === "number" && Number.isFinite(n);
+  if (!fine(x) || !fine(y) || !fine(width) || !fine(height) || width < 0 || height < 0) return void 0;
+  return { x, y, width, height };
+}
+function readTiles(value) {
+  const room = readBox(field(value, "room"));
+  const panes = field(value, "panes");
+  const separators = field(value, "separators");
+  if (!room || !Array.isArray(panes) || !Array.isArray(separators) || panes.length > MOST_PANES) return NO_TILES;
+  const readPane = (pane) => {
+    const id = field(pane, "id");
+    const origin = field(pane, "origin");
+    const rect = readBox(field(pane, "rect"));
+    if (typeof id !== "string" || origin !== null && typeof origin !== "string" || !rect) return void 0;
+    return { id, origin, rect };
+  };
+  const readSeparator = (separator) => {
+    const id = field(separator, "id");
+    const dir = field(separator, "dir");
+    const gap = readBox(field(separator, "gap"));
+    const box = readBox(field(separator, "box"));
+    if (typeof id !== "string" || dir !== "row" && dir !== "column" || !gap || !box) return void 0;
+    return { id, dir, gap, box };
+  };
+  const read = panes.map(readPane);
+  const lines = separators.map(readSeparator);
+  if (read.some((pane) => !pane) || lines.some((line) => !line) || lines.length !== Math.max(0, read.length - 1))
+    return NO_TILES;
+  const focus = field(value, "focus");
+  const kept = read.filter((pane) => pane !== void 0);
+  return {
+    visible: field(value, "visible") === true,
+    lifted: field(value, "lifted") === true,
+    focus: typeof focus === "string" && kept.some((pane) => pane.id === focus) ? focus : null,
+    room,
+    panes: kept,
+    separators: lines.filter((line) => line !== void 0)
+  };
+}
+function zoneAt(rect, x, y) {
+  const across = rect.width > 0 ? (x - rect.x) / rect.width : 0.5;
+  const down = rect.height > 0 ? (y - rect.y) / rect.height : 0.5;
+  const nearest = [
+    ["left", across],
+    ["right", 1 - across],
+    ["up", down],
+    ["down", 1 - down]
+  ];
+  const [side, distance] = nearest.reduce((best, each) => each[1] < best[1] ? each : best);
+  return distance < EDGE ? side : "middle";
+}
+function zoneBox(rect, zone) {
+  const halfWidth = Math.round(rect.width / 2);
+  const halfHeight = Math.round(rect.height / 2);
+  switch (zone) {
+    case "left":
+      return { ...rect, width: halfWidth };
+    case "right":
+      return { ...rect, x: rect.x + rect.width - halfWidth, width: halfWidth };
+    case "up":
+      return { ...rect, height: halfHeight };
+    case "down":
+      return { ...rect, y: rect.y + rect.height - halfHeight, height: halfHeight };
+    case "middle":
+      return rect;
+  }
+}
+function dropAction(pane, zone, origin) {
+  if (!pane) return { do: "split", side: "right", origin };
+  if (zone === "middle") return { do: "place", pane: pane.id, url: origin + "/" };
+  return { do: "split", side: zone, origin, pane: pane.id };
+}
+function ratioAt(separator, x, y) {
+  const { box, gap } = separator;
+  const row2 = separator.dir === "row";
+  const room = row2 ? box.width - gap.width : box.height - gap.height;
+  const at2 = row2 ? x - box.x - gap.width / 2 : y - box.y - gap.height / 2;
+  const ratio = room > 0 ? at2 / room : 0.5;
+  return Math.min(1 - EDGE_RATIO, Math.max(EDGE_RATIO, ratio));
+}
+function focusedPane(tiles) {
+  if (tiles.panes.length < 2) return void 0;
+  return tiles.panes.find((pane) => pane.id === tiles.focus);
+}
+
+// web/launcher/stage.ts
+var DRAGGED = "application/x-skalet-page";
+function at(node, box, room, grow = 0) {
+  node.style.left = `${box.x - room.x - grow}px`;
+  node.style.top = `${box.y - room.y - grow}px`;
+  node.style.width = `${box.width + 2 * grow}px`;
+  node.style.height = `${box.height + 2 * grow}px`;
+}
+function stage(ask) {
+  const under = el("div", { class: "stage-layer" });
+  const above = el("div", { class: "stage-layer" });
+  const lining = el("div", { class: "stage-layer" });
+  const root = el("div", { id: "stage", class: "stage" }, under, lining, above);
+  root.hidden = true;
+  document.body.append(root);
+  const lines = /* @__PURE__ */ new Map();
+  const views = /* @__PURE__ */ new Map();
+  let current;
+  let dragged = null;
+  function line(id) {
+    const known = lines.get(id);
+    if (known) return known;
+    const node = el("div", { class: "split-line", role: "separator", title: "Drag to resize. Double-click to even." });
+    let frame = 0;
+    let last;
+    node.addEventListener("pointerdown", (event) => {
+      if (event.button !== 0) return;
+      event.preventDefault();
+      node.setPointerCapture(event.pointerId);
+      node.classList.add("dragging");
+    });
+    node.addEventListener("pointermove", (event) => {
+      if (!node.hasPointerCapture(event.pointerId)) return;
+      last = { x: event.clientX, y: event.clientY };
+      if (frame) return;
+      frame = requestAnimationFrame(() => {
+        frame = 0;
+        const separator = views.get(id);
+        if (separator && last) ask({ do: "resize", split: id, ratio: ratioAt(separator, last.x, last.y) });
+      });
+    });
+    const release = (event) => {
+      if (node.hasPointerCapture(event.pointerId)) node.releasePointerCapture(event.pointerId);
+      node.classList.remove("dragging");
+    };
+    node.addEventListener("pointerup", release);
+    node.addEventListener("pointercancel", release);
+    node.addEventListener("dblclick", () => ask({ do: "even", split: id }));
+    lines.set(id, node);
+    return node;
+  }
+  function empty(pane, tiles, open) {
+    const shown = new Set(tiles.panes.map((each) => each.origin));
+    const apps = installedApps();
+    const choices = [];
+    for (const page of open) {
+      if (shown.has(page.origin)) continue;
+      const button3 = el("button", { type: "button" }, pageName(page, appOf(page.origin, apps)));
+      button3.addEventListener("click", () => ask({ do: "place", pane: pane.id, url: page.origin + "/" }));
+      choices.push(button3);
+    }
+    const opened = new Set(open.map((page) => page.origin));
+    for (const app of apps) {
+      const origin = app.open ? URL.parse(app.open)?.origin : void 0;
+      if (!app.open || !origin || opened.has(origin)) continue;
+      const address = app.open;
+      const button3 = el("button", { type: "button" }, app.name);
+      button3.addEventListener("click", () => ask({ do: "place", pane: pane.id, url: address }));
+      choices.push(button3);
+    }
+    const node = el(
+      "div",
+      { class: "split-empty", "data-pane": pane.id },
+      el("p", {}, "Choose what this pane shows, or drag a tab here."),
+      el("div", { class: "split-choices" }, ...choices)
+    );
+    node.addEventListener("pointerdown", () => ask({ do: "focus", pane: pane.id }));
+    return node;
+  }
+  function dropZone(pane, box, room, name) {
+    const node = el("div", { class: "split-drop", ...pane ? { "data-pane": pane.id } : {} }, el("span", {}, name));
+    const mark = el("div", { class: "split-zone" });
+    mark.hidden = true;
+    node.append(mark);
+    at(node, box, room);
+    let zone = "middle";
+    node.addEventListener("dragover", (event) => {
+      if (!event.dataTransfer?.types.includes(DRAGGED)) return;
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "move";
+      zone = pane ? zoneAt(box, event.clientX, event.clientY) : "middle";
+      mark.hidden = false;
+      at(mark, zoneBox(box, zone), box);
+    });
+    node.addEventListener("dragleave", () => {
+      mark.hidden = true;
+    });
+    node.addEventListener("drop", (event) => {
+      const origin = event.dataTransfer?.getData(DRAGGED) || dragged;
+      if (!origin) return;
+      event.preventDefault();
+      dragged = null;
+      ask(dropAction(pane, zone, origin));
+    });
+    return node;
+  }
+  function draw(tiles, open) {
+    current = tiles;
+    root.hidden = !tiles.visible;
+    if (!tiles.visible) return;
+    const room = tiles.room;
+    at(root, room, { x: 0, y: 0, width: 0, height: 0 });
+    const names = new Map(open.map((page) => [page.origin, pageName(page, appOf(page.origin, installedApps()))]));
+    const children = [];
+    const drops = [];
+    const focus = focusedPane(tiles);
+    if (focus) {
+      const edge = el("div", { class: "split-focus" });
+      at(edge, focus.rect, room, 1);
+      children.push(edge);
+    }
+    for (const pane of tiles.panes)
+      if (pane.origin === null) {
+        const node = empty(pane, tiles, open);
+        at(node, pane.rect, room);
+        children.push(node);
+      }
+    views.clear();
+    for (const separator of tiles.separators) {
+      views.set(separator.id, separator);
+      const node = line(separator.id);
+      node.dataset.dir = separator.dir;
+      node.setAttribute("aria-orientation", separator.dir === "row" ? "vertical" : "horizontal");
+      at(node, separator.gap, room);
+      if (!node.isConnected) lining.append(node);
+    }
+    for (const [id, node] of lines)
+      if (!views.has(id)) {
+        node.remove();
+        lines.delete(id);
+      }
+    if (tiles.lifted) {
+      if (tiles.panes.length === 0) drops.push(dropZone(void 0, room, room, "Drop here to show it"));
+      for (const pane of tiles.panes)
+        drops.push(dropZone(pane, pane.rect, room, pane.origin && names.get(pane.origin) || "Empty pane"));
+    }
+    under.replaceChildren(...children);
+    above.replaceChildren(...drops);
+  }
+  return {
+    draw,
+    dragging: (origin) => {
+      dragged = origin;
+      if (origin === null && current?.lifted) ask({ do: "lift", on: false });
+      if (origin !== null) ask({ do: "lift", on: true });
+    }
+  };
+}
+
 // web/launcher/desktop.ts
 function connectAnother() {
   const value = Reflect.get(window, "skaletDesktop");
@@ -272,34 +532,68 @@ function desktopPages() {
   const bar = byId("top");
   const side = byId("sidebar");
   let current = NONE;
+  let tiles = NO_TILES;
   let held = null;
+  const ask = (action) => desktop.tiles?.(action);
+  const panes = desktop.tiles ? stage(ask) : void 0;
   const room = () => desktop.inset(bar.getBoundingClientRect().bottom, side.hidden ? 0 : side.offsetWidth);
+  const menu = (origin, x, y) => ask({ do: "menu", origin, x: Math.max(0, Math.round(x)), y: Math.max(0, Math.round(y)) });
   const draw = () => {
     const { open, shown } = current;
     nav.hidden = open.length === 0;
     document.body.classList.toggle("showing", shown !== null);
-    const at = (here) => here ? { "aria-current": "page" } : {};
-    const home = el("button", { class: "page", type: "button", ...at(shown === null) }, el("span", {}, "Apps"));
+    const at2 = (here) => here ? { "aria-current": "page" } : {};
+    const apps = panes ? !tiles.visible : shown === null;
+    const home = el("button", { class: "page", type: "button", ...at2(apps) }, el("span", {}, "Apps"));
     home.addEventListener("click", () => desktop.show(null));
     const items = open.map((page) => {
       const app = appOf(page.origin, installedApps());
       const name = pageName(page, app);
+      const inPane = tiles.visible && tiles.panes.some((pane) => pane.origin === page.origin);
       const button3 = el(
         "button",
-        { class: "page", type: "button", title: name, ...at(page.origin === shown) },
+        {
+          class: inPane ? "page in-pane" : "page",
+          type: "button",
+          title: name,
+          ...at2(page.origin === shown),
+          ...panes ? { draggable: "true" } : {}
+        },
         app ? icon(app) : null,
         el("span", {}, name)
       );
       button3.addEventListener("click", () => desktop.show(page.origin));
       const close = el("button", { class: "page-close", type: "button", "aria-label": "Close " + name }, "\xD7");
       close.addEventListener("click", () => desktop.close(page.origin));
-      return el("span", { class: "page-item" }, button3, close);
+      if (!panes) return el("span", { class: "page-item" }, button3, close);
+      button3.addEventListener("contextmenu", (event) => {
+        event.preventDefault();
+        menu(page.origin, event.clientX, event.clientY);
+      });
+      button3.addEventListener("dragstart", (event) => {
+        event.dataTransfer?.setData(DRAGGED, page.origin);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = "move";
+        panes.dragging(page.origin);
+      });
+      button3.addEventListener("dragend", () => panes.dragging(null));
+      const more2 = el(
+        "button",
+        { class: "page-more", type: "button", "aria-label": "More for " + name, "aria-haspopup": "menu" },
+        "\u22EF"
+      );
+      more2.addEventListener("click", () => {
+        const box = more2.getBoundingClientRect();
+        menu(page.origin, box.left, box.bottom);
+      });
+      return el("span", { class: "page-item" }, button3, more2, close);
     });
     nav.replaceChildren(home, ...items);
+    panes?.draw(tiles, open);
     room();
   };
   desktop.onPages((value) => {
     current = readPages(value);
+    tiles = readTiles(typeof value === "object" && value !== null ? Reflect.get(value, "tiles") : void 0);
     draw();
   });
   document.addEventListener("skalet:apps", draw);
@@ -927,10 +1221,10 @@ function runTurn(request, events) {
       const { value, done: ended } = await reader.read();
       if (ended) break;
       buffered += value.replaceAll("\r\n", "\n");
-      let at;
-      while ((at = buffered.indexOf("\n\n")) >= 0) {
-        const { name, data } = parse(buffered.slice(0, at));
-        buffered = buffered.slice(at + 2);
+      let at2;
+      while ((at2 = buffered.indexOf("\n\n")) >= 0) {
+        const { name, data } = parse(buffered.slice(0, at2));
+        buffered = buffered.slice(at2 + 2);
         const value2 = data ? JSON.parse(data) : {};
         if (name === "turn" && typeof value2.turn === "string") {
           turn = value2.turn;
@@ -1151,8 +1445,8 @@ function mountWorkspace(aside, options = {}) {
 // web/launcher/sidebar.ts
 var SKALET = "skalet";
 var POPPED_OUT = "/?sidebar";
-function time(at) {
-  const when = new Date(at);
+function time(at2) {
+  const when = new Date(at2);
   const today = when.toDateString() === (/* @__PURE__ */ new Date()).toDateString();
   return when.toLocaleString(void 0, today ? { timeStyle: "short" } : { dateStyle: "short", timeStyle: "short" });
 }
