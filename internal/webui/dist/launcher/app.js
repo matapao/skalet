@@ -50,6 +50,29 @@ function dialogById(id) {
   return node;
 }
 
+// web/launcher/app-status.ts
+function dotOf(app) {
+  if (app.static || app.state !== "running") return null;
+  if ((app.needs ?? 0) > 0) return { kind: "needs", label: "Needs you" };
+  if ((app.busy ?? 0) > 0) return { kind: "working", label: "Working" };
+  return { kind: "running", label: "Running" };
+}
+var shapeOf = (app) => JSON.stringify([
+  app.id,
+  app.name,
+  app.version,
+  app.description,
+  app.icon,
+  app.static,
+  app.open,
+  app.tools,
+  app.toolsOn,
+  app.listeners.map((listener) => [listener.name, listener.audience, listener.url])
+]);
+function sameApps(before, after) {
+  return before.length === after.length && before.every((app, at) => shapeOf(app) === shapeOf(after[at] ?? app));
+}
+
 // web/launcher/apps.ts
 function hue(id) {
   let value = 0;
@@ -165,7 +188,7 @@ function tile(app, refresh) {
     el("span", { class: "tile-name" }, app.name),
     el("span", { class: "tile-state " + kind }, said)
   ];
-  const running = !app.static && app.state === "running" ? el("span", { class: "dot", title: "Running" }) : null;
+  const running = dot(app);
   if (app.open) {
     const open = el(
       "a",
@@ -193,12 +216,56 @@ var installed = [];
 function installedApps() {
   return installed;
 }
-async function renderApps(list) {
+function dot(app) {
+  const shown = dotOf(app);
+  if (!shown) return null;
+  return el("span", { class: "dot " + shown.kind, title: shown.label, role: "img", "aria-label": shown.label });
+}
+function draw(list, apps) {
   const refresh = () => void renderApps(list).catch(showError);
-  const { apps } = await api("/api/apps");
   installed = apps;
   list.replaceChildren(...apps.map((app) => tile(app, refresh)), addTile());
   document.dispatchEvent(new Event("skalet:apps"));
+}
+async function renderApps(list) {
+  const { apps } = await api("/api/apps");
+  draw(list, apps);
+}
+var LIVE_MS = 2e3;
+async function lookAgain(list) {
+  const { apps } = await api("/api/apps");
+  if (!sameApps(installed, apps)) {
+    draw(list, apps);
+    return;
+  }
+  installed = apps;
+  for (const app of apps) {
+    const item = list.querySelector(`li[data-app="${CSS.escape(app.id)}"]`);
+    const open = item?.querySelector(".tile-open");
+    if (!item || !open) continue;
+    item.querySelector(".dot")?.remove();
+    const shown = dot(app);
+    if (shown) open.prepend(shown);
+    const [said, kind] = state(app);
+    const line = item.querySelector(".tile-state");
+    if (line) {
+      line.textContent = said;
+      line.className = "tile-state " + kind;
+    }
+  }
+}
+function watchApps(list) {
+  let timer;
+  const look = () => void lookAgain(list).catch(() => void 0);
+  const follow = () => {
+    clearInterval(timer);
+    timer = void 0;
+    if (document.visibilityState !== "visible") return;
+    look();
+    timer = setInterval(look, LIVE_MS);
+  };
+  document.addEventListener("visibilitychange", follow);
+  if (document.visibilityState === "visible") timer = setInterval(look, LIVE_MS);
 }
 function addDialog(refresh) {
   const dialog = dialogById("add");
@@ -274,7 +341,7 @@ function desktopPages() {
   let current = NONE;
   let held = null;
   const room = () => desktop.inset(bar.getBoundingClientRect().bottom, side.hidden ? 0 : side.offsetWidth);
-  const draw = () => {
+  const draw2 = () => {
     const { open, shown } = current;
     nav.hidden = open.length === 0;
     document.body.classList.toggle("showing", shown !== null);
@@ -300,9 +367,9 @@ function desktopPages() {
   };
   desktop.onPages((value) => {
     current = readPages(value);
-    draw();
+    draw2();
   });
-  document.addEventListener("skalet:apps", draw);
+  document.addEventListener("skalet:apps", draw2);
   new ResizeObserver(room).observe(bar);
   new ResizeObserver(room).observe(side);
   new MutationObserver(room).observe(side, { attributes: true, attributeFilter: ["hidden"] });
@@ -1195,8 +1262,8 @@ function sidebar(changed, alone = false) {
     const sent = { id: "sent", role: "user", text };
     const notes = [];
     let reply = { id: "reply", role: "assistant", text: "\u2026" };
-    const draw = () => workspace.setMessages([...before, sent, ...notes, reply]);
-    draw();
+    const draw2 = () => workspace.setMessages([...before, sent, ...notes, reply]);
+    draw2();
     const kept = "skalet.sidebar.session." + choice.runtime;
     const session = localStorage.getItem(kept);
     let openedNow = "";
@@ -1211,11 +1278,11 @@ function sidebar(changed, alone = false) {
       {
         text: (said) => {
           reply = { ...reply, text: said };
-          draw();
+          draw2();
         },
         tool: ({ tool, summary: summary2 }) => {
           notes.push({ id: "tool" + notes.length, role: "note", text: summary2 || tool });
-          draw();
+          draw2();
         },
         open: (url) => {
           openedNow = url;
@@ -1403,6 +1470,7 @@ async function start() {
     if (suggesting) void showSuggestions(refresh).catch(showError);
   };
   await renderApps(byId("apps"));
+  watchApps(byId("apps"));
   addDialog(refresh);
   sidebar(refresh);
   settings(

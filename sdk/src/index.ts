@@ -15,6 +15,8 @@ export {
   type Standalone,
   type StandaloneListener,
 } from './app.ts';
+// What an app says of itself as it runs, for the dot on its box in the launcher, as app.status() reports it.
+export { StatusReporter, type AppStatus } from './status.ts';
 // The models of the owner's inference endpoints each runtime may use (SKALET_INFERENCE), as app.inference() gives them.
 export { readInference, type InferenceChoice, type RuntimeInference } from './inference.ts';
 // The app's tools (skalet.json's tools), answered for Skalet, which offers them to agents over MCP: the app writes none.

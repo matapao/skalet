@@ -134,14 +134,20 @@ func TestAServiceStartsWhenOpenedWithItsOwnEnvironmentOnly(t *testing.T) {
 	if err := json.Unmarshal([]byte(body), &given); err != nil {
 		t.Fatal(body, err)
 	}
+	// The local socket too, though its manifest asks for no Spaces: every app says how it is there (app.status).
 	for _, name := range []string{"SKALET_APP_ID", "SKALET_APP_DATA", "SKALET_APP_PRIVATE", "SKALET_LISTEN_MAIN",
-		"SKALET_LISTEN_GUESTS", "SKALET_URL_MAIN", "SKALET_EXIT_WITH_STDIN", "SKALET_PLATFORM", "SKALET_VERSION"} {
+		"SKALET_LISTEN_GUESTS", "SKALET_URL_MAIN", "SKALET_EXIT_WITH_STDIN", "SKALET_PLATFORM", "SKALET_VERSION",
+		"SKALET_SPACES", "SKALET_SPACES_TOKEN"} {
 		if given.Skalet[name] == "" {
 			t.Errorf("the service didn't get %s", name)
 		}
 	}
 	if given.Skalet["SKALET_URL_MAIN"] != owner {
 		t.Errorf("SKALET_URL_MAIN is %s, the front is %s", given.Skalet["SKALET_URL_MAIN"], owner)
+	}
+	// What it says of itself shows with it: nothing yet, neither working nor waiting.
+	if _, listed := send(t, "GET", r.url("/api/apps"), "", nil); !strings.Contains(listed, `"busy":0,"needs":0`) {
+		t.Error("the apps' view lacks their status:", listed)
 	}
 	for _, name := range given.Others {
 		if name == "ANTHROPIC_API_KEY" || name == "CODEX_HOME" || name == "CLAUDE_CONFIG_DIR" {
