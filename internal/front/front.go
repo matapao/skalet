@@ -213,7 +213,9 @@ func (f *Front) serveFormat(w http.ResponseWriter, r *http.Request, file string)
 	http.ServeContent(w, r, "", time.Time{}, bytes.NewReader(data))
 }
 
-// serveStatic serves the app's folder. A folder without index.html is not listed.
+// serveStatic serves the app's folder. A folder without index.html is not listed. Every file is no-cache: the browser
+// asks on each load and keeps its copy only while the file's time, which an install writes anew, is the same; a
+// reinstalled app shows at once, its scripts and styles with its pages.
 func (f *Front) serveStatic(w http.ResponseWriter, r *http.Request, root string) {
 	if r.Method != http.MethodGet && r.Method != http.MethodHead {
 		web.ReplyError(w, web.Fail(http.StatusMethodNotAllowed, "An app's pages only answer GET."))
@@ -230,5 +232,6 @@ func (f *Front) serveStatic(w http.ResponseWriter, r *http.Request, root string)
 			return
 		}
 	}
+	w.Header().Set("Cache-Control", "no-cache")
 	http.FileServerFS(files).ServeHTTP(w, r)
 }

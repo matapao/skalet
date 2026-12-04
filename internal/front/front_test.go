@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 )
 
 // pages is a target whose files are a folder of the test's own.
@@ -106,5 +107,52 @@ func TestAnUpgradeFromAnotherOriginIsRefused(t *testing.T) {
 	status, _ := get(t, f, "/", map[string]string{"Connection": "Upgrade", "Upgrade": "websocket", "Origin": "http://127.0.0.1:1"})
 	if status != 403 {
 		t.Fatal(status)
+	}
+}
+
+// An app's files are checked on every load: the browser keeps its copy while a file is the one it has, and a file an
+// install wrote again, later, is served anew, so a reinstalled app's pages, scripts and styles show at once.
+func TestAnAppsFilesAreCheckedOnEveryLoad(t *testing.T) {
+	app := folder(t, map[string]string{"index.html": "the app", "app.js": "the script"})
+	f, err := Open(context.Background(), "test", "main", "owner", Owner, 0, app, Options{Name: func() string { return "skalet-test" }})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { f.Close(context.Background()) })
+	load := func(path, since string) (int, http.Header, string) {
+		request, err := http.NewRequestWithContext(t.Context(), http.MethodGet, "http://127.0.0.1:"+strconv.Itoa(f.Port)+path, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if since != "" {
+			request.Header.Set("If-Modified-Since", since)
+		}
+		response, err := http.DefaultClient.Do(request)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = response.Body.Close() }()
+		body, _ := io.ReadAll(response.Body)
+		return response.StatusCode, response.Header, string(body)
+	}
+	for _, path := range []string{"/", "/app.js"} {
+		_, first, _ := load(path, "")
+		if kept, _, _ := load(path, first.Get("Last-Modified")); first.Get("Cache-Control") != "no-cache" || kept != http.StatusNotModified {
+			t.Errorf("%s: %q, then %d", path, first.Get("Cache-Control"), kept)
+		}
+		name := filepath.Join(app.root, "index.html")
+		if path == "/app.js" {
+			name = filepath.Join(app.root, "app.js")
+		}
+		if err := os.WriteFile(name, []byte("reinstalled"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		later := time.Now().Add(2 * time.Second)
+		if err := os.Chtimes(name, later, later); err != nil {
+			t.Fatal(err)
+		}
+		if again, _, body := load(path, first.Get("Last-Modified")); again != http.StatusOK || body != "reinstalled" {
+			t.Errorf("%s after a reinstall: %d %q", path, again, body)
+		}
 	}
 }
