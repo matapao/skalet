@@ -6,17 +6,26 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
+
+	"skalet.app/skalet/internal/owner"
 )
 
 // seen is one request the fake launcher took.
 type seen struct{ method, path, body string }
 
-// fakeLauncher answers the launcher's API with canned answers, and notes each request.
+// ownersToken is the owner's token in these tests: the fake launcher holds its hash, as Skalet does, and the server's
+// client sends it, as skalet mcp's does.
+const ownersToken = "the-owners-token"
+
+// fakeLauncher answers the launcher's API with canned answers, and notes each request. As Skalet's launcher, it proves
+// it holds the hash of the owner's token, and refuses every request without the token but its health.
 type fakeLauncher struct {
 	mu      sync.Mutex
 	seen    []seen
@@ -24,6 +33,21 @@ type fakeLauncher struct {
 }
 
 func (f *fakeLauncher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	gate, err := owner.NewGate(owner.HashOf(ownersToken))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	if r.URL.Path == owner.ProofPath {
+		_, port, _ := net.SplitHostPort(r.Host)
+		n, _ := strconv.Atoi(port)
+		_ = json.NewEncoder(w).Encode(owner.Proof{Boot: "boot", Proof: gate.Prove(r.URL.Query().Get("nonce"), n)})
+		return
+	}
+	if r.URL.Path != "/api/health" && !gate.Allows(r) {
+		owner.Refuse(w)
+		return
+	}
 	body, _ := io.ReadAll(r.Body)
 	key := r.Method + " " + r.URL.RequestURI()
 	f.mu.Lock()
@@ -52,7 +76,8 @@ func fixed(status int, text string) func(string) (int, string) {
 // session runs requests through a server whose launcher is f, and gives each answer by its id.
 func session(t *testing.T, f http.Handler, requests ...string) map[string]map[string]any {
 	t.Helper()
-	server := &Server{Platform: "darwin-arm64", Find: func(context.Context) (string, bool) { return "", false }}
+	server := &Server{Platform: "darwin-arm64", Find: func(context.Context) (string, bool) { return "", false },
+		Owner: owner.NewClient(ownersToken)}
 	if f != nil {
 		front := httptest.NewServer(f)
 		t.Cleanup(front.Close)
@@ -260,11 +285,22 @@ func TestEveryFailureReachesTheAgentInSkaletsWordsNeverRawErrors(t *testing.T) {
 	down := httptest.NewServer(f)
 	address := down.URL
 	down.Close()
-	server := &Server{Find: func(context.Context) (string, bool) { return address, true }}
+	server := &Server{Find: func(context.Context) (string, bool) { return address, true }, Owner: owner.NewClient(ownersToken)}
 	var out bytes.Buffer
 	_ = server.Serve(t.Context(), strings.NewReader(call(1, "apps", `{}`)+"\n"), &out)
 	if !strings.Contains(out.String(), "The Skalet here didn't answer.") || strings.Contains(out.String(), "dial") {
 		t.Errorf("a Skalet gone: %s", out.String())
+	}
+	// Someone but the owner, with a token of their own or none, is refused: the Skalet asks for the owner's.
+	front := httptest.NewServer(f)
+	t.Cleanup(front.Close)
+	for _, token := range []string{"", "someone else's"} {
+		someone := &Server{Find: func(context.Context) (string, bool) { return front.URL, true }, Owner: owner.NewClient(token)}
+		out.Reset()
+		_ = someone.Serve(t.Context(), strings.NewReader(call(1, "apps", `{}`)+"\n"), &out)
+		if !strings.Contains(out.String(), "The Skalet here refused it (401).") {
+			t.Errorf("with %q: %s", token, out.String())
+		}
 	}
 }
 

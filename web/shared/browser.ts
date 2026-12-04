@@ -55,14 +55,12 @@ export async function browserReady(): Promise<boolean> {
   if (ticket) await useTicket(ticket, fragment.get('tab') === '1' ? 'sessionStorage' : 'localStorage');
   const status = async () => {
     const response = await ownerFetch('/api/browser/status');
-    return response.ok
-      ? ((await response.json()) as { ready: boolean; managed: boolean })
-      : { ready: false, managed: false };
+    return response.ok ? ((await response.json()) as { ready: boolean }) : { ready: false };
   };
   let state = await status();
   if (selector && !state.ready && (await accept(await fetch('/api/browser/install/redeem', json({ selector })))))
     state = await status();
-  if (state.ready && state.managed && !matchMedia('(display-mode: standalone)').matches) {
+  if (state.ready && !matchMedia('(display-mode: standalone)').matches) {
     const manifest = document.querySelector<HTMLLinkElement>('link[rel=manifest]');
     if (manifest) {
       const response = await ownerFetch('/api/browser/install/prepare', json({ selector: read(INSTALL) ?? '' }));

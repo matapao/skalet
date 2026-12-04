@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/ws"
 )
 
@@ -39,8 +40,10 @@ func TestClosingAFrontEndsEveryWebSocketItCarries(t *testing.T) {
 	f := open(t)
 	f.o.Spaces = http.HandlerFunc(echo) // Spaces', which the front answers itself
 	base := "ws://127.0.0.1:" + strconv.Itoa(f.Port)
+	mine := http.Header{}
+	mine.Set(owner.Header, ownersToken)
 	for _, path := range []string{"/.skalet/spaces", "/.skalet/spaces/again"} {
-		conn, err := ws.Dial(context.Background(), base+path, "", nil, 1<<16, nil)
+		conn, err := ws.Dial(context.Background(), base+path, "", nil, 1<<16, mine)
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}

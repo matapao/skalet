@@ -8,14 +8,22 @@ import (
 	"sync"
 	"testing"
 
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/paths"
 )
+
+// ownersToken is the owner's token in these tests, whose hash the owner's fronts of manager's apps hold.
+const ownersToken = "the-owners-token"
 
 func manager(t *testing.T) (*Manager, paths.Data) {
 	t.Helper()
 	data := paths.Data(filepath.Join(t.TempDir(), "data"))
+	gate, err := owner.NewGate(owner.HashOf(ownersToken))
+	if err != nil {
+		t.Fatal(err)
+	}
 	m, err := Open(context.Background(), Options{Data: data, Version: "0.1.0",
-		Name: func() string { return "skalet-test" }})
+		Name: func() string { return "skalet-test" }, Owner: gate})
 	if err != nil {
 		t.Fatal(err)
 	}

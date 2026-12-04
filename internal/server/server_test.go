@@ -14,8 +14,23 @@ import (
 	"testing"
 	"time"
 
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/schemas"
 )
+
+// ownersToken is the owner's token in these tests: every Skalet they start holds its hash (ownersGate), as Skalet holds
+// the hash skalet system install left, and send sends it.
+const ownersToken = "the-owners-token"
+
+// ownersGate is the gate of ownersToken's hash.
+func ownersGate(t *testing.T) *owner.Gate {
+	t.Helper()
+	gate, err := owner.NewGate(owner.HashOf(ownersToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gate
+}
 
 // syncBuffer collects what a running Skalet prints, read while it runs.
 type syncBuffer struct {
@@ -56,7 +71,8 @@ func startWith(t *testing.T, parts []*Part) *running {
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan *Server, 1)
 	done := make(chan error, 1)
-	o := Options{Data: data, PortSet: true, Out: out, Parts: parts, TaskHome: t.TempDir(), executeTask: fixtureEngine}
+	o := Options{Data: data, PortSet: true, Out: out, Parts: parts, Owner: ownersGate(t), TaskHome: t.TempDir(),
+		executeTask: fixtureEngine}
 	go func() { done <- Run(ctx, o, func(s *Server) { ready <- s }) }()
 	select {
 	case s := <-ready:
@@ -87,6 +103,8 @@ func (r *running) url(path string) string {
 	return "http://127.0.0.1:" + strconv.Itoa(r.server.LauncherPort()) + path
 }
 
+// send is a request as the owner's own program makes it, with the owner's token: header may give owner.Header another,
+// or "" for none.
 func send(t *testing.T, method, url string, body string, header map[string]string) (reply, string) {
 	t.Helper()
 	request, err := http.NewRequestWithContext(context.Background(), method, url, strings.NewReader(body))
@@ -96,10 +114,14 @@ func send(t *testing.T, method, url string, body string, header map[string]strin
 	if body != "" {
 		request.Header.Set("content-type", "application/json")
 	}
+	request.Header.Set(owner.Header, ownersToken)
 	for name, value := range header {
-		if name == "Host" {
+		switch {
+		case name == "Host":
 			request.Host = value
-		} else {
+		case name == owner.Header && value == "":
+			request.Header.Del(name)
+		default:
 			request.Header.Set(name, value)
 		}
 	}
@@ -138,8 +160,30 @@ func TestStartLineHealthAndDiscovery(t *testing.T) {
 	}
 }
 
+// Skalet doesn't start without the owner's gate: there would be no owner to let in.
+func TestSkaletDoesntStartWithoutTheOwnersGate(t *testing.T) {
+	t.Setenv("SKALET_ACCOUNT_DIR", filepath.Join(t.TempDir(), "account"))
+	data := filepath.Join(t.TempDir(), "data")
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	started := false
+	err := Run(ctx, Options{Data: data, PortSet: true, Out: io.Discard}, func(*Server) { started = true })
+	if err == nil || started || ctx.Err() != nil {
+		t.Fatalf("Skalet started without the owner's gate: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(data, "service.json")); !os.IsNotExist(err) {
+		t.Fatal("the data folder stayed claimed")
+	}
+}
+
+// The launcher asks every request of the owner's for the owner's token, and lets in no other host or origin.
 func TestTheLauncherRefusesOtherHostsAndOrigins(t *testing.T) {
 	r := start(t)
+	for _, token := range []string{"", "someone else's"} {
+		if response, body := send(t, "GET", r.url("/api/settings"), "", map[string]string{owner.Header: token}); response.StatusCode != 401 || body != "" {
+			t.Fatalf("the settings with %q: %d %q", token, response.StatusCode, body)
+		}
+	}
 	if response, _ := send(t, "GET", r.url("/api/health"), "", map[string]string{"Host": "evil.example"}); response.StatusCode != 403 {
 		t.Fatal("another host name was answered:", response.StatusCode)
 	}
@@ -167,7 +211,7 @@ func TestASecondStartPointsAtTheFirst(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	var out bytes.Buffer
-	if err := Run(ctx, Options{Data: r.data, PortSet: true, Out: &out}, nil); err != nil {
+	if err := Run(ctx, Options{Data: r.data, PortSet: true, Out: &out, Owner: ownersGate(t)}, nil); err != nil {
 		t.Fatal(err)
 	}
 	if ctx.Err() != nil {

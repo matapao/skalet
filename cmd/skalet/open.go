@@ -162,11 +162,7 @@ func openCommand(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	if *pair {
-		if link.Ticket == "" {
-			_, err = fmt.Fprintln(stdout, "This workspace already opens directly as you.")
-		} else {
-			_, err = fmt.Fprintln(stdout, link.Ticket)
-		}
+		_, err = fmt.Fprintln(stdout, link.Ticket)
 		return err
 	}
 	return link.open(ctx)

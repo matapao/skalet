@@ -21,7 +21,7 @@ func TestARestartEndsRunWithTheFolderReleased(t *testing.T) {
 	ready := make(chan *Server, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, Options{Data: data, PortSet: true, Out: io.Discard}, func(s *Server) { ready <- s })
+		done <- Run(ctx, Options{Data: data, PortSet: true, Out: io.Discard, Owner: ownersGate(t)}, func(s *Server) { ready <- s })
 	}()
 	var s *Server
 	select {
@@ -61,8 +61,8 @@ func TestABrowserThatCouldNotOpenLeavesSkaletServing(t *testing.T) {
 		return errors.New("no browser here")
 	}
 	go func() {
-		done <- Run(t.Context(), Options{Data: filepath.Join(t.TempDir(), "data"), PortSet: true, Out: io.Discard, Open: open},
-			func(s *Server) { ready <- s })
+		done <- Run(t.Context(), Options{Data: filepath.Join(t.TempDir(), "data"), PortSet: true, Out: io.Discard, Open: open,
+			Owner: ownersGate(t)}, func(s *Server) { ready <- s })
 	}()
 	var s *Server
 	select {

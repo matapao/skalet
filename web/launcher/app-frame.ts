@@ -34,7 +34,6 @@ async function handoff(app: AppView, listener: Listener, origin: string): Promis
 
 /** Another listener takes its ticket in a hidden frame on its own origin, which says when it has (or couldn't). */
 function redeem(origin: string, ticket: string): Promise<void> {
-  if (!ticket) return Promise.resolve();
   return new Promise((resolve) => {
     const holder = el('iframe', { hidden: '', title: '', sandbox: 'allow-scripts allow-same-origin', referrerpolicy: 'no-referrer' });
     const finish = () => {
@@ -85,10 +84,6 @@ export function appFrame(origin: string, address: string) {
   void handoff(app, listener, origin)
     .then(async ({ ticket }) => {
       if (!frame.isConnected) return;
-      if (!ticket) {
-        frame.src = destination.href;
-        return;
-      }
       await authorizeSiblings(app, listener.name);
       if (!frame.isConnected) return;
       frame.src =

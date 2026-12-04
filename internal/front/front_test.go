@@ -4,13 +4,36 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"maps"
 	"net/http"
 	"os"
 	"path/filepath"
 	"strconv"
 	"testing"
 	"time"
+
+	"skalet.app/skalet/internal/owner"
 )
+
+// ownersToken is the owner's token in these tests: the owner's fronts they open hold its hash (ownersGate).
+const ownersToken = "the-owners-token"
+
+// ownersGate is the gate of ownersToken's hash, as Skalet holds it.
+func ownersGate(t *testing.T) *owner.Gate {
+	t.Helper()
+	gate, err := owner.NewGate(owner.HashOf(ownersToken))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return gate
+}
+
+// asOwner is header with the owner's token, as the owner's requests carry it.
+func asOwner(header map[string]string) map[string]string {
+	mine := map[string]string{owner.Header: ownersToken}
+	maps.Copy(mine, header)
+	return mine
+}
 
 // pages is a target whose files are a folder of the test's own.
 type pages struct{ root string }
@@ -46,7 +69,7 @@ func open(t *testing.T) *Front {
 	t.Helper()
 	f, err := Open(context.Background(), "test", "main", "owner", Owner, 0,
 		folder(t, map[string]string{"index.html": "the app", "notes/a.txt": "a note"}),
-		Options{Name: func() string { return "skalet-test" }})
+		Options{Name: func() string { return "skalet-test" }, Owner: ownersGate(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,30 +104,30 @@ func do(t *testing.T, f *Front, method, path string, header map[string]string) (
 // the app's folder is reached.
 func TestAFrontServesItsAppsFiles(t *testing.T) {
 	f := open(t)
-	if code, body := get(t, f, "/", nil); code != http.StatusOK || body != "the app" {
+	if code, body := get(t, f, "/", asOwner(nil)); code != http.StatusOK || body != "the app" {
 		t.Fatalf("%d %q", code, body)
 	}
-	if code, body := get(t, f, "/notes/a.txt", nil); code != http.StatusOK || body != "a note" {
+	if code, body := get(t, f, "/notes/a.txt", asOwner(nil)); code != http.StatusOK || body != "a note" {
 		t.Fatalf("%d %q", code, body)
 	}
 	for _, path := range []string{"/notes/", "/missing.html", "/../front_test.go", "/%2e%2e/front_test.go"} {
-		if code, body := get(t, f, path, nil); code != http.StatusNotFound && code != http.StatusBadRequest {
+		if code, body := get(t, f, path, asOwner(nil)); code != http.StatusNotFound && code != http.StatusBadRequest {
 			t.Errorf("%s: %d %q", path, code, body)
 		}
 	}
 	for _, method := range []string{http.MethodPost, http.MethodPut, http.MethodDelete} {
-		if code, _ := do(t, f, method, "/", nil); code != http.StatusMethodNotAllowed {
+		if code, _ := do(t, f, method, "/", asOwner(nil)); code != http.StatusMethodNotAllowed {
 			t.Errorf("%s: %d", method, code)
 		}
 	}
-	if code, _ := do(t, f, http.MethodPost, "/", map[string]string{"Origin": "http://127.0.0.1:1"}); code != http.StatusForbidden {
+	if code, _ := do(t, f, http.MethodPost, "/", asOwner(map[string]string{"Origin": "http://127.0.0.1:1"})); code != http.StatusForbidden {
 		t.Errorf("a write from another origin: %d", code)
 	}
 }
 
 func TestAnUpgradeFromAnotherOriginIsRefused(t *testing.T) {
 	f := open(t)
-	status, _ := get(t, f, "/", map[string]string{"Connection": "Upgrade", "Upgrade": "websocket", "Origin": "http://127.0.0.1:1"})
+	status, _ := get(t, f, "/", asOwner(map[string]string{"Connection": "Upgrade", "Upgrade": "websocket", "Origin": "http://127.0.0.1:1"}))
 	if status != 403 {
 		t.Fatal(status)
 	}
@@ -114,7 +137,8 @@ func TestAnUpgradeFromAnotherOriginIsRefused(t *testing.T) {
 // install wrote again, later, is served anew, so a reinstalled app's pages, scripts and styles show at once.
 func TestAnAppsFilesAreCheckedOnEveryLoad(t *testing.T) {
 	app := folder(t, map[string]string{"index.html": "the app", "app.js": "the script"})
-	f, err := Open(context.Background(), "test", "main", "owner", Owner, 0, app, Options{Name: func() string { return "skalet-test" }})
+	f, err := Open(context.Background(), "test", "main", "owner", Owner, 0, app,
+		Options{Name: func() string { return "skalet-test" }, Owner: ownersGate(t)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -124,6 +148,7 @@ func TestAnAppsFilesAreCheckedOnEveryLoad(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		request.Header.Set(owner.Header, ownersToken)
 		if since != "" {
 			request.Header.Set("If-Modified-Since", since)
 		}

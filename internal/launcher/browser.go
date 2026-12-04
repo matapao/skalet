@@ -21,10 +21,6 @@ func (l *Launcher) browserRoutes() {
 			owner.Refuse(w)
 			return
 		}
-		if l.o.Owner == nil {
-			web.Reply(w, 200, map[string]string{"ticket": ""})
-			return
-		}
 		if l.o.Browsers == nil {
 			web.ReplyError(w, web.Fail(503, "Browser grants unavailable."))
 			return
@@ -37,10 +33,10 @@ func (l *Launcher) browserRoutes() {
 		web.Reply(w, 200, map[string]string{"ticket": token})
 	})
 	l.Handle("GET /api/browser/status", func(w http.ResponseWriter, r *http.Request) {
-		web.Reply(w, 200, map[string]bool{"ready": l.o.Owner.Allows(r) || l.o.Browsers.Allows(r), "managed": l.o.Owner != nil})
+		web.Reply(w, 200, map[string]bool{"ready": l.o.Owner.Allows(r) || l.o.Browsers.Allows(r)})
 	})
 	l.Handle("POST "+BrowserRedeemPath, func(w http.ResponseWriter, r *http.Request) {
-		if l.o.Browsers == nil || l.o.Owner == nil {
+		if l.o.Browsers == nil {
 			owner.Refuse(w)
 			return
 		}

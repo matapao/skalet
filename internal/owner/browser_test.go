@@ -11,9 +11,15 @@ import (
 
 // A browser's grant lasts while Skalet runs: what a browser keeps, which a program on its port could read while Skalet is
 // away, opens nothing after a restart. An installation waiting to pair survives one, until the owner changes, and no
-// raw credential is written.
+// raw credential is written. With no owner's gate there is no owner to pair with, and no store.
 func TestBrowserGrantsEndWithSkaletAndInstallsWithTheOwner(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "grants.json")
+	if b, err := BrowserStore(path, nil); err == nil || b != nil {
+		t.Fatal("browsers paired with no owner")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Fatal("a store with no owner wrote", err)
+	}
 	gate, _ := NewGate(HashOf("first owner"))
 	open := func(g *Gate) *Browsers {
 		b, err := BrowserStore(path, g)
@@ -86,7 +92,11 @@ func TestBrowserGrantsEndWithSkaletAndInstallsWithTheOwner(t *testing.T) {
 }
 
 func TestFrameCredentialsStayAtTheirListener(t *testing.T) {
-	b, err := BrowserStore(filepath.Join(t.TempDir(), "grants"), nil)
+	gate, err := NewGate(HashOf("the owner"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := BrowserStore(filepath.Join(t.TempDir(), "grants"), gate)
 	if err != nil || b == nil {
 		t.Fatal(err)
 	}
@@ -94,7 +104,7 @@ func TestFrameCredentialsStayAtTheirListener(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, err := BrowserStore(filepath.Join(t.TempDir(), "other"), nil)
+	other, err := BrowserStore(filepath.Join(t.TempDir(), "other"), gate)
 	if err != nil {
 		t.Fatal(err)
 	}

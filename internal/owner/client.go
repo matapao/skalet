@@ -19,8 +19,9 @@ type Proof struct {
 
 // Client calls a Skalet's owner surfaces for the person, as their skalet command and skalet mcp do. It never follows a
 // redirect, and it sends the owner's token only to a Skalet that has just proven, for a new nonce and its own port,
-// that it holds the token's hash (ProofPath): nothing else on a loopback port ever sees the token. A Skalet that can't
-// prove it (one run as the person, with no owner gate) gets the request without the token.
+// that it holds the token's hash (ProofPath): nothing else on a loopback port ever sees the token. Whatever can't prove
+// it gets the request without the token, which a Skalet refuses: a program that took the port since, or a Skalet that
+// holds another token's hash.
 type Client struct {
 	token string
 	http  *http.Client

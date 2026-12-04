@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"testing"
 
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/paths"
 )
 
@@ -32,6 +33,7 @@ func page(t *testing.T, a *App) string {
 	if err != nil {
 		t.Fatal(err)
 	}
+	request.Header.Set(owner.Header, ownersToken)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		return err.Error()

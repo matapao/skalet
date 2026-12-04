@@ -1,11 +1,46 @@
 package server
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"skalet.app/skalet/internal/owner"
 )
+
+// The launcher gives an app's owner listener a ticket for its frame, asked with the owner's token, with the nonce its
+// listener proves itself for: a ticket the frame's listener opens with. A guests' listener gets none.
+func TestAnAppsFrameGetsItsTicket(t *testing.T) {
+	r := start(t)
+	if status, view := installApp(t, r, examples(t, "static-hello")); status.StatusCode != 201 || view.Open == nil {
+		t.Fatalf("install: %d", status.StatusCode)
+	}
+	ask := r.url("/api/apps/static-hello/browser/")
+	if status, _ := send(t, "POST", ask+"main", "", map[string]string{owner.Header: ""}); status.StatusCode != 401 {
+		t.Fatal("a frame's ticket without the owner's token:", status.StatusCode)
+	}
+	if status, _ := send(t, "POST", ask+"guests", "", nil); status.StatusCode != 403 {
+		t.Fatal("a guests' listener got a frame's ticket:", status.StatusCode)
+	}
+	status, body := send(t, "POST", ask+"main", "", nil)
+	var handoff struct{ Ticket, Nonce, Proof string }
+	if status.StatusCode != 200 || json.Unmarshal([]byte(body), &handoff) != nil || handoff.Ticket == "" {
+		t.Fatalf("%d %s", status.StatusCode, body)
+	}
+	a, err := r.server.Apps.Get("static-hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	scope := a.FrameScope("main")
+	if handoff.Proof == "" || handoff.Proof != r.server.Browsers.ListenerProof(scope, handoff.Nonce) {
+		t.Fatalf("the listener's proof: %+v", handoff)
+	}
+	if _, _, err := r.server.Browsers.OpenFrame(handoff.Ticket, scope); err != nil {
+		t.Fatal("the frame's ticket opens nothing:", err)
+	}
+}
 
 func TestStaticAppHost(t *testing.T) {
 	r := start(t)

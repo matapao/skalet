@@ -73,7 +73,7 @@ func (s *Server) resourceRoutes(ctx context.Context) {
 
 func (s *Server) changeResource(ctx context.Context, w http.ResponseWriter, r *http.Request) {
 	// Only a proven native owner client can publish a broker running under the person's OS account.
-	if s.o.Owner == nil || !s.o.Owner.Allows(r) {
+	if !s.o.Owner.Allows(r) {
 		owner.Refuse(w)
 		return
 	}

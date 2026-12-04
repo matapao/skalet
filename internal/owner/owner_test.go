@@ -43,9 +43,14 @@ func TestATokenIsRandomAndOnlyItsHashOpensTheGate(t *testing.T) {
 			t.Fatalf("%.20q opened the gate", wrong)
 		}
 	}
+	// No gate holds no hash: it lets nothing through, the token included.
 	var none *Gate
-	if !none.Allows(httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)) {
-		t.Fatal("no gate (Skalet run as the person) refused a request")
+	for _, value := range []string{"", token, hash} {
+		r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
+		r.Header.Set(Header, value)
+		if none.Allows(r) {
+			t.Fatalf("no gate let %.20q through", value)
+		}
 	}
 }
 

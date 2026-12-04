@@ -23,13 +23,10 @@ func (s *Server) frameTicket(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	scope := a.FrameScope(listener)
-	token := ""
-	if s.o.Owner != nil {
-		token, err = s.Browsers.Ticket(scope)
-		if err != nil {
-			web.ReplyError(w, err)
-			return
-		}
+	token, err := s.Browsers.Ticket(scope)
+	if err != nil {
+		web.ReplyError(w, err)
+		return
 	}
 	web.Reply(w, 200, map[string]string{"ticket": token, "nonce": nonce, "proof": s.Browsers.ListenerProof(scope, nonce)})
 }

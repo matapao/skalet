@@ -16,7 +16,7 @@ func (l *Launcher) installRoute(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, err)
 		return
 	}
-	if l.o.Owner == nil || l.o.Browsers == nil {
+	if l.o.Browsers == nil {
 		owner.Refuse(w)
 		return
 	}

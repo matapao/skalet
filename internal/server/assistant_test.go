@@ -15,6 +15,7 @@ import (
 
 	"skalet.app/skalet/internal/engine"
 	"skalet.app/skalet/internal/jsonrpc"
+	"skalet.app/skalet/internal/owner"
 )
 
 func TestOwnerInitializationAddsNoContext(t *testing.T) {
@@ -98,6 +99,7 @@ func TestTheSidebarAsksTheEngine(t *testing.T) {
 		t.Fatal(err)
 	}
 	request.Header.Set("content-type", "application/json")
+	request.Header.Set(owner.Header, ownersToken)
 	response, err := http.DefaultClient.Do(request)
 	if err != nil {
 		t.Fatal(err)

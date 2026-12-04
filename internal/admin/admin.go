@@ -45,8 +45,8 @@ type Server struct {
 	Find func(ctx context.Context) (string, bool)
 	// Platform is this computer's, as manifests name it.
 	Platform string
-	// Owner calls the launcher with the owner's token, which Skalet's service asks for, sent only to a Skalet that
-	// proves it holds its hash (internal/owner); nil is a client with no token, for a Skalet run as the person.
+	// Owner calls the launcher with the owner's token, which every owner surface asks for, sent only to a Skalet that
+	// proves it holds its hash (internal/owner).
 	Owner *owner.Client
 
 	mu  sync.Mutex

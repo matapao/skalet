@@ -7,8 +7,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-
-	"skalet.app/skalet/internal/owner"
 )
 
 // said is what goes to the agent when a call fails: the running Skalet's own words, or this server's. Never a raw
@@ -67,12 +65,8 @@ func (s *Server) fetch(ctx context.Context, method, path string, body, out any) 
 	if body != nil {
 		request.Header.Set("content-type", "application/json")
 	}
-	client := s.Owner
-	if client == nil {
-		client = owner.NewClient("")
-	}
 	// Every call but health is the owner's; the token goes only to a Skalet that proves it holds its hash.
-	response, err := client.Do(request, path != "/api/health")
+	response, err := s.Owner.Do(request, path != "/api/health")
 	if err != nil {
 		return said{"The Skalet here didn't answer."}
 	}

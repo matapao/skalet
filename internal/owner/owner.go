@@ -1,8 +1,7 @@
-// Package owner tells the owner from anyone else on this computer while Skalet runs as its own user. Loopback is open
-// to every local user, so the owner's surfaces then ask for the owner's token: skalet system install makes it, puts
-// it in the installing person's own account folder (TokenFile, theirs alone), and gives Skalet only its SHA-256
-// (HashFile). The skalet command and skalet mcp send it in Header; Skalet compares its hash
-// in constant time. A Skalet run as the person (--as-me) asks for none: the person and Skalet are the same user then.
+// Package owner tells the owner from anyone else on this computer. Skalet runs as its own user, and loopback is open to
+// every local user, so the owner's surfaces ask for the owner's token: skalet system install makes it, puts it in the
+// installing person's own account folder (TokenFile, theirs alone), and gives Skalet only its SHA-256 (HashFile). The
+// skalet command and skalet mcp send it in Header; Skalet compares its hash in constant time.
 //
 // The token goes only to a Skalet that has just proven it holds the token's hash (Client): a stale announcement or a
 // loopback port another program took since would otherwise be handed the owner's credential. The client sends a new
@@ -65,8 +64,8 @@ func HashOf(token string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Gate lets the owner's requests through: those that carry the token whose hash it holds. A nil Gate lets every
-// request through: Skalet runs as the person.
+// Gate lets the owner's requests through: those that carry the token whose hash it holds. A nil Gate holds no hash,
+// and lets nothing through.
 type Gate struct{ hash [sha256.Size]byte }
 
 // NewGate is the gate for a hash as HashFile holds it.
@@ -93,7 +92,7 @@ func LoadGate(path string) (*Gate, error) {
 // says nothing of the token.
 func (g *Gate) Allows(r *http.Request) bool {
 	if g == nil {
-		return true
+		return false
 	}
 	given := r.Header.Get(Header)
 	if given == "" || len(given) > tokenChars {
@@ -110,7 +109,7 @@ func Equal(a, b string) bool {
 }
 
 // Prove is the proof of holding the hash, for a nonce and the launcher's own port: hex of HMAC-SHA256 keyed by the hash.
-// "" for a nonce that isn't one (64 hex characters).
+// "" for a nonce that isn't one (64 hex characters), and from a nil Gate, which holds no hash.
 func (g *Gate) Prove(nonce string, port int) string {
 	if g == nil || !isNonce(nonce) {
 		return ""
@@ -158,8 +157,8 @@ func Refuse(w http.ResponseWriter) { w.WriteHeader(http.StatusUnauthorized) }
 // Strip takes the token off a request's headers before they go anywhere else.
 func Strip(h http.Header) { h.Del(Header) }
 
-// ReadToken is the token in an account folder, or "" when there is none (Skalet doesn't run as its own user here, or
-// wasn't installed by this person).
+// ReadToken is the token in an account folder, or "" when there is none (Skalet wasn't installed here, or not by this
+// person).
 func ReadToken(account string) string {
 	data, err := os.ReadFile(filepath.Join(account, TokenFile)) // #nosec G304 -- the person's own account folder
 	if err != nil {

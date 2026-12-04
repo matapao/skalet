@@ -1,8 +1,8 @@
 // Package launcher is the owner's side of Skalet, on loopback only: the launcher's page, and the API the page and
 // the skalet command use. Every request must name the launcher in its Host header (DNS rebinding), and a browser's
-// request that changes anything must come from the launcher's own origin. While Skalet runs as its own user, every
-// request also carries the owner's token (internal/owner), but those of programs with tokens of their own, and the
-// health and discovery documents, which hold nothing of the owner's.
+// request that changes anything must come from the launcher's own origin. Every request also carries the owner's token
+// (internal/owner), but those of programs with tokens of their own, and the health and discovery documents, which hold
+// nothing of the owner's.
 package launcher
 
 import (
@@ -29,15 +29,16 @@ type Options struct {
 	Status func(status map[string]any)
 	// Changed applies what the parts' fields of an update ask, once the update is kept; nil for none.
 	Changed func(ctx context.Context, update settings.Update) error
-	// Owner asks every request for the owner's token while Skalet runs as its own user; nil when it runs as the person.
+	// Browsers are the browsers paired with the owner, whose grants stand for the owner's token.
 	Browsers *owner.Browsers
-	Owner    *owner.Gate
+	// Owner asks every request for the owner's token: a nil one lets none through.
+	Owner *owner.Gate
 	// Restart has Skalet stop as on a signal and start again from its program (RestartPath); nil where it can't.
 	Restart func()
 }
 
-// RestartPath is where the owner asks Skalet to start again from its program: POST, with the owner's token where Skalet
-// runs as its own user, once the owner replaced the program with a newer one. It answers 202, then stops.
+// RestartPath is where the owner asks Skalet to start again from its program: POST, with the owner's token, once the
+// owner replaced the program with a newer one. It answers 202, then stops.
 const RestartPath = "/api/owner/restart"
 
 // Launcher is the owner's handler. Other parts of Skalet add their API routes to it with Handle.
@@ -144,12 +145,8 @@ func (l *Launcher) restart(w http.ResponseWriter, r *http.Request) {
 }
 
 // prove answers a client that will send the owner's token only to the Skalet that holds its hash: an HMAC of its nonce
-// and this launcher's port (owner.Gate.Prove). A Skalet run as the person has no hash, and nothing to prove.
+// and this launcher's port (owner.Gate.Prove).
 func (l *Launcher) prove(w http.ResponseWriter, r *http.Request) {
-	if l.o.Owner == nil {
-		http.NotFound(w, r)
-		return
-	}
 	answer := l.o.Owner.Prove(r.URL.Query().Get("nonce"), l.o.Port())
 	if answer == "" {
 		w.WriteHeader(http.StatusBadRequest)

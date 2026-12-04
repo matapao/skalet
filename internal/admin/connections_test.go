@@ -9,6 +9,8 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+
+	"skalet.app/skalet/internal/owner"
 )
 
 // question is what the connection's tool asks, as the launcher gives it.
@@ -44,7 +46,8 @@ func talk(t *testing.T, f http.Handler) (send func(string), next func() map[stri
 	t.Helper()
 	front := httptest.NewServer(f)
 	t.Cleanup(front.Close)
-	server := &Server{Platform: "darwin-arm64", Find: func(context.Context) (string, bool) { return front.URL, true }}
+	server := &Server{Platform: "darwin-arm64", Find: func(context.Context) (string, bool) { return front.URL, true },
+		Owner: owner.NewClient(ownersToken)}
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan struct{})

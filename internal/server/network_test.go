@@ -217,7 +217,7 @@ func TestAVersion1SettingsNetworkIsTheParts(t *testing.T) {
 	ready := make(chan *Server, 1)
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, Options{Data: data, PortSet: true, Out: out, Parts: []*Part{n.part()}},
+		done <- Run(ctx, Options{Data: data, PortSet: true, Out: out, Parts: []*Part{n.part()}, Owner: ownersGate(t)},
 			func(s *Server) { ready <- s })
 	}()
 	select {

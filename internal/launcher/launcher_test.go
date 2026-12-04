@@ -13,13 +13,9 @@ import (
 	"skalet.app/skalet/internal/settings"
 )
 
-// gated is a launcher as Skalet's own user runs it: every request asks for the owner's token.
-func gated(t *testing.T) (*Launcher, string) {
+// ownerGate is a new owner's token and the gate of its hash, as Skalet holds it.
+func ownerGate(t *testing.T) (*owner.Gate, string) {
 	t.Helper()
-	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
-	if err != nil {
-		t.Fatal(err)
-	}
 	token, hash, err := owner.NewToken()
 	if err != nil {
 		t.Fatal(err)
@@ -28,6 +24,17 @@ func gated(t *testing.T) (*Launcher, string) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return gate, token
+}
+
+// gated is a launcher as Skalet runs it: every request asks for the owner's token.
+func gated(t *testing.T) (*Launcher, string) {
+	t.Helper()
+	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate, token := ownerGate(t)
 	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate})
 	l.HandleTokened("POST /tokened", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	return l, token
@@ -44,7 +51,7 @@ func ask(l *Launcher, method, path, token string) *httptest.ResponseRecorder {
 	return w
 }
 
-func TestTheLauncherOfSkaletsOwnUserAsksForTheOwnersToken(t *testing.T) {
+func TestTheLauncherAsksForTheOwnersToken(t *testing.T) {
 	l, token := gated(t)
 	for _, path := range []string{"/api/settings", "/api/apps", "/api/connectors"} {
 		if w := ask(l, http.MethodGet, path, ""); w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
@@ -67,25 +74,38 @@ func TestTheLauncherOfSkaletsOwnUserAsksForTheOwnersToken(t *testing.T) {
 	}
 }
 
-func TestTheLauncherOfThePersonAsksForNoToken(t *testing.T) {
+// A launcher without the owner's gate lets no request of the owner's through, with any token or none, proves nothing
+// and gives no browser a ticket: there is no owner to let in.
+func TestALauncherWithoutTheOwnersGateLetsNothingThrough(t *testing.T) {
 	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store})
-	if w := ask(l, http.MethodGet, "/api/settings", ""); w.Code != http.StatusOK {
-		t.Fatalf("Skalet run as the person (--as-me): %d", w.Code)
+	_, token := ownerGate(t)
+	for _, given := range []string{"", token} {
+		for _, path := range []string{"/api/settings", "/api/apps", "/api/connectors"} {
+			if w := ask(l, http.MethodGet, path, given); w.Code != http.StatusUnauthorized {
+				t.Fatalf("%s with %q: %d", path, given, w.Code)
+			}
+		}
+		if w := ask(l, http.MethodPost, BrowserTicketPath, given); w.Code != http.StatusUnauthorized {
+			t.Fatalf("a browser's ticket with %q: %d", given, w.Code)
+		}
+		if w := ask(l, http.MethodGet, "/api/browser/status", given); strings.TrimSpace(w.Body.String()) != `{"ready":false}` {
+			t.Fatalf("the browser's status with %q: %d %s", given, w.Code, w.Body.String())
+		}
 	}
 	nonce, err := owner.NewNonce()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if w := ask(l, http.MethodGet, owner.ProofPath+"?nonce="+nonce, ""); w.Code != http.StatusNotFound {
-		t.Fatalf("a Skalet run as the person has no hash, and nothing to prove: %d", w.Code)
+	if w := ask(l, http.MethodGet, owner.ProofPath+"?nonce="+nonce, ""); w.Code != http.StatusBadRequest {
+		t.Fatalf("a launcher with no hash proved: %d %s", w.Code, w.Body.String())
 	}
 }
 
-func TestTheLauncherOfSkaletsOwnUserProvesItHoldsTheHashBeforeAnyoneSendsTheToken(t *testing.T) {
+func TestTheLauncherProvesItHoldsTheHashBeforeAnyoneSendsTheToken(t *testing.T) {
 	l, token := gated(t)
 	nonce, err := owner.NewNonce()
 	if err != nil {

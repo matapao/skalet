@@ -47,7 +47,8 @@ type Options struct {
 	PortSet bool
 	Open    func(context.Context, string) error // --open authorizes the browser using the invoking OS account.
 	Out     io.Writer
-	// Owner asks the owner's surfaces for the owner's token: set while Skalet runs as its own user, nil as the person.
+	// Owner asks the owner's surfaces for the owner's token, whose hash skalet system install left: Skalet doesn't start
+	// without it.
 	Owner *owner.Gate
 	// TaskHome is set only after serve verifies the dedicated service identity against the OS.
 	TaskHome string

@@ -70,12 +70,12 @@ async function browserReady() {
   if (ticket) await useTicket(ticket, fragment2.get("tab") === "1" ? "sessionStorage" : "localStorage");
   const status = async () => {
     const response = await ownerFetch("/api/browser/status");
-    return response.ok ? await response.json() : { ready: false, managed: false };
+    return response.ok ? await response.json() : { ready: false };
   };
   let state = await status();
   if (selector && !state.ready && await accept(await fetch("/api/browser/install/redeem", json({ selector }))))
     state = await status();
-  if (state.ready && state.managed && !matchMedia("(display-mode: standalone)").matches) {
+  if (state.ready && !matchMedia("(display-mode: standalone)").matches) {
     const manifest = document.querySelector("link[rel=manifest]");
     if (manifest) {
       const response = await ownerFetch("/api/browser/install/prepare", json({ selector: read(INSTALL) ?? "" }));
@@ -536,7 +536,6 @@ async function handoff(app, listener, origin) {
   return answer;
 }
 function redeem(origin, ticket) {
-  if (!ticket) return Promise.resolve();
   return new Promise((resolve) => {
     const holder = el("iframe", { hidden: "", title: "", sandbox: "allow-scripts allow-same-origin", referrerpolicy: "no-referrer" });
     const finish = () => {
@@ -583,10 +582,6 @@ function appFrame(origin, address) {
   if (destination.origin !== origin) return frame;
   void handoff(app, listener, origin).then(async ({ ticket }) => {
     if (!frame.isConnected) return;
-    if (!ticket) {
-      frame.src = destination.href;
-      return;
-    }
     await authorizeSiblings(app, listener.name);
     if (!frame.isConnected) return;
     frame.src = origin + "/.skalet/open#" + new URLSearchParams({ ticket, path: destination.pathname + destination.search + destination.hash }).toString();

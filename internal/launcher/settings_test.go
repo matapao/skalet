@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/settings"
 )
 
@@ -21,7 +22,8 @@ func TestTheSettingsGoThroughTheParts(t *testing.T) {
 	}
 	var heard []settings.Update
 	refuse := false
-	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store,
+	gate, token := ownerGate(t)
+	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate,
 		Status: func(status map[string]any) { status["a-part"] = "its own" },
 		Changed: func(_ context.Context, update settings.Update) error {
 			heard = append(heard, update)
@@ -30,7 +32,7 @@ func TestTheSettingsGoThroughTheParts(t *testing.T) {
 			}
 			return nil
 		}})
-	w := ask(l, http.MethodGet, "/api/settings", "")
+	w := ask(l, http.MethodGet, "/api/settings", token)
 	var status map[string]any
 	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil || status["a-part"] != "its own" || status["name"] == nil ||
 		status["suggestions"] == nil {
@@ -40,6 +42,7 @@ func TestTheSettingsGoThroughTheParts(t *testing.T) {
 		r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, "/api/settings", strings.NewReader(body))
 		r.Host = "127.0.0.1:4100"
 		r.Header.Set("content-type", "application/json")
+		r.Header.Set(owner.Header, token)
 		w := httptest.NewRecorder()
 		l.ServeHTTP(w, r)
 		return w

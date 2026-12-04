@@ -1,6 +1,8 @@
 import assert from '../testing/assert.ts';
 import { test } from '../testing/runner.ts';
+import { el } from '../shared/dom.ts';
 import { appFrame, siblingListeners } from './app-frame.ts';
+import { renderApps } from './apps.ts';
 
 const app = {
   id: 'desk',
@@ -41,4 +43,43 @@ test('an app’s frame lets its page open a tab of its own, such as a provider�
     'allow-same-origin',
     'allow-scripts',
   ]);
+});
+
+test('an app’s frame opens through the ticket the launcher gives it, at the page asked', async (t) => {
+  const origin = 'http://127.0.0.1:4999';
+  const desk = { ...app, open: origin + '/', listeners: [{ name: 'main', audience: 'owner', url: origin }] };
+  const ADD = '<li class="tile add"><button class="tile-open" type="button">Add an app</button></li>';
+  const box = el(
+    'li',
+    { class: 'tile', 'data-app': desk.id, 'data-model': JSON.stringify(desk) },
+    el('a', { class: 'tile-open', href: origin + '/' }, el('span', { 'data-icon': '' })),
+    el('button', { class: 'more', type: 'button', 'aria-expanded': 'false' }, '⋯'),
+    el('template'),
+  ).outerHTML;
+  let apps = box + ADD;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    if (url === '/api/apps')
+      return new Response(apps, { status: 200, headers: { 'content-type': 'text/html; charset=utf-8' } });
+    if (url === '/api/apps/desk/browser/main') return Response.json({ ticket: 'TICKET', nonce: 'NONCE', proof: 'PROOF' });
+    if (url === origin + '/.skalet/listener?nonce=NONCE') return Response.json({ proof: 'PROOF' });
+    return Response.json({ error: 'Not in this test.' }, { status: 404 });
+  });
+  const list = el('ul');
+  await renderApps(list);
+  t.after(async () => {
+    apps = ADD;
+    await renderApps(list);
+  });
+  const frame = appFrame(origin, origin + '/notes?day=1#top') as HTMLIFrameElement;
+  document.body.append(frame);
+  t.after(() => frame.remove());
+  for (let tries = 0; !frame.getAttribute('src') && tries < 100; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  const opened = new URL(frame.getAttribute('src') ?? '');
+  frame.remove();
+  assert.equal(opened.origin + opened.pathname, origin + '/.skalet/open');
+  assert.deepEqual(Object.fromEntries(new URLSearchParams(opened.hash.slice(1))), {
+    ticket: 'TICKET',
+    path: '/notes?day=1#top',
+  });
 });

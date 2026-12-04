@@ -43,8 +43,7 @@ type Options struct {
 	System []string
 	// Offline: only installs and removes, with no fronts, as the skalet command does when no Skalet runs.
 	Offline bool
-	// Owner asks the owner's fronts for the owner's token while Skalet runs as its own user; nil when it runs as the
-	// person.
+	// Owner asks the owner's fronts for the owner's token: a nil one lets none through.
 	Owner *owner.Gate
 }
 

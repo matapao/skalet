@@ -7,6 +7,8 @@ import (
 	"net/http"
 	"strconv"
 	"testing"
+
+	"skalet.app/skalet/internal/owner"
 )
 
 // noteFormat is the test app's one payload format, a JSON Schema.
@@ -22,6 +24,7 @@ func TestAFrontServesItsAppsPayloadFormats(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		r.Header.Set(owner.Header, ownersToken)
 		if etag != "" {
 			r.Header.Set("if-none-match", etag)
 		}
@@ -49,7 +52,7 @@ func TestAFrontServesItsAppsPayloadFormats(t *testing.T) {
 	}
 	for _, path := range []string{"/.skalet/spaces/formats/other.json", "/.skalet/spaces/formats/note",
 		"/.skalet/spaces/formats/Note.json", "/.skalet/spaces/formats/../note.json", "/.skalet/spaces/formats/"} {
-		if code, _ := get(t, f, path, nil); code != http.StatusNotFound {
+		if code, _ := get(t, f, path, asOwner(nil)); code != http.StatusNotFound {
 			t.Fatalf("%s: %d", path, code)
 		}
 	}

@@ -46,7 +46,7 @@ type Options struct {
 	Door     *appdoor.Gate // set only on an opted-in app’s external front
 	Name     func() string // this Skalet's name, for /.well-known/skalet
 	Spaces   http.Handler  // /.skalet/spaces and below, once Spaces runs; nil before
-	// Owner asks every request to an owner front for the owner's token while Skalet runs as its own user (nil: none).
+	// Owner asks every request to an owner front for the owner's token: a nil one lets none through.
 	Owner *owner.Gate
 }
 
@@ -57,14 +57,14 @@ type Audience struct {
 	Hosts func() []string // the names its fronts answer by
 	// Admit refuses a request before anything else reads it, saying why; nil lets every request on to the host check.
 	Admit func(r *http.Request) error
-	// OwnerOnly asks every request for the owner's token, where Skalet runs as its own user (Options.Owner).
+	// OwnerOnly asks every request for the owner's token (Options.Owner).
 	OwnerOnly bool
 	// Reach is the host other devices reach this one by, for the links a page of this audience hands on; nil for none.
 	Reach func() string
 }
 
 // Owner is the owner's audience: on loopback, answering by loopback's names only, and every request asked for the
-// owner's token where Skalet runs as its own user.
+// owner's token.
 var Owner = Audience{Bind: "127.0.0.1", Hosts: func() []string { return []string{"127.0.0.1", "localhost"} },
 	OwnerOnly: true}
 

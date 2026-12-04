@@ -58,11 +58,13 @@ type Browsers struct {
 	pages  map[string]ticket
 }
 
+// BrowserStore keeps the browsers paired with the owner of gate's hash, and at path the installs waiting to pair, which
+// another owner's start forgets. With no gate there is no owner to pair with, and no store.
 func BrowserStore(path string, gate *Gate) (*Browsers, error) {
-	b := &Browsers{listenerKey: rand.Text() + rand.Text(), path: path, tickets: map[string]ticket{}, frames: map[string]ticket{}, pages: map[string]ticket{}}
 	if gate == nil {
-		return b, nil
+		return nil, errors.New("browsers pair only with the owner, and there is no owner's gate")
 	}
+	b := &Browsers{listenerKey: rand.Text() + rand.Text(), path: path, tickets: map[string]ticket{}, frames: map[string]ticket{}, pages: map[string]ticket{}}
 	binding := proof(gate.hash[:], "browser grant binding", 0)
 	data, err := os.ReadFile(path) // #nosec G304 -- Skalet’s private browser grants file
 	if err != nil && !errors.Is(err, os.ErrNotExist) {

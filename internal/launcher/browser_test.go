@@ -47,6 +47,20 @@ func TestBrowserAndInstalledWindowHandoffs(t *testing.T) {
 		t.Fatal("cross-origin redemption")
 	}
 	grant := value(post(BrowserRedeemPath, body, origin, "", nil), "credential")
+	// The page asks whether it is ready: with the owner's token or a browser's grant, and with neither not.
+	for credential, ready := range map[string]string{"": `{"ready":false}`, grant: `{"ready":true}`} {
+		req := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/api/browser/status", nil)
+		req.Host = "127.0.0.1:4100"
+		req.Header.Set(owner.BrowserHeader, credential)
+		w := httptest.NewRecorder()
+		l.ServeHTTP(w, req)
+		if strings.TrimSpace(w.Body.String()) != ready {
+			t.Fatalf("the status with %.8q: %d %s", credential, w.Code, w.Body.String())
+		}
+	}
+	if w := ask(l, http.MethodGet, "/api/browser/status", master); strings.TrimSpace(w.Body.String()) != `{"ready":true}` {
+		t.Fatalf("the status with the owner's token: %d %s", w.Code, w.Body.String())
+	}
 	if post(BrowserRedeemPath, body, origin, "", nil).Code != 401 || post(BrowserTicketPath, "{}", origin, grant, nil).Code != 401 {
 		t.Fatal("ticket replay or native route")
 	}

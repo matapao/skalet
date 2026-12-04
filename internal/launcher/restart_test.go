@@ -12,21 +12,14 @@ import (
 	"skalet.app/skalet/internal/settings"
 )
 
-// The owner, and no one else, has Skalet start again from its program: with the owner's token where Skalet runs as its
-// own user, and never from another origin. It answers first, then asks once.
+// The owner, and no one else, has Skalet start again from its program: with the owner's token, and never from another
+// origin. It answers first, then asks once.
 func TestTheOwnerAloneRestartsSkalet(t *testing.T) {
 	store, err := settings.Open(filepath.Join(t.TempDir(), "settings.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	token, hash, err := owner.NewToken()
-	if err != nil {
-		t.Fatal(err)
-	}
-	gate, err := owner.NewGate(hash)
-	if err != nil {
-		t.Fatal(err)
-	}
+	gate, token := ownerGate(t)
 	asked := 0
 	l := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate,
 		Restart: func() { asked++ }})
@@ -69,8 +62,8 @@ func TestTheOwnerAloneRestartsSkalet(t *testing.T) {
 		t.Fatalf("a fetch from the launcher's own origin: %d, asked %d", w.Code, asked)
 	}
 	// A launcher that can't restart says there is no such thing.
-	none := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store})
-	if w := ask(none, http.MethodPost, RestartPath, ""); w.Code != http.StatusNotFound {
+	none := New(Options{Boot: "boot", Port: func() int { return 4100 }, Settings: store, Owner: gate})
+	if w := ask(none, http.MethodPost, RestartPath, token); w.Code != http.StatusNotFound {
 		t.Fatalf("no restart: %d", w.Code)
 	}
 }
