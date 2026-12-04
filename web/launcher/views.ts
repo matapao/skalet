@@ -44,8 +44,3 @@ export function keepView(storage: Storage, id: string, view: TaskView | null) {
   if (view) storage.setItem(PREFIX + id, JSON.stringify(view));
   else storage.removeItem(PREFIX + id);
 }
-
-/** Entries the trusted menu offers as places in the current window. */
-export function keptMenuEntries(): HTMLButtonElement[] {
-  return Array.from(document.querySelectorAll<HTMLButtonElement>('#saved-views button[data-view]'));
-}

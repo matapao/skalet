@@ -318,13 +318,6 @@ func (s *State) edit(a Action, allowed map[string]bool) error {
 		if shown := t.showing(o); shown != nil {
 			t.keep(shown, Place{Kind: "app", Origin: o})
 		}
-	case "keep-view":
-		if !viewID.MatchString(a.View) {
-			return errAction
-		}
-		if p != nil {
-			t.keep(p, Place{Kind: "view", View: a.View})
-		}
 	case "unkeep":
 		if p != nil {
 			p.Place = nil

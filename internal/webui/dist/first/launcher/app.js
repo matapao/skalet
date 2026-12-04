@@ -123,9 +123,6 @@ function keepView(storage, id, view) {
   if (view) storage.setItem(PREFIX + id, JSON.stringify(view));
   else storage.removeItem(PREFIX + id);
 }
-function keptMenuEntries() {
-  return Array.from(document.querySelectorAll("#saved-views button[data-view]"));
-}
 
 // web/launcher/workspace-store.ts
 var LEGACY = "skalet-workspace-v1";
@@ -1044,33 +1041,13 @@ function setupsBar(ask) {
   return { element, draw };
 }
 
-// web/launcher/view-frames.ts
-function viewFrames(view) {
-  const grid = el("div", { class: "view-grid", "data-panes": String(view.panes.length) });
-  view.panes.forEach((pane) => {
-    const frame = el("iframe", { sandbox: "allow-scripts", referrerpolicy: "no-referrer", title: pane.title });
-    frame.addEventListener("load", () => frame.contentWindow?.postMessage(pane.html, "*"), { once: true });
-    frame.src = "/.skalet/view-host";
-    grid.append(el("section", {}, view.panes.length > 1 ? el("h3", {}, pane.title) : null, frame));
-  });
-  return {
-    grid,
-    close() {
-      grid.remove();
-    },
-    show(on) {
-      grid.hidden = !on;
-    }
-  };
-}
-
 // web/launcher/pane-menu.ts
 var button = (label, act2) => {
   const node = el("button", { type: "button" }, label);
   node.addEventListener("click", act2);
   return node;
 };
-function paneMenu(open, shown, place, pin) {
+function paneMenu(open, shown, place) {
   const apps = installedApps();
   const items = [];
   for (const page of open) {
@@ -1083,10 +1060,6 @@ function paneMenu(open, shown, place, pin) {
     const launch = button(app.name, () => place(url));
     launch.prepend(icon(app));
     items.push(launch);
-  }
-  for (const entry of keptMenuEntries()) {
-    const id = entry.dataset.view;
-    if (id) items.push(button("Keep " + (entry.textContent ?? "view") + " here", () => pin(id)));
   }
   return el(
     "section",
@@ -1218,15 +1191,9 @@ function stage(ask) {
     lines.set(id, node);
     return node;
   }
-  const showing = /* @__PURE__ */ new Map();
   function home(pane, tiles, open) {
     const shown = new Set(tiles.panes.flatMap((each) => each.origin ? [each.origin] : []));
-    const content = paneMenu(
-      open,
-      shown,
-      (url) => ask({ do: "place", pane: pane.id, url }),
-      (view) => ask({ do: "keep-view", pane: pane.id, view })
-    );
+    const content = paneMenu(open, shown, (url) => ask({ do: "place", pane: pane.id, url }));
     return el("div", { class: "split-home", "data-pane": pane.id }, content);
   }
   function kept(pane, place) {
@@ -1234,38 +1201,6 @@ function stage(ask) {
     node.addEventListener("pointerdown", (event) => {
       if (event.target === node) ask({ do: "focus", pane: pane.id });
     });
-    if (place.kind === "view") {
-      const saved = keptMenuEntries().find((entry) => entry.dataset.view === place.view);
-      if (saved) {
-        const active = showing.get(pane.id);
-        if (active?.id === place.view) return active.node;
-        const open2 = el("button", { type: "button", class: "split-place-app" }, saved.textContent);
-        open2.addEventListener("click", () => {
-          const view = keptViews().get(place.view);
-          if (!view) return;
-          const content = viewFrames(view);
-          const close = el("button", { type: "button" }, "Close view");
-          close.addEventListener("click", () => {
-            content.close();
-            showing.delete(pane.id);
-            document.dispatchEvent(new Event("skalet:kept-views"));
-          });
-          const expand = el("button", { type: "button" }, "Expand");
-          expand.addEventListener("click", () => saved.click());
-          node.className = "split-view";
-          node.setAttribute("role", "region");
-          node.setAttribute("aria-label", view.title);
-          node.replaceChildren(el("header", {}, el("h2", {}, view.title), expand, close), content.grid);
-          showing.set(pane.id, { id: place.view, node, content });
-          content.show(true);
-        });
-        node.append(open2);
-      } else node.append(el("span", { class: "muted" }, "Saved view unavailable"));
-      const forget = el("button", { type: "button" }, "Forget this place");
-      forget.addEventListener("click", () => ask({ do: "unkeep", pane: pane.id }));
-      node.append(forget);
-      return node;
-    }
     const app = appOf(place.origin, installedApps());
     if (!app) {
       const forget = el("button", { type: "button" }, "Forget this place");
@@ -1316,10 +1251,7 @@ function stage(ask) {
   function draw(tiles, open) {
     current = tiles;
     root.hidden = !tiles.visible;
-    if (!tiles.visible) {
-      for (const view of showing.values()) view.content.show(false);
-      return;
-    }
+    if (!tiles.visible) return;
     const room = tiles.room;
     at(root, room, { x: 0, y: 0, width: 0, height: 0 });
     const names = new Map(open.map((page) => [page.origin, pageName(page, appOf(page.origin, installedApps()))]));
@@ -1357,13 +1289,6 @@ function stage(ask) {
         drops.push(dropZone(pane, pane.rect, room, pane.origin && names.get(pane.origin) || "App menu"));
     }
     const wanted = new Set(children);
-    for (const [pane, view] of showing) {
-      if (wanted.has(view.node)) view.content.show(!tiles.lifted);
-      else {
-        view.content.close();
-        showing.delete(pane);
-      }
-    }
     for (const child of under.querySelectorAll(":scope > *")) if (!wanted.has(child)) child.remove();
     for (const child of children) if (child.parentElement !== under) under.append(child);
     above.replaceChildren(...drops);
@@ -1496,7 +1421,6 @@ function workspacePages() {
     document.addEventListener("dragend", () => panes2.draggingApp(null));
   }
   document.addEventListener("skalet:apps", draw);
-  document.addEventListener("skalet:kept-views", draw);
   new ResizeObserver(room).observe(bar);
   new ResizeObserver(room).observe(side);
   new ResizeObserver(room).observe(dock);
@@ -1785,6 +1709,26 @@ function settings(changed, parts = []) {
   };
 }
 
+// web/launcher/view-frames.ts
+function viewFrames(view) {
+  const grid = el("div", { class: "view-grid", "data-panes": String(view.panes.length) });
+  view.panes.forEach((pane) => {
+    const frame = el("iframe", { sandbox: "allow-scripts", referrerpolicy: "no-referrer", title: pane.title });
+    frame.addEventListener("load", () => frame.contentWindow?.postMessage(pane.html, "*"), { once: true });
+    frame.src = "/.skalet/view-host";
+    grid.append(el("section", {}, view.panes.length > 1 ? el("h3", {}, pane.title) : null, frame));
+  });
+  return {
+    grid,
+    close() {
+      grid.remove();
+    },
+    show(on) {
+      grid.hidden = !on;
+    }
+  };
+}
+
 // web/launcher/view-window.ts
 function action(label, act2) {
   const node = el("button", { type: "button" }, label);
@@ -1846,16 +1790,13 @@ function viewWindow() {
     shelf.hidden = !available2.size;
     shelf.replaceChildren(
       el("h2", {}, open.size ? "Views" : "Kept views"),
-      ...[...available2].map(([id, view]) => {
-        const entry = action(view.title, () => {
+      ...[...available2].map(
+        ([id, view]) => action(view.title, () => {
           open.set(id, view);
           present(id);
-        });
-        if (kept.has(id)) entry.dataset.view = id;
-        return entry;
-      })
+        })
+      )
     );
-    document.dispatchEvent(new Event("skalet:kept-views"));
   }
   function present(id) {
     const view = open.get(id);

@@ -1,8 +1,8 @@
 // Browser geometry and menu commands for the layout returned by the host.
 import type { Box as Rect, TileAction } from '../tiles.ts';
 export type { Rect, TileAction };
-/** What a pane is kept for: an app, by its page's origin, or a kept view, by its id. */
-type Place = { kind: 'app'; origin: string } | { kind: 'view'; view: string };
+/** What a pane is kept for: an app, by its page's origin. */
+type Place = { kind: 'app'; origin: string };
 export type Pane = { kind: 'pane'; id: string; origin: string | null; place?: Place };
 type Split = { kind: 'split'; id: string; dir: 'row' | 'column'; ratio: number; first: Tile; second: Tile };
 export type Tile = Pane | Split;

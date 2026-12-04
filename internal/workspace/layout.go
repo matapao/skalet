@@ -45,16 +45,15 @@ type Node struct {
 	Second *Node   `json:"second,omitempty"`
 }
 
-// Place is what a pane shows: an app, by its origin, or one of Skalet's views. A layout saved when a view's place also
-// named its connector ("skalet") loads as it was, that field ignored.
+// Place is what a pane is kept for: an app, by its origin. A layout saved when a pane could be kept for one of Skalet's
+// views loads with that pane vacant (Apply).
 type Place struct {
 	Kind   string `json:"kind"`
 	Origin string `json:"origin,omitempty"`
-	View   string `json:"view,omitempty"`
 }
 type Action struct {
 	Scope, Do, Setup, Kind, Start, At, Name string
-	Pane, Split, Side, URL, Origin, View    string
+	Pane, Split, Side, URL, Origin          string
 	To, By                                  int
 	Ratio                                   float64
 }
@@ -62,7 +61,6 @@ type Action struct {
 var (
 	setupID   = regexp.MustCompile(`^w[1-9][0-9]{0,2}$`)
 	nodeID    = regexp.MustCompile(`^[ps][1-9][0-9]{0,5}$`)
-	viewID    = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 	errAction = errors.New("invalid workspace action")
 )
 
@@ -99,7 +97,7 @@ func cleanName(name string) string {
 	}, name)
 	return strings.Join(strings.Fields(name), " ")
 }
-func validTree(n *Node, depth int, ids, origins map[string]bool, places map[Place]bool) bool {
+func validTree(n *Node, depth int, ids, origins, places map[string]bool) bool {
 	if n == nil || depth > 6 || !nodeID.MatchString(n.ID) || ids[n.ID] {
 		return false
 	}
@@ -116,13 +114,11 @@ func validTree(n *Node, depth int, ids, origins map[string]bool, places map[Plac
 		}
 		origins[*n.Origin] = true
 	}
-	if p := n.Place; p != nil {
-		app := p.Kind == "app" && p.Origin != "" && p.View == ""
-		view := p.Kind == "view" && p.Origin == "" && viewID.MatchString(p.View)
-		if places[*p] || !app && !view {
+	if p := n.Place; p != nil && p.Kind == "app" {
+		if p.Origin == "" || places[p.Origin] {
 			return false
 		}
-		places[*p] = true
+		places[p.Origin] = true
 	}
 	return len(ids) <= 31
 }
@@ -146,7 +142,7 @@ func (s *Setups) valid() bool {
 			t.Focus = nil
 			continue
 		}
-		if !validTree(t.Root, 0, map[string]bool{}, map[string]bool{}, map[Place]bool{}) || w.Kind == "single" && t.Root.Kind != "pane" {
+		if !validTree(t.Root, 0, map[string]bool{}, map[string]bool{}, map[string]bool{}) || w.Kind == "single" && t.Root.Kind != "pane" {
 			return false
 		}
 		if p := t.target(""); p != nil {
@@ -292,7 +288,8 @@ func Apply(raw json.RawMessage, a Action, allowed map[string]bool) (State, error
 			if p == nil || p.ID != previous.ID {
 				continue
 			}
-			if p.Place != nil && p.Place.Kind == "app" && !allowed[p.Place.Origin] {
+			// A place kept for an app no longer installed, or of another kind (a view's, from before), is forgotten.
+			if p.Place != nil && (p.Place.Kind != "app" || !allowed[p.Place.Origin]) {
 				p.Place = nil
 			}
 			if p.Origin != nil && !open[*p.Origin] {

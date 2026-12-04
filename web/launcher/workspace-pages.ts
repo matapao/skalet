@@ -127,7 +127,6 @@ export function workspacePages() {
     document.addEventListener('dragend', () => panes.draggingApp(null));
   }
   document.addEventListener('skalet:apps', draw);
-  document.addEventListener('skalet:kept-views', draw);
   new ResizeObserver(room).observe(bar);
   new ResizeObserver(room).observe(side);
   new ResizeObserver(room).observe(dock);

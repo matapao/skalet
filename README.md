@@ -70,7 +70,7 @@ The owner can read the running service’s verification at `/api/task-isolation`
 - The LAN is plain HTTP, and space links are secrets: use Skalet on networks you trust. In a container, every client
   of a published port looks local, so publish the ports only on a trusted network.
 
-The sidebar can show a temporary dashboard or analysis in one to four free-form HTML panes. Inline JavaScript runs in an offline worker and can update the HTML when someone uses a control. Keep a view to reopen or pin it. The App menu stays available in every layout. Vacant panes show the apps. Small screens show one pane at a time. The workspace stores layouts and kept views for both the tab and the installed app.
+The sidebar can show a temporary dashboard or analysis in one to four free-form HTML panes. Inline JavaScript runs in an offline worker and can update the HTML when someone uses a control. Keep a view to reopen it. The App menu stays available in every layout. Vacant panes show the apps. Small screens show one pane at a time. The workspace stores layouts and kept views for both the tab and the installed app.
 
 ## Develop
 

@@ -1,5 +1,4 @@
 // Launcher content in a pane that has no open page: the apps. It is usable before any app is installed.
-import { keptMenuEntries } from './views.ts';
 import { byId, dialogById, el } from '../shared/dom.ts';
 import { icon, installedApps } from './apps.ts';
 import { appOf, pageName, type OpenPage } from './pages.ts';
@@ -14,7 +13,6 @@ export function paneMenu(
   open: readonly OpenPage[],
   shown: Set<string>,
   place: (url: string) => void,
-  pin: (id: string) => void,
 ): HTMLElement {
   const apps = installedApps();
   const items: HTMLElement[] = [];
@@ -28,10 +26,6 @@ export function paneMenu(
     const launch = button(app.name, () => place(url));
     launch.prepend(icon(app));
     items.push(launch);
-  }
-  for (const entry of keptMenuEntries()) {
-    const id = entry.dataset.view;
-    if (id) items.push(button('Keep ' + (entry.textContent ?? 'view') + ' here', () => pin(id)));
   }
   return el(
     'section',

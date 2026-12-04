@@ -12,6 +12,7 @@ import { renderApps } from './apps.ts';
 import { sidebar } from './sidebar.ts';
 import { showSuggestions, suggestionsBox } from './suggestions.ts';
 import { workspacePages } from './workspace-pages.ts';
+import { workspaceReady } from './workspace-store.ts';
 
 const notes = 'http://127.0.0.1:4110';
 const board = 'http://127.0.0.1:4111';
@@ -73,6 +74,9 @@ function skalet(t: TestContext, apps: { fragment: string }) {
     if (path === '/api/sessions') return json({ sessions: [] });
     if (path === '/api/settings') return json({ name: 'Skalet' });
     if (path === '/api/assistant/runtimes') return json({ runtimes: [] });
+    // A view kept from the sidebar: it reopens from the sidebar's shelf, and no pane is kept for it.
+    if (path === '/api/workspace')
+      return json({ revision: 0, views: { orders: { title: 'Orders', panes: [{ title: 'Orders', html: '<p>1</p>' }] } } });
     if (path !== '/api/workspace/actions') return json({ error: 'Not in this test.' }, 404);
     const action = JSON.parse(String(init.body)) as { do: string; url?: string; origin?: string; setup?: string };
     if (action.do === 'show' && action.setup) {
@@ -179,6 +183,7 @@ test('an app put in front from its box, the sidebar or the dock is heard; the si
   const apps = { fragment: box('notes', 'Notes', notes) + box('board', 'Board', board) + ADD };
   const answered = skalet(t, apps);
   launcher();
+  await workspaceReady();
   workspacePages();
   await renderApps(byId('apps'));
   sidebar(() => undefined);
@@ -215,7 +220,7 @@ test('an app put in front from its box, the sidebar or the dock is heard; the si
   await until("Skalet's own suggestions", () => suggestionsBox.textContent.includes('Skalet suggests'));
   clearOfTheDock();
 
-  // Two panes with no page in them: each offers the apps, and nothing of the sidebar's.
+  // Two panes with no page in them: each offers the apps, and nothing of the sidebar's, its kept view included.
   byId('sidebar-button').click();
   const asked = answered.asked.length;
   document.querySelector<HTMLElement>('.setup-dot[title="Side by side"]')?.click();
@@ -223,8 +228,9 @@ test('an app put in front from its box, the sidebar or the dock is heard; the si
   for (const pane of document.querySelectorAll('#stage .split-home')) {
     assert.equal(pane.firstElementChild?.getAttribute('aria-label'), 'Pane app menu');
     const offered = [...pane.querySelectorAll('.pane-actions button')].map((button) => button.textContent);
-    assert.ok(offered.includes('Notes') && offered.includes('Board'), 'a vacant pane offers ' + offered.join(', '));
+    assert.deepEqual(offered, ['Notes', 'Board', 'Add an app'], 'a vacant pane offers ' + offered.join(', '));
   }
+  assert.ok(byId('saved-views').textContent.includes('Orders'), "the sidebar's shelf has the view kept");
   assert.ok(!answered.asked.slice(asked).includes('/api/sessions'), "a vacant pane asks for none of the sidebar's");
 
   // The apps and their pages go, so that nothing here acts on the tests after.

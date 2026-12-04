@@ -4,7 +4,7 @@
 // a place, kept for an app (by its page's origin) or a kept view, which it shows when it has nothing in it.
 
 export type Box = { x: number; y: number; width: number; height: number };
-type PlaceView = { kind: 'app'; origin: string } | { kind: 'view'; view: string };
+type PlaceView = { kind: 'app'; origin: string };
 export type PaneView = { id: string; origin: string | null; place: PlaceView | null; rect: Box };
 export type SeparatorView = { id: string; dir: 'row' | 'column'; gap: Box; box: Box };
 export type TilesView = {
@@ -24,7 +24,6 @@ export type TileAction =
   | { do: 'split'; side: Side; origin: string | null; pane?: string }
   | { do: 'place'; pane: string; url: string }
   | { do: 'keep'; url: string; pane?: string; side?: Side }
-  | { do: 'keep-view'; pane: string; view: string }
   | { do: 'unkeep'; pane: string }
   | { do: 'close'; pane?: string }
   | { do: 'focus'; pane: string }

@@ -66,16 +66,13 @@ export function viewWindow(): (view: TaskView) => void {
     shelf.hidden = !available.size;
     shelf.replaceChildren(
       el('h2', {}, open.size ? 'Views' : 'Kept views'),
-      ...[...available].map(([id, view]) => {
-        const entry = action(view.title, () => {
+      ...[...available].map(([id, view]) =>
+        action(view.title, () => {
           open.set(id, view);
           present(id);
-        });
-        if (kept.has(id)) entry.dataset.view = id;
-        return entry;
-      }),
+        }),
+      ),
     );
-    document.dispatchEvent(new Event('skalet:kept-views'));
   }
   function present(id: string) {
     const view = open.get(id);

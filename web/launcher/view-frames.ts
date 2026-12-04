@@ -1,4 +1,4 @@
-// The same snapshot can open in a window or in a pinned pane. The launcher owns its controls and frame geometry.
+// A kept or open view's snapshot, in the views window. The launcher owns its controls and frame geometry.
 import { el } from '../shared/dom.ts';
 import type { TaskView } from './views.ts';
 

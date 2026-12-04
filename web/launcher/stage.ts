@@ -8,9 +8,6 @@
 // pointer.
 import { el } from '../shared/dom.ts';
 import { icon, installedApps } from './apps.ts';
-import { keptMenuEntries } from './views.ts';
-import { keptViews } from './workspace-store.ts';
-import { viewFrames } from './view-frames.ts';
 import { paneMenu } from './pane-menu.ts';
 import { appOf, pageName, type OpenPage } from './pages.ts';
 import {
@@ -100,59 +97,20 @@ export function stage(ask: (action: TileAction) => void): Stage {
     return node;
   }
 
-  const showing = new Map<string, { id: string; node: HTMLElement; content: ReturnType<typeof viewFrames> }>();
-
   /** Every available pane offers the apps until one occupies it. */
   function home(pane: PaneView, tiles: TilesView, open: readonly OpenPage[]): HTMLElement {
     const shown = new Set(tiles.panes.flatMap((each) => (each.origin ? [each.origin] : [])));
-    const content = paneMenu(
-      open,
-      shown,
-      (url) => ask({ do: 'place', pane: pane.id, url }),
-      (view) => ask({ do: 'keep-view', pane: pane.id, view }),
-    );
+    const content = paneMenu(open, shown, (url) => ask({ do: 'place', pane: pane.id, url }));
     return el('div', { class: 'split-home', 'data-pane': pane.id }, content);
   }
 
   /** A pane kept as an app's place, with nothing in it: the app's icon and name, quiet, which show it there; an app no
-   *  longer installed is named by its address, and its place can be forgotten. A kept view, by its title. */
+   *  longer installed is named by its address, and its place can be forgotten. */
   function kept(pane: PaneView, place: NonNullable<PaneView['place']>): HTMLElement {
     const node = el('div', { class: 'split-place', 'data-pane': pane.id });
     node.addEventListener('pointerdown', (event) => {
       if (event.target === node) ask({ do: 'focus', pane: pane.id });
     });
-    if (place.kind === 'view') {
-      const saved = keptMenuEntries().find((entry) => entry.dataset.view === place.view);
-      if (saved) {
-        const active = showing.get(pane.id);
-        if (active?.id === place.view) return active.node;
-        const open = el('button', { type: 'button', class: 'split-place-app' }, saved.textContent);
-        open.addEventListener('click', () => {
-          const view = keptViews().get(place.view);
-          if (!view) return;
-          const content = viewFrames(view);
-          const close = el('button', { type: 'button' }, 'Close view');
-          close.addEventListener('click', () => {
-            content.close();
-            showing.delete(pane.id);
-            document.dispatchEvent(new Event('skalet:kept-views'));
-          });
-          const expand = el('button', { type: 'button' }, 'Expand');
-          expand.addEventListener('click', () => saved.click());
-          node.className = 'split-view';
-          node.setAttribute('role', 'region');
-          node.setAttribute('aria-label', view.title);
-          node.replaceChildren(el('header', {}, el('h2', {}, view.title), expand, close), content.grid);
-          showing.set(pane.id, { id: place.view, node, content });
-          content.show(true);
-        });
-        node.append(open);
-      } else node.append(el('span', { class: 'muted' }, 'Saved view unavailable'));
-      const forget = el('button', { type: 'button' }, 'Forget this place');
-      forget.addEventListener('click', () => ask({ do: 'unkeep', pane: pane.id }));
-      node.append(forget);
-      return node;
-    }
     const app = appOf(place.origin, installedApps());
     if (!app) {
       const forget = el('button', { type: 'button' }, 'Forget this place');
@@ -206,10 +164,7 @@ export function stage(ask: (action: TileAction) => void): Stage {
   function draw(tiles: TilesView, open: readonly OpenPage[]) {
     current = tiles;
     root.hidden = !tiles.visible;
-    if (!tiles.visible) {
-      for (const view of showing.values()) view.content.show(false);
-      return;
-    }
+    if (!tiles.visible) return;
     const room = tiles.room;
     at(root, room, { x: 0, y: 0, width: 0, height: 0 });
     const names = new Map(open.map((page) => [page.origin, pageName(page, appOf(page.origin, installedApps()))]));
@@ -247,13 +202,6 @@ export function stage(ask: (action: TileAction) => void): Stage {
         drops.push(dropZone(pane, pane.rect, room, (pane.origin && names.get(pane.origin)) || 'App menu'));
     }
     const wanted = new Set<Element>(children);
-    for (const [pane, view] of showing) {
-      if (wanted.has(view.node)) view.content.show(!tiles.lifted);
-      else {
-        view.content.close();
-        showing.delete(pane);
-      }
-    }
     // Retain mounted documents and keyboard focus when the workspace reports new bounds for the same pane.
     for (const child of under.querySelectorAll(':scope > *')) if (!wanted.has(child)) child.remove();
     for (const child of children) if (child.parentElement !== under) under.append(child);

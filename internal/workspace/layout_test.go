@@ -41,7 +41,6 @@ func TestOpenSplitSwapPinCloseAndResize(t *testing.T) {
 		t.Fatal("page swap lost other page")
 	}
 	s = edit(t, s, Action{Scope: "tile", Do: "keep", URL: b, Pane: first})
-	s = edit(t, s, Action{Scope: "tile", Do: "keep-view", View: "orders", Pane: second})
 	s = edit(t, s, Action{Scope: "tile", Do: "focus", Pane: first})
 	s = edit(t, s, Action{Scope: "tile", Do: "resize", Split: split, Ratio: .85})
 	if s.Layout.active().Tiles.Root.Ratio != .85 {
@@ -139,8 +138,9 @@ func TestLayoutRestoreAndLimits(t *testing.T) {
 	}
 }
 
-// A layout saved while a view's place also named its connector loads with that place kept.
-func TestALayoutSavedWithAViewsConnectorLoads(t *testing.T) {
+// A layout saved while a pane was kept for one of Skalet's views loads, that pane vacant, and no pane is kept for a
+// view any more.
+func TestALayoutSavedWithAViewInAPaneLoadsWithoutIt(t *testing.T) {
 	raw := []byte(`{"layout":{"list":[{"id":"w1","name":"Single","kind":"single","tiles":{"root":null,"focus":null}},` +
 		`{"id":"w2","name":"Multi","kind":"multi","tiles":{"root":{"kind":"pane","id":"p1","origin":null,` +
 		`"place":{"kind":"view","connector":"skalet","view":"orders"}},"focus":null}}],"current":"w2","start":"last",` +
@@ -149,9 +149,11 @@ func TestALayoutSavedWithAViewsConnectorLoads(t *testing.T) {
 	if err != nil || got.Layout.Current != "w2" {
 		t.Fatal("the saved layout wasn't kept", err)
 	}
-	if pane := got.Layout.active().Tiles.target("p1"); pane == nil || pane.Place == nil ||
-		*pane.Place != (Place{Kind: "view", View: "orders"}) {
+	if pane := got.Layout.active().Tiles.target("p1"); pane == nil || pane.Place != nil {
 		t.Fatalf("the view's pane: %+v", pane)
+	}
+	if _, err := Apply(raw, Action{Scope: "tile", Do: "keep-view", Pane: "p1"}, allowed); err == nil {
+		t.Error("a pane kept for a view")
 	}
 }
 func FuzzWorkspace(f *testing.F) {

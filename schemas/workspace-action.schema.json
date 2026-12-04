@@ -39,10 +39,6 @@
         }
       ]
     },
-    "view": {
-      "type": "string",
-      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"
-    },
     "side": {
       "enum": ["up", "down", "left", "right"]
     },
@@ -217,17 +213,6 @@
         }
       },
       "required": ["url"]
-    },
-    {
-      "properties": {
-        "scope": {
-          "const": "tile"
-        },
-        "do": {
-          "enum": ["keep-view"]
-        }
-      },
-      "required": ["pane", "view"]
     },
     {
       "properties": {
