@@ -189,12 +189,12 @@ func (h *Runtimes) installEnded(i *install, err error) {
 		i.state = failed
 	}
 	i.mu.Unlock()
-	close(i.finished)
 	if failure == "" {
 		h.note("installed", "Installed "+i.d.Name+" with "+i.d.installer.maker+"'s own installer.")
 	} else {
 		h.note("install-failed", "Installing "+i.d.Name+" didn't finish.")
 	}
+	close(i.finished) // after the note, so whoever waits for the end finds it noted
 }
 
 func (h *Runtimes) installView(d *Driver) *InstallView {

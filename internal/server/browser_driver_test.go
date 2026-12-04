@@ -94,7 +94,7 @@ func exerciseWorkspace(t *testing.T, ctx context.Context, address, ticket string
 	call, at, script, frame := d.call, d.at, d.script, d.frame
 	script(`await get('#apps .tile-open');if(location.hash)throw Error('ticket remained');
 const m=await(await fetch((await get('link[rel=manifest]')).href)).json();if(m.display!=='standalone')throw Error('invalid manifest');
-await click('#settings-button');await wait(()=>document.querySelector('#settings')?.innerText.includes('Workspace address'));
+await click('#settings-button');await wait(()=>document.querySelector('#settings')?.textContent.includes('Workspace address'));
 await wait(()=>Array.from(document.links).find(a=>a.textContent===location.origin+'/'));
 (await wait(()=>Array.from(document.querySelectorAll('#settings button')).find(b=>b.textContent.trim()==='Close'||b.getAttribute('aria-label')==='Close'))).click();
 (await wait(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Sample analysis'))).click();`)

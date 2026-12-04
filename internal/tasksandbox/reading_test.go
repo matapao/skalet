@@ -91,8 +91,11 @@ func TestAReadingSessionsRuntimeIsSetToRead(t *testing.T) {
 		return l, got
 	}
 	l, _ := claude(Model{Name: "model"})
-	args := strings.Join(l.macArgs(), "\n")
-	if !strings.Contains(args, "READ="+asker) || !strings.Contains(args, "HIDE="+state) || !strings.Contains(args, readingRules) {
+	if _, _, err := l.reading(); runtime.GOOS == "windows" {
+		if err == nil {
+			t.Error("a reading turn ran on Windows, where only macOS's sandbox reads another's folder")
+		}
+	} else if args := strings.Join(l.macArgs(), "\n"); !strings.Contains(args, "READ="+asker) || !strings.Contains(args, "HIDE="+state) || !strings.Contains(args, readingRules) {
 		t.Error("Skalet's sandbox doesn't read the asker's folder as it should")
 	}
 	_, own := claude(Model{Own: t.TempDir()})
