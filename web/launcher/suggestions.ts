@@ -1,22 +1,32 @@
-// Suggestions at the bottom of the launcher, when the owner has turned them on: what Skalet's state suggests now, or
-// for the app just opened. Each may carry an action the launcher takes with one click, and each can be put aside.
+// Suggestions in the sidebar, when the owner has turned them on: what Skalet's state suggests now, or for the app in
+// front. Each may carry an action the launcher takes with one click, and each can be put aside.
 import { api } from '../shared/api.ts';
-import { byId, dialogById, el, showError } from '../shared/dom.ts';
+import { dialogById, el, showError } from '../shared/dom.ts';
 
 /** One click: one of the launcher's dialogs opened, or a call to the launcher's own API. */
 type Action = { label: string; open: string } | { label: string; method: string; path: string; body?: unknown };
 type Suggestion = { id: string; text: string; action?: Action };
 
-const dismissed = new Set<string>();
+/** Where the suggestions show: the sidebar holds it over its suggested messages (sidebar.ts). */
+export const suggestionsBox = el('section', { class: 'side-suggestions', 'aria-label': 'Suggestions' });
+suggestionsBox.hidden = true;
 
-export async function showSuggestions(changed: () => void, app = '') {
-  const bar = byId('suggestions');
+const dismissed = new Set<string>();
+/** The app in front, whose suggestions show again when they change: '' for Skalet's own and every app's. */
+let front = '';
+/** The latest request, whose answer alone shows, whatever order the answers come in. */
+let asked = 0;
+
+export async function showSuggestions(changed: () => void, app = front) {
+  front = app;
+  const request = ++asked;
   const { suggestions } = await api<{ suggestions: Suggestion[] }>(
     '/api/suggestions' + (app ? '?app=' + encodeURIComponent(app) : ''),
   );
+  if (request !== asked) return;
   const shown = suggestions.filter((suggestion) => !dismissed.has(suggestion.id));
-  bar.hidden = shown.length === 0;
-  bar.replaceChildren(
+  suggestionsBox.hidden = shown.length === 0;
+  suggestionsBox.replaceChildren(
     ...shown.map((suggestion) => {
       const item = el('div', { class: 'suggestion' }, el('span', {}, suggestion.text));
       const action = suggestion.action;
@@ -45,7 +55,7 @@ export async function showSuggestions(changed: () => void, app = '') {
       aside.addEventListener('click', () => {
         dismissed.add(suggestion.id);
         item.remove();
-        bar.hidden = bar.childElementCount === 0;
+        suggestionsBox.hidden = suggestionsBox.childElementCount === 0;
       });
       item.append(aside);
       return item;

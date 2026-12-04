@@ -11,7 +11,7 @@ import { icon, installedApps } from './apps.ts';
 import { keptMenuEntries } from './views.ts';
 import { keptViews } from './workspace-store.ts';
 import { viewFrames } from './view-frames.ts';
-import { activityPane, paneMenu } from './pane-menu.ts';
+import { paneMenu } from './pane-menu.ts';
 import { appOf, pageName, type OpenPage } from './pages.ts';
 import {
   dropAction,
@@ -100,20 +100,17 @@ export function stage(ask: (action: TileAction) => void): Stage {
     return node;
   }
 
-  const activity = activityPane();
   const showing = new Map<string, { id: string; node: HTMLElement; content: ReturnType<typeof viewFrames> }>();
 
-  /** Every available pane is a live launcher surface until an app occupies it. */
-  function home(pane: PaneView, tiles: TilesView, open: readonly OpenPage[], recent: boolean): HTMLElement {
+  /** Every available pane offers the apps until one occupies it. */
+  function home(pane: PaneView, tiles: TilesView, open: readonly OpenPage[]): HTMLElement {
     const shown = new Set(tiles.panes.flatMap((each) => (each.origin ? [each.origin] : [])));
-    const content = recent
-      ? activity()
-      : paneMenu(
-          open,
-          shown,
-          (url) => ask({ do: 'place', pane: pane.id, url }),
-          (view) => ask({ do: 'keep-view', pane: pane.id, view }),
-        );
+    const content = paneMenu(
+      open,
+      shown,
+      (url) => ask({ do: 'place', pane: pane.id, url }),
+      (view) => ask({ do: 'keep-view', pane: pane.id, view }),
+    );
     return el('div', { class: 'split-home', 'data-pane': pane.id }, content);
   }
 
@@ -226,7 +223,7 @@ export function stage(ask: (action: TileAction) => void): Stage {
     }
     for (const pane of tiles.panes)
       if (pane.origin === null) {
-        const node = pane.place ? kept(pane, pane.place) : home(pane, tiles, open, pane.activity === true);
+        const node = pane.place ? kept(pane, pane.place) : home(pane, tiles, open);
         at(node, pane.rect, room);
         children.push(node);
       }

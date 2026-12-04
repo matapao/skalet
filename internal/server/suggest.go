@@ -6,7 +6,7 @@ import (
 	"skalet.app/skalet/internal/runtimes"
 )
 
-// Suggestion is what the launcher's bottom bar offers, when the owner has turned suggestions on: a sentence, and an
+// Suggestion is what the launcher's sidebar offers, when the owner has turned suggestions on: a sentence, and an
 // action the launcher can take with one click.
 type Suggestion struct {
 	ID     string  `json:"id"`

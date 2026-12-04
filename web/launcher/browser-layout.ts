@@ -61,7 +61,6 @@ export function browserLayout() {
     const here = currentSetup(layout);
     const box = room();
     let placed = arrange(here.tiles.root, box);
-    const activity = placed.panes[1]?.id;
     const i = Math.max(
       0,
       placed.panes.findIndex((p) => p.id === here.tiles.focus),
@@ -110,7 +109,7 @@ export function browserLayout() {
         lifted,
         focus: here.tiles.focus,
         room: box,
-        panes: placed.panes.map((p) => ({ ...p, activity: p.id === activity, place: pinned.get(p.id) ?? null })),
+        panes: placed.panes.map((p) => ({ ...p, place: pinned.get(p.id) ?? null })),
         separators: placed.separators,
       },
     });

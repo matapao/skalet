@@ -83,22 +83,6 @@
   width: 1.6rem;
   height: 1.6rem;
 }
-.pane-activity {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  display: grid;
-  gap: 0.7rem;
-}
-.pane-activity li {
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.pane-activity:empty {
-  display: none;
-}
 /* While a tab is dragged: each pane, and where the page would land on it. */
 .split-drop {
   position: absolute;

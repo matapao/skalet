@@ -15,7 +15,7 @@
 <label data-kind="api" hidden>Description (JSON) <textarea name="api" rows="8" spellcheck="false" disabled placeholder="{&quot;name&quot;: …, &quot;api&quot;: {&quot;baseUrl&quot;: …, &quot;operations&quot;: […]}}"></textarea></label>
 <label data-kind="api" hidden>Or its file <input type="file" name="file" accept=".json,application/json" disabled></label>
 <button type="submit">Discover tools</button></form></details><p role="status" class="muted" data-connector-status></p></section>
-<section class="group"><h3>Suggestions</h3><p class="muted">What to do next, at the bottom of the launcher: Skalet’s own, and each app’s.</p>
+<section class="group"><h3>Suggestions</h3><p class="muted">What to do next, in the sidebar: Skalet’s own, and each app’s.</p>
 {{range .Suggestions}}<label class="switch"><span>{{.Name}}</span><input type="checkbox" id="suggestions-{{if .ID}}{{.ID}}{{else}}skalet{{end}}" role="switch" data-suggestion="{{.ID}}" {{if .On}}checked{{end}}></label>{{end}}</section>
 {{block "extra-settings" .}}{{end}}
 {{end}}

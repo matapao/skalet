@@ -1,7 +1,7 @@
 import { browserLayout } from './browser-layout.ts';
 import { byId, el } from '../shared/dom.ts';
 import { icon, installedApps } from './apps.ts';
-import { appOf, NONE, pageName } from './pages.ts';
+import { appOf, frontChanges, NONE, pageName } from './pages.ts';
 import { setupsBar } from './setups-bar.ts';
 import { NO_SETUPS } from './setups.ts';
 import { DRAGGED, DRAGGED_APP, stage } from './stage.ts';
@@ -106,11 +106,13 @@ export function workspacePages() {
     room();
   };
 
+  const opened = frontChanges(installedApps);
   workspace.onPages((value) => {
     current = value;
     tiles = value.tiles;
     setups = value.setups;
     draw();
+    opened(value);
   });
   // An app's tile dragged onto a pane keeps the pane as the app's place: the pages step aside while it is dragged.
   if (panes) {

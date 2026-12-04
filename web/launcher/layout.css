@@ -138,10 +138,9 @@ footer {
   background: var(--card);
   color: var(--ink);
 }
-/* While a page shows, it covers the launcher below the bar: the apps, the footer and the suggestions step aside. */
+/* While a page shows, it covers the launcher below the bar: the apps and the footer step aside. */
 .showing main,
-.showing footer,
-.showing #suggestions {
+.showing footer {
   display: none;
 }
 

@@ -1,4 +1,5 @@
-/* The sidebar: its sessions and threads and its composer (workspace.ts), and suggested messages over the composer. */
+/* The sidebar: its sessions and threads and its composer (workspace.ts), and what Skalet suggests and suggested
+   messages over the composer. */
 .sidebar {
   position: fixed;
   top: 0;
@@ -117,6 +118,37 @@
 .chip:hover {
   border-color: var(--accent);
 }
+/* What Skalet suggests, when the owner has turned it on (suggestions.ts): each a sentence, its one click and ×. */
+.side-suggestions {
+  flex: none;
+  display: grid;
+  gap: 0.4rem;
+  max-height: 40%;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 0.5rem 0.9rem;
+  border-top: 1px solid var(--line);
+}
+.suggestion {
+  display: flex;
+  gap: 0.5rem;
+  align-items: center;
+  padding: 0.4rem 0.4rem 0.4rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--paper);
+  font-size: 0.85rem;
+}
+.suggestion span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.suggestion button {
+  flex: none;
+  border-radius: 999px;
+  padding: 0.25rem 0.7rem;
+}
 .composer {
   flex: none;
   display: flex;
@@ -204,8 +236,7 @@
 /* Popped out: the sidebar is its window's whole page. */
 .alone .top,
 .alone main,
-.alone footer,
-.alone .suggestions {
+.alone footer {
   display: none;
 }
 .alone .sidebar {
@@ -214,34 +245,4 @@
   height: 100vh;
   border: 0;
   box-shadow: none;
-}
-
-/* Suggestions, when the owner has turned them on: a few chips, floating at the bottom. */
-.suggestions {
-  position: fixed;
-  left: 50%;
-  bottom: 1.25rem;
-  transform: translateX(-50%);
-  z-index: 10;
-  display: flex;
-  gap: 0.5rem;
-  flex-wrap: wrap;
-  justify-content: center;
-  width: max-content;
-  max-width: calc(100vw - 2rem);
-}
-.suggestion {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-  padding: 0.35rem 0.4rem 0.35rem 1rem;
-  border-radius: 999px;
-  background: var(--card);
-  border: 1px solid var(--line);
-  box-shadow: 0 8px 28px rgb(16 24 20 / 0.14);
-  font-size: 0.9rem;
-}
-.suggestion button {
-  border-radius: 999px;
-  padding: 0.3rem 0.8rem;
 }

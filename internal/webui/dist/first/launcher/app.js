@@ -322,7 +322,6 @@ async function act(app, action2) {
 }
 function wire(list, tile, app) {
   tile.querySelector("[data-icon]").replaceWith(icon(app));
-  tile.querySelector("a")?.addEventListener("click", () => document.dispatchEvent(new CustomEvent("skalet:opened", { detail: app.id })));
   const more = tile.querySelector(".more");
   more.onclick = (event) => {
     event.stopPropagation();
@@ -726,7 +725,6 @@ function browserLayout() {
     const here = currentSetup(layout);
     const box = room();
     let placed = arrange(here.tiles.root, box);
-    const activity = placed.panes[1]?.id;
     const i = Math.max(
       0,
       placed.panes.findIndex((p) => p.id === here.tiles.focus)
@@ -775,7 +773,7 @@ function browserLayout() {
         lifted,
         focus: here.tiles.focus,
         room: box,
-        panes: placed.panes.map((p) => ({ ...p, activity: p.id === activity, place: pinned.get(p.id) ?? null })),
+        panes: placed.panes.map((p) => ({ ...p, place: pinned.get(p.id) ?? null })),
         separators: placed.separators
       }
     });
@@ -925,6 +923,15 @@ function appOf(origin, apps) {
 }
 function pageName(page, app) {
   return app?.name ?? (page.title || page.origin);
+}
+function frontChanges(apps) {
+  let front2 = "";
+  return ({ shown }) => {
+    const app = (shown === null ? void 0 : appOf(shown, apps()))?.id ?? "";
+    if (app === front2) return;
+    front2 = app;
+    document.dispatchEvent(new CustomEvent("skalet:opened", { detail: app }));
+  };
 }
 
 // web/launcher/setups.ts
@@ -1094,39 +1101,6 @@ function paneMenu(open, shown, place, pin) {
     button("App menu", () => byId("app-menu").click())
   );
 }
-function activityPane() {
-  const list = el("ul", { class: "pane-activity" });
-  const root = el(
-    "section",
-    { class: "pane-home", "aria-label": "Recent activity" },
-    el("h2", {}, "Recent activity"),
-    list,
-    button("Open sidebar", () => {
-      if (byId("sidebar").hidden) byId("sidebar-button").click();
-    })
-  );
-  let refresh;
-  let loaded = false;
-  function load() {
-    if (refresh) return;
-    refresh = api("/api/sessions").then(({ sessions }) => {
-      const rows = sessions.flatMap((s) => s.entries).toSorted((a, b) => b.at.localeCompare(a.at)).slice(0, 3);
-      list.replaceChildren(...rows.map((row) => el("li", {}, row.text)));
-      loaded = true;
-    }).catch(() => {
-      list.replaceChildren();
-    }).finally(() => {
-      refresh = void 0;
-    });
-  }
-  document.addEventListener("skalet:apps", () => {
-    if (root.isConnected) load();
-  });
-  return () => {
-    if (!loaded) load();
-    return root;
-  };
-}
 
 // web/launcher/tiles.ts
 var EDGE = 0.25;
@@ -1244,11 +1218,10 @@ function stage(ask) {
     lines.set(id, node);
     return node;
   }
-  const activity = activityPane();
   const showing = /* @__PURE__ */ new Map();
-  function home(pane, tiles, open, recent) {
+  function home(pane, tiles, open) {
     const shown = new Set(tiles.panes.flatMap((each) => each.origin ? [each.origin] : []));
-    const content = recent ? activity() : paneMenu(
+    const content = paneMenu(
       open,
       shown,
       (url) => ask({ do: "place", pane: pane.id, url }),
@@ -1360,7 +1333,7 @@ function stage(ask) {
     }
     for (const pane of tiles.panes)
       if (pane.origin === null) {
-        const node = pane.place ? kept(pane, pane.place) : home(pane, tiles, open, pane.activity === true);
+        const node = pane.place ? kept(pane, pane.place) : home(pane, tiles, open);
         at(node, pane.rect, room);
         children.push(node);
       }
@@ -1503,11 +1476,13 @@ function workspacePages() {
     panes2?.draw(tiles, open);
     room();
   };
+  const opened = frontChanges(installedApps);
   workspace.onPages((value) => {
     current = value;
     tiles = value.tiles;
     setups = value.setups;
     draw();
+    opened(value);
   });
   if (panes2) {
     document.addEventListener("dragstart", (event) => {
@@ -2040,6 +2015,58 @@ function composerTools(tools) {
   };
 }
 
+// web/launcher/suggestions.ts
+var suggestionsBox = el("section", { class: "side-suggestions", "aria-label": "Suggestions" });
+suggestionsBox.hidden = true;
+var dismissed = /* @__PURE__ */ new Set();
+var front = "";
+var asked = 0;
+async function showSuggestions(changed, app = front) {
+  front = app;
+  const request = ++asked;
+  const { suggestions } = await api(
+    "/api/suggestions" + (app ? "?app=" + encodeURIComponent(app) : "")
+  );
+  if (request !== asked) return;
+  const shown = suggestions.filter((suggestion) => !dismissed.has(suggestion.id));
+  suggestionsBox.hidden = shown.length === 0;
+  suggestionsBox.replaceChildren(
+    ...shown.map((suggestion) => {
+      const item = el("div", { class: "suggestion" }, el("span", {}, suggestion.text));
+      const action2 = suggestion.action;
+      if (action2) {
+        const run = el("button", { class: "primary" }, action2.label);
+        run.addEventListener("click", () => {
+          if ("open" in action2) {
+            dialogById(action2.open).showModal();
+            return;
+          }
+          run.disabled = true;
+          api(action2.path, action2.body ?? {}, action2.method).then(
+            () => {
+              dismissed.add(suggestion.id);
+              changed();
+            },
+            (error) => {
+              showError(error);
+              run.disabled = false;
+            }
+          );
+        });
+        item.append(run);
+      }
+      const aside = el("button", { "aria-label": "Put this suggestion aside" }, "\xD7");
+      aside.addEventListener("click", () => {
+        dismissed.add(suggestion.id);
+        item.remove();
+        suggestionsBox.hidden = suggestionsBox.childElementCount === 0;
+      });
+      item.append(aside);
+      return item;
+    })
+  );
+}
+
 // web/launcher/workspace.ts
 var INPUT_MAX_PX = 168;
 function mountWorkspace(aside, options) {
@@ -2251,6 +2278,7 @@ function sidebar(changed, parts = [], alone = false) {
   }
   const chips = el("div", { class: "chips", role: "group", "aria-label": "Suggested messages" });
   panel.insertBefore(chips, panel.querySelector("form"));
+  panel.insertBefore(suggestionsBox, chips);
   const close = () => {
     if (alone) {
       window.close();
@@ -2348,52 +2376,6 @@ function sidebar(changed, parts = [], alone = false) {
   });
 }
 
-// web/launcher/suggestions.ts
-var dismissed = /* @__PURE__ */ new Set();
-async function showSuggestions(changed, app = "") {
-  const bar = byId("suggestions");
-  const { suggestions } = await api(
-    "/api/suggestions" + (app ? "?app=" + encodeURIComponent(app) : "")
-  );
-  const shown = suggestions.filter((suggestion) => !dismissed.has(suggestion.id));
-  bar.hidden = shown.length === 0;
-  bar.replaceChildren(
-    ...shown.map((suggestion) => {
-      const item = el("div", { class: "suggestion" }, el("span", {}, suggestion.text));
-      const action2 = suggestion.action;
-      if (action2) {
-        const run = el("button", { class: "primary" }, action2.label);
-        run.addEventListener("click", () => {
-          if ("open" in action2) {
-            dialogById(action2.open).showModal();
-            return;
-          }
-          run.disabled = true;
-          api(action2.path, action2.body ?? {}, action2.method).then(
-            () => {
-              dismissed.add(suggestion.id);
-              changed();
-            },
-            (error) => {
-              showError(error);
-              run.disabled = false;
-            }
-          );
-        });
-        item.append(run);
-      }
-      const aside = el("button", { "aria-label": "Put this suggestion aside" }, "\xD7");
-      aside.addEventListener("click", () => {
-        dismissed.add(suggestion.id);
-        item.remove();
-        bar.hidden = bar.childElementCount === 0;
-      });
-      item.append(aside);
-      return item;
-    })
-  );
-}
-
 // web/launcher/main.ts
 async function start(parts) {
   if ("serviceWorker" in navigator)
@@ -2456,16 +2438,16 @@ async function start(parts) {
     void renderApps(byId("apps")).catch(showError);
     void showSuggestions(refresh).catch(showError);
   };
-  await renderApps(byId("apps"));
-  watchApps(byId("apps"));
-  addDialog(refresh);
-  sidebar(refresh, parts);
-  settings(refresh, parts);
   document.addEventListener("skalet:opened", (event) => {
     if (event instanceof CustomEvent && typeof event.detail === "string") {
       void showSuggestions(refresh, event.detail).catch(showError);
     }
   });
+  await renderApps(byId("apps"));
+  watchApps(byId("apps"));
+  addDialog(refresh);
+  sidebar(refresh, parts);
+  settings(refresh, parts);
   await showSuggestions(refresh);
 }
 

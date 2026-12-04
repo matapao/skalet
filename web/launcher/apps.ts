@@ -85,9 +85,6 @@ async function act(app: AppView, action: string) {
 
 function wire(list: HTMLElement, tile: HTMLElement, app: AppView) {
   tile.querySelector('[data-icon]')!.replaceWith(icon(app));
-  tile
-    .querySelector('a')
-    ?.addEventListener('click', () => document.dispatchEvent(new CustomEvent('skalet:opened', { detail: app.id })));
   const more = tile.querySelector<HTMLButtonElement>('.more')!;
   more.onclick = (event) => {
     event.stopPropagation();

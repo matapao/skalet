@@ -1,14 +1,15 @@
 // The sidebar behind the top bar's first button: Skalet's own thread, where the owner asks for things, and the session
-// of every app, each with its thread of what happened. It is the sidebar and composer of workspace.ts, with the
-// composer's tools and suggested messages: a request goes to the runtime picked (through Skalet's engine), its reply
-// coming as the run goes, or to Skalet's own rules. It stays out until the owner opens it, and open while they work; it
-// pops out into a window of its own (/?sidebar), beside the apps.
+// of every app, each with its thread of what happened. It is the sidebar and composer of workspace.ts, with what Skalet
+// suggests (suggestions.ts), and the composer's tools and suggested messages: a request goes to the runtime picked
+// (through Skalet's engine), its reply coming as the run goes, or to Skalet's own rules. It stays out until the owner
+// opens it, and open while they work; it pops out into a window of its own (/?sidebar), beside the apps.
 import { api } from '../shared/api.ts';
 import { byId, el, showError } from '../shared/dom.ts';
 import { viewWindow } from './view-window.ts';
 import { runTurn } from './assistant.ts';
 import { composerTools, RULES, type Choice } from './composer-tools.ts';
 import type { LauncherPart, Status } from './parts.ts';
+import { suggestionsBox } from './suggestions.ts';
 import { mountWorkspace, type WorkspaceMessage } from './workspace.ts';
 
 type Entry = { at: string; kind: string; text: string };
@@ -114,6 +115,7 @@ export function sidebar(changed: () => void, parts: LauncherPart[] = [], alone =
   }
   const chips = el('div', { class: 'chips', role: 'group', 'aria-label': 'Suggested messages' });
   panel.insertBefore(chips, panel.querySelector('form'));
+  panel.insertBefore(suggestionsBox, chips);
   const close = () => {
     if (alone) {
       window.close();

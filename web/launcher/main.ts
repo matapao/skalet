@@ -78,16 +78,17 @@ export async function start(parts: LauncherPart[]) {
     void renderApps(byId('apps')).catch(showError);
     void showSuggestions(refresh).catch(showError);
   };
-  await renderApps(byId('apps'));
-  watchApps(byId('apps'));
-  addDialog(refresh);
-  sidebar(refresh, parts);
-  settings(refresh, parts);
-  // Opening an app shows what to do with it, when its suggestions are on.
+  // What comes to the front, an app or the App menu, has the sidebar suggest what to do with it, when its suggestions
+  // are on: heard from before the apps are drawn, as the workspace then shows what it was left with.
   document.addEventListener('skalet:opened', (event) => {
     if (event instanceof CustomEvent && typeof event.detail === 'string') {
       void showSuggestions(refresh, event.detail).catch(showError);
     }
   });
+  await renderApps(byId('apps'));
+  watchApps(byId('apps'));
+  addDialog(refresh);
+  sidebar(refresh, parts);
+  settings(refresh, parts);
   await showSuggestions(refresh);
 }

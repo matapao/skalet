@@ -5,7 +5,7 @@
 
 export type Box = { x: number; y: number; width: number; height: number };
 type PlaceView = { kind: 'app'; origin: string } | { kind: 'view'; view: string };
-export type PaneView = { activity?: boolean; id: string; origin: string | null; place: PlaceView | null; rect: Box };
+export type PaneView = { id: string; origin: string | null; place: PlaceView | null; rect: Box };
 export type SeparatorView = { id: string; dir: 'row' | 'column'; gap: Box; box: Box };
 export type TilesView = {
   /** Whether the panes show (else the launcher's apps), and whether the views stepped aside for a dragged tab. */
