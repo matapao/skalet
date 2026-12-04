@@ -1,5 +1,5 @@
 {
-  "about": "A dropped member is away and its place held: it misses unreliable binary messages and JSON messages, gets the reliable binary ones after its welcome when it is back, and acts on from its ack.",
+  "about": "A dropped member is away and its place held: it misses unreliable binary messages and JSON messages, gets the reliable binary ones after its welcome when it is back, and acts on from its ack. What was sent while it was away is in before it is back: the sender's clock answers after it.",
   "runners": ["go", "browser"],
   "space": { "rules": "shared-state-v1", "binary": true },
   "steps": [
@@ -19,6 +19,7 @@
     { "binary": "a", "to": 2, "channel": 17, "data": "dropped", "unreliable": true },
     { "send": "a", "to": 2, "channel": 3, "data": "not kept" },
     { "binary": "a", "to": 2, "channel": 18, "data": "kept too" },
+    { "expect": "a", "time": true },
     { "resume": "b" },
     { "expect": "b", "binary": { "from": 1, "channel": 16, "data": "kept", "reliable": true } },
     { "expect": "b", "binary": { "from": 1, "channel": 18, "data": "kept too", "reliable": true } },

@@ -93,7 +93,17 @@ func openWorkspace(t *testing.T, ctx context.Context, address, ticket string) *d
 		t.Fatal("missing WebDriver session")
 	}
 	at := "/session/" + url.PathEscape(session.SessionID)
-	t.Cleanup(func() { call("DELETE", at, nil) })
+	// The session ends after the test's Skalet, whose context is gone by then: on a context of its own, and at best, as
+	// the driver goes with the run.
+	t.Cleanup(func() {
+		r, err := http.NewRequestWithContext(context.WithoutCancel(ctx), http.MethodDelete, strings.TrimRight(endpoint, "/")+at, nil) // #nosec G704 -- validated loopback WebDriver endpoint with redirects disabled.
+		if err != nil {
+			return
+		}
+		if res, err := client.Do(r); err == nil { // #nosec G704 -- validated loopback WebDriver endpoint with redirects disabled.
+			_ = res.Body.Close()
+		}
+	})
 	call("POST", at+"/url", map[string]string{"url": address + "/#ticket=" + url.QueryEscape(ticket)})
 	return &driver{call: call, send: send, at: at, t: t}
 }
