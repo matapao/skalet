@@ -67,11 +67,11 @@ var (
 	validKey = regexp.MustCompile(`^[A-Za-z0-9._:-]{1,128}$`)
 )
 
-// Call is one held connector call: what it sends, for which app and task, and what became of it.
+// Call is one held connector call: what it sends, for which app and folder, and what became of it.
 type Call struct {
 	ID        string `json:"id"`
 	App       string `json:"app"`
-	Task      string `json:"task,omitempty"`
+	Folder    string `json:"folder,omitempty"`
 	Tool      string `json:"tool"`
 	Connector string `json:"connector"`
 	Name      string `json:"name"`
@@ -203,13 +203,13 @@ func (s *Store) Hold(c Call, now time.Time) (Call, error) {
 	return c, nil
 }
 
-// List is app's held calls, or every app's when app is "", for task alone when task is given, oldest first.
-func (s *Store) List(app, task string) []Call {
+// List is app's held calls, or every app's when app is "", for folder alone when folder is given, oldest first.
+func (s *Store) List(app, folder string) []Call {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	list := []Call{}
 	for _, c := range s.calls {
-		if (app == "" || c.App == app) && (task == "" || c.Task == task) {
+		if (app == "" || c.App == app) && (folder == "" || c.Folder == folder) {
 			list = append(list, *c)
 		}
 	}

@@ -7,14 +7,13 @@
     "runtime": { "enum": ["claude-code", "codex"] },
     "prompt": { "type": "string", "minLength": 1, "maxLength": 65536, "x-skalet-prepare": "trim" },
     "instructions": {
-      "description": "An app's own instructions for its turn, never on a runtime's command line: Claude Code's appended system prompt, from a file in the task; for Codex, the turn's input ahead of the prompt. Skalet's own turns refuse them. Bytes are held to tasksandbox's limits too.",
+      "description": "An app's own instructions for its turn, never on a runtime's command line: Claude Code's appended system prompt, from a file Skalet writes for the turn; for Codex, the turn's input ahead of the prompt. Skalet's own turns refuse them. Bytes are held to tasksandbox's limits too.",
       "type": "array",
       "maxItems": 8,
       "items": { "type": "string", "minLength": 1, "maxLength": 32768 }
     },
     "model": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$" },
     "effort": { "type": "string", "pattern": "^[a-z]{0,16}$" },
-    "task": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
     "tools": {
       "description": "The tools granted for the turn, by name. An app's turn may give a connector tool its own mode: ask holds each call for the person (held-call), never sending it until approved.",
       "type": "array",
@@ -132,8 +131,9 @@
       }
     },
     "folder": {
-      "description": "none: a turn with no folder of its own, in a new scratch folder removed after, with no tools, task or session.",
-      "enum": ["none"]
+      "description": "The app's name for where the turn works: its sessions resume there, one turn at a time, and its held calls and grants are keyed by it. Skalet places it; the app names it. none: a turn with no folder of its own, in a new scratch folder removed after, with no tools or session.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
     }
   },
   "required": ["runtime", "prompt"],

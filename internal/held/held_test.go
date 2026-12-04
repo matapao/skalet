@@ -14,8 +14,8 @@ import (
 
 var at = time.Date(2026, 12, 3, 12, 0, 0, 0, time.UTC)
 
-func sample(app, task string) Call {
-	return Call{App: app, Task: task, Tool: "gw___mail__send", Connector: "mail", Name: "send", Revision: "r1", Arguments: json.RawMessage(`{"to":"sample@example.invalid"}`)}
+func sample(app, folder string) Call {
+	return Call{App: app, Folder: folder, Tool: "gw___mail__send", Connector: "mail", Name: "send", Revision: "r1", Arguments: json.RawMessage(`{"to":"sample@example.invalid"}`)}
 }
 
 func open(t *testing.T, dir string) *Store {

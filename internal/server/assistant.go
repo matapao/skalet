@@ -130,12 +130,12 @@ type engineTurn struct {
 	Runtime      string   `json:"runtime"`
 	Prompt       string   `json:"prompt"`
 	Instructions []string `json:"instructions,omitempty"`
-	Task         string   `json:"task,omitempty"`
 	Session      string   `json:"session,omitempty"`
 	Model        string   `json:"model,omitempty"`
 	Effort       string   `json:"effort,omitempty"`
 	Turn         string   `json:"turn"`
-	// Folder none is a turn with no folder of its own: a new scratch folder, removed after, no tools, no resuming.
+	// Folder is the app's name for where the turn works: its sessions resume there, and its held calls and grants are
+	// keyed by it. none is a turn with no folder of its own: a new scratch folder, removed after, no tools, no resuming.
 	Folder string `json:"folder,omitempty"`
 }
 
@@ -193,13 +193,13 @@ func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string)
 	if body.Folder == "none" {
 		grants = map[string]toolSource{} // a turn with no folder has no tools, Skalet's own as an app's
 	} else if app != "" || names != nil {
-		grants, err = s.owner.selectTools(body.Task, names)
+		grants, err = s.owner.selectTools(body.Folder, names)
 		if err != nil {
 			web.ReplyError(w, err)
 			return
 		}
 	}
-	holding(grants, ask, body.Task)
+	holding(grants, ask, body.Folder)
 	functions, err := s.owner.turnFunctions(app, body.Functions)
 	if err != nil {
 		web.ReplyError(w, err)
@@ -220,8 +220,8 @@ func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string)
 			return
 		}
 	}
-	if body.Folder == "none" && (len(names) > 0 || len(functions) > 0 || graph != nil || body.Session != "" || body.Task != "") {
-		web.ReplyError(w, web.Fail(http.StatusBadRequest, "A turn with no folder has no tools, task or session."))
+	if body.Folder == "none" && (len(names) > 0 || len(functions) > 0 || graph != nil || body.Session != "") {
+		web.ReplyError(w, web.Fail(http.StatusBadRequest, "A turn with no folder has no tools or session."))
 		return
 	}
 	forward, _ := json.Marshal(body.engineTurn)

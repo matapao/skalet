@@ -108,7 +108,7 @@ function heldClient(url) {
   }
   return {
     async list(options, signal) {
-      const query = options?.task ? "?" + new URLSearchParams({ task: options.task }).toString() : "";
+      const query = options?.folder ? "?" + new URLSearchParams({ folder: options.folder }).toString() : "";
       const response = await hostFetch(url + query, { cache: "no-store", ...signal ? { signal } : {} });
       if (!response.ok) throw new Error("Skalet could not list the held calls.");
       return (await response.json()).calls;
@@ -169,15 +169,15 @@ function sessionClient(url) {
       const response = await call(signal ? { signal } : {});
       return await response.json();
     },
-    async taskFolder(task, op, path, body, signal) {
+    async folderFiles(folder, op, path, body, signal) {
       const changes = op === "write" || op === "mkdir";
-      const response = await hostFetch(url + "?" + new URLSearchParams({ task, op, path }).toString(), {
+      const response = await hostFetch(url + "?" + new URLSearchParams({ folder, op, path }).toString(), {
         cache: "no-store",
         ...changes ? { method: "POST", body: body ?? "" } : {},
         ...signal ? { signal } : {}
       });
       if (!response.ok)
-        throw Object.assign(new Error(await refusal(response, "Skalet could not reach the task\u2019s folder.")), {
+        throw Object.assign(new Error(await refusal(response, "Skalet could not reach the folder.")), {
           status: response.status
         });
       return response;
@@ -193,7 +193,7 @@ function sessionClient(url) {
         try {
           if (!fn) throw new Error("This turn offers no such function.");
           const args = fields.arguments && typeof fields.arguments === "object" ? fields.arguments : {};
-          const call2 = typeof fields.run === "string" ? { run: fields.run } : {};
+          const call2 = typeof fields.ask === "string" ? { ask: fields.ask } : {};
           reply = { result: await fn.answer(args, signal, call2) ?? null };
         } catch (err) {
           reply = { error: err instanceof Error && err.message || "The app could not answer." };
@@ -254,7 +254,7 @@ function sessionClient(url) {
 // web/browser/index.ts
 var host = "/.skalet/host";
 var connectors = connectorClient(host + "/connectors");
-var { sessionInfo, runSession, taskFolder } = sessionClient(host + "/session");
+var { sessionInfo, runSession, folderFiles } = sessionClient(host + "/session");
 var resources = resourceClient(host + "/resources");
 var held = heldClient(host + "/held");
 function revisionOf(response) {
@@ -284,12 +284,12 @@ async function saveState(value, revision) {
 }
 export {
   connectors,
+  folderFiles,
   held,
   listeners,
   loadState,
   resources,
   runSession,
   saveState,
-  sessionInfo,
-  taskFolder
+  sessionInfo
 };

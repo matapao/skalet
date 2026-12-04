@@ -137,7 +137,7 @@ func (o *ownerTools) call(ctx context.Context, turn string, access *turnAccess, 
 				return o.s.askNode(ctx, access, node, p.Arguments), nil
 			}
 			if !access.graph.Reaches(p.Name) {
-				return toolError("This tool is unavailable for this task."), nil
+				return toolError("This tool is unavailable for this turn."), nil
 			}
 		}
 		if f := access.functions[p.Name]; f != nil {
@@ -148,14 +148,14 @@ func (o *ownerTools) call(ctx context.Context, turn string, access *turnAccess, 
 			var allowed bool
 			source, allowed = access.grants[p.Name]
 			if !allowed {
-				return toolError("This tool is unavailable for this task."), nil
+				return toolError("This tool is unavailable for this turn."), nil
 			}
 		}
 		if strings.HasPrefix(p.Name, connectorPrefix) && o.s.Connectors != nil {
 			return o.connectorTurnCall(ctx, access, source, p.Name, p.Arguments), nil
 		}
 		if app != "" {
-			return toolError("This tool is unavailable for this task."), nil
+			return toolError("This tool is unavailable for this turn."), nil
 		}
 		return o.tool(ctx, turn, p.Name, p.Arguments), nil
 	}
@@ -260,7 +260,7 @@ type turnAccess struct {
 	functions  map[string]*turnFunction // what the app's turn offers and answers itself (turn_functions.go)
 	graph      *toolgraph.Compiled      // how the app's turn arranges what its agent may call (turn_graph.go)
 	asked      *askTree                 // what its turn's agents have asked (turn_asks.go)
-	run        string                   // the run this is, when its agent answers for a node
+	ask        string                   // the ask this is, when its agent answers for a node
 	folder     string                   // its task folder, once open, for the turns it asks to read
 	reads      string                   // the asking turn's folder, when this turn answers one
 	events     chan viewEvent

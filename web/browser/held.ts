@@ -7,7 +7,8 @@ type HeldStatus = 'pending' | 'declined' | 'sending' | 'sent' | 'not-sent' | 'un
 type HeldCall = {
   id: string;
   app: string;
-  task?: string;
+  /** The folder the call is for, as the turn that held it names it. */
+  folder?: string;
   /** The gateway's name for the tool, as a turn is granted it. */
   tool: string;
   connector: string;
@@ -33,13 +34,13 @@ type HeldCall = {
 type HoldRequest = {
   tool: string;
   arguments: Record<string, unknown>;
-  task?: string;
+  folder?: string;
   /** The app's own name for the call: two tabs holding the same key hold one call. */
   key?: string;
   revision?: string;
 };
 type HeldCalls = {
-  list(options?: { task?: string }, signal?: AbortSignal): Promise<HeldCall[]>;
+  list(options?: { folder?: string }, signal?: AbortSignal): Promise<HeldCall[]>;
   hold(request: HoldRequest, signal?: AbortSignal): Promise<HeldCall>;
   /** Approved, the call goes once, as `sent` when given; the same answer again is what was done. */
   decide(
@@ -71,7 +72,7 @@ export function heldClient(url: string): HeldCalls {
   }
   return {
     async list(options, signal) {
-      const query = options?.task ? '?' + new URLSearchParams({ task: options.task }).toString() : '';
+      const query = options?.folder ? '?' + new URLSearchParams({ folder: options.folder }).toString() : '';
       const response = await hostFetch(url + query, { cache: 'no-store', ...(signal ? { signal } : {}) });
       if (!response.ok) throw new Error('Skalet could not list the held calls.');
       return ((await response.json()) as { calls: HeldCall[] }).calls;

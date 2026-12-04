@@ -23,8 +23,8 @@ const heldSendTime = 2 * time.Minute
 // as JSON may write them, and room for the request's other fields.
 const heldBody = 2*held.MaxArguments + 4<<10
 
-// heldTask is a task key, as a turn names its task (schemas/assistant-turn).
-var heldTask = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
+// heldFolder is a folder's name, as a turn names its folder (schemas/assistant-turn).
+var heldFolder = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$`)
 
 // turnTools are a turn's tools by name, and those an app's turn gives its own mode, ask, each with how long its calls
 // wait for the person's decision (0 for not at all): each call of one is held for the person. Only a connector tool
@@ -57,15 +57,15 @@ func turnTools(app string, raw []json.RawMessage) (names []string, ask map[strin
 	return names, ask, nil
 }
 
-// holding marks the grants an app's turn gave mode ask, with the turn's task and how long each call waits, so each of
+// holding marks the grants an app's turn gave mode ask, with the turn's folder and how long each call waits, so each of
 // their calls is held.
-func holding(grants map[string]toolSource, ask map[string]time.Duration, task string) {
+func holding(grants map[string]toolSource, ask map[string]time.Duration, folder string) {
 	if grants == nil {
 		return // Skalet's own turn, which turnTools lets hold nothing
 	}
 	for name, wait := range ask {
 		source := grants[name]
-		source.hold, source.task, source.wait = true, task, wait
+		source.hold, source.folder, source.wait = true, folder, wait
 		grants[name] = source
 	}
 }
@@ -101,7 +101,7 @@ const skaletCaller = "skalet"
 
 // holdConnectorCall keeps a call of a connector tool for the person instead of sending it: the owner's to decide when
 // their rule for the tool asks first, else the app's.
-func (s *Server) holdConnectorCall(app, task, name string, args json.RawMessage, revision, key string) (held.Call, error) {
+func (s *Server) holdConnectorCall(app, folder, name string, args json.RawMessage, revision, key string) (held.Call, error) {
 	if s.Held == nil || s.Connectors == nil {
 		return held.Call{}, errors.New("held calls are unavailable")
 	}
@@ -115,7 +115,7 @@ func (s *Server) holdConnectorCall(app, task, name string, args json.RawMessage,
 	if app == "" {
 		app = skaletCaller
 	}
-	return s.Held.Hold(held.Call{App: app, Task: task, Tool: name, Connector: c.ID, Name: t.Name, Revision: c.Revision,
+	return s.Held.Hold(held.Call{App: app, Folder: folder, Tool: name, Connector: c.ID, Name: t.Name, Revision: c.Revision,
 		Arguments: args, Key: key, Owner: c.Rule(t.Name) == gateway.RuleAsk}, time.Now())
 }
 
@@ -171,14 +171,14 @@ func (s *Server) releaseHeld(ctx context.Context, c held.Call) held.Call {
 // app, and the page sees, holds and decides its app's calls alone.
 func (s *Server) heldRoutes(mux *http.ServeMux, a *apps.App) {
 	mux.HandleFunc("GET /.skalet/host/held", func(w http.ResponseWriter, r *http.Request) {
-		task := r.URL.Query().Get("task")
-		if task != "" && !heldTask.MatchString(task) {
-			web.ReplyError(w, web.Fail(http.StatusBadRequest, "Invalid task."))
+		folder := r.URL.Query().Get("folder")
+		if folder != "" && !heldFolder.MatchString(folder) {
+			web.ReplyError(w, web.Fail(http.StatusBadRequest, "Invalid folder."))
 			return
 		}
 		calls := []held.Call{}
 		if s.Held != nil {
-			calls = s.Held.List(a.ID(), task)
+			calls = s.Held.List(a.ID(), folder)
 		}
 		for i := range calls {
 			calls[i] = calls[i].Shown()
@@ -187,13 +187,13 @@ func (s *Server) heldRoutes(mux *http.ServeMux, a *apps.App) {
 	})
 	mux.HandleFunc("POST /.skalet/host/held", func(w http.ResponseWriter, r *http.Request) {
 		var b struct {
-			Tool, Revision, Task, Key string
-			Arguments                 json.RawMessage
+			Tool, Revision, Folder, Key string
+			Arguments                   json.RawMessage
 		}
 		if !s.heldRequest(w, r, "held-call", &b) {
 			return
 		}
-		c, err := s.holdConnectorCall(a.ID(), b.Task, b.Tool, b.Arguments, b.Revision, b.Key)
+		c, err := s.holdConnectorCall(a.ID(), b.Folder, b.Tool, b.Arguments, b.Revision, b.Key)
 		s.replyHeld(w, c, err)
 	})
 	mux.HandleFunc("POST /.skalet/host/held/decision", func(w http.ResponseWriter, r *http.Request) {

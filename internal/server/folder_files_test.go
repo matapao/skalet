@@ -32,7 +32,7 @@ func TestAppAsksForItsTaskFilesByTaskOperationAndPathOnly(t *testing.T) {
 		s.appSessionFor(w, req, app)
 		return w.Code
 	}
-	list, write := "task=report:7&op=list&path=.", "task=report:7&op=write&path=kept/report.pdf"
+	list, write := "folder=report:7&op=list&path=.", "folder=report:7&op=write&path=kept/report.pdf"
 	for _, method := range []string{http.MethodGet, http.MethodPost} {
 		if code := ask(method, list); code != http.StatusServiceUnavailable {
 			t.Fatal("task files without a task runner", method, code)
@@ -48,14 +48,14 @@ func TestAppAsksForItsTaskFilesByTaskOperationAndPathOnly(t *testing.T) {
 			t.Fatal("a task never run was found, or made with no home for it", method, code)
 		}
 	}
-	if code := ask(http.MethodPost, "task=report:7&op=read&path=out.md"); code != http.StatusBadRequest {
+	if code := ask(http.MethodPost, "folder=report:7&op=read&path=out.md"); code != http.StatusBadRequest {
 		t.Fatal("a POST that changes nothing", code)
 	}
-	if code := ask(http.MethodHead, "task=report:7&op=write&path=.claude/settings.json"); code != http.StatusNotFound {
+	if code := ask(http.MethodHead, "folder=report:7&op=write&path=.claude/settings.json"); code != http.StatusNotFound {
 		t.Fatal("a HEAD, which another origin may send, was taken as a change", code)
 	}
 	for _, hidden := range []string{".claude/settings.json", ".config/codex/config.toml", "kept/.mcp.json"} {
-		if code := ask(http.MethodPost, "task=report:7&op=write&path="+hidden); code != http.StatusForbidden {
+		if code := ask(http.MethodPost, "folder=report:7&op=write&path="+hidden); code != http.StatusForbidden {
 			t.Fatal("a page wrote where runtimes keep their state", hidden, code)
 		}
 	}
@@ -66,7 +66,7 @@ func TestAppAsksForItsTaskFilesByTaskOperationAndPathOnly(t *testing.T) {
 }
 
 // What a page learns of its sessions says where Skalet keeps task folders, once there is a task runner to keep them.
-func TestSessionInfoSaysWhereTaskFoldersAre(t *testing.T) {
+func TestSessionInfoSaysWhereFoldersAre(t *testing.T) {
 	f := newHeldFixture(t)
 	if _, err := f.s.Apps.Install(t.Context(), askingFor(t, "reports", "codex"), false); err != nil {
 		t.Fatal(err)
@@ -76,11 +76,11 @@ func TestSessionInfoSaysWhereTaskFoldersAre(t *testing.T) {
 		f.s.appSessionFor(w, httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/.skalet/host/session", nil), "reports")
 		return w.Body.String()
 	}
-	if got := info(); strings.Contains(got, `"tasks"`) {
-		t.Fatal("task folders without a task runner", got)
+	if got := info(); strings.Contains(got, `"folders"`) {
+		t.Fatal("folders without a task runner", got)
 	}
 	f.s.taskRunner = &tasksandbox.Runner{}
-	if got := info(); !strings.Contains(got, `"tasks":"tasks"`) {
+	if got := info(); !strings.Contains(got, `"folders":"tasks"`) {
 		t.Fatal(got)
 	}
 }

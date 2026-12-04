@@ -1,6 +1,6 @@
 import assert from '../testing/assert.ts';
 import test from '../testing/runner.ts';
-import { connectors, held, listeners, loadState, resources, runSession, saveState, sessionInfo, taskFolder } from './index.ts';
+import { connectors, held, listeners, loadState, resources, runSession, saveState, sessionInfo, folderFiles } from './index.ts';
 
 test('the browser uses its own listener for state, connectors and sessions, with its frame’s secret', async (t) => {
   const requests: string[] = [];
@@ -77,7 +77,7 @@ test('the page reaches its granted folders and addresses through its own listene
   );
 });
 
-test('the page reads and writes its named tasks’ folders through its own listener, and hears Skalet’s reason', async (t) => {
+test('the page reads and writes its named folders through its own listener, and hears Skalet’s reason', async (t) => {
   const sent: { url: string; init: RequestInit }[] = [];
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit = {}) => {
     sent.push({ url, init });
@@ -88,24 +88,24 @@ test('the page reads and writes its named tasks’ folders through its own liste
     if (url.includes('op=list')) return Response.json([{ name: 'out.md', directory: false }]);
     if (url.includes('op=read')) return new Response('# Result');
     if (url.includes('op=')) return new Response(null, { status: 204 });
-    return Response.json({ isolatedRunnerAvailable: true, problem: '', runtimes: ['codex'], tools: [], tasks: '/srv/skalet/tasks' });
+    return Response.json({ isolatedRunnerAvailable: true, problem: '', runtimes: ['codex'], tools: [], folders: '/srv/skalet/tasks' });
   });
-  assert.deepEqual(await (await taskFolder('report:7', 'list', '.')).json(), [{ name: 'out.md', directory: false }]);
-  assert.equal(await (await taskFolder('report:7', 'read', 'out.md')).text(), '# Result');
-  assert.equal((await taskFolder('report:7', 'mkdir', 'kept')).status, 204);
-  assert.equal((await taskFolder('report:7', 'write', 'kept/mail.pdf', new Blob(['%PDF']))).status, 204);
-  await assert.rejects(taskFolder('report:7', 'write', '.claude/settings.json', '{}'), /nothing hidden/);
-  await assert.rejects(taskFolder('report:7', 'read', 'missing'), /Entry unavailable/);
-  assert.equal((await sessionInfo()).tasks, '/srv/skalet/tasks');
+  assert.deepEqual(await (await folderFiles('report:7', 'list', '.')).json(), [{ name: 'out.md', directory: false }]);
+  assert.equal(await (await folderFiles('report:7', 'read', 'out.md')).text(), '# Result');
+  assert.equal((await folderFiles('report:7', 'mkdir', 'kept')).status, 204);
+  assert.equal((await folderFiles('report:7', 'write', 'kept/mail.pdf', new Blob(['%PDF']))).status, 204);
+  await assert.rejects(folderFiles('report:7', 'write', '.claude/settings.json', '{}'), /nothing hidden/);
+  await assert.rejects(folderFiles('report:7', 'read', 'missing'), /Entry unavailable/);
+  assert.equal((await sessionInfo()).folders, '/srv/skalet/tasks');
   assert.deepEqual(
     sent.map(({ url, init }) => (init.method ?? 'GET') + ' ' + url),
     [
-      'GET /.skalet/host/session?task=report%3A7&op=list&path=.',
-      'GET /.skalet/host/session?task=report%3A7&op=read&path=out.md',
-      'POST /.skalet/host/session?task=report%3A7&op=mkdir&path=kept',
-      'POST /.skalet/host/session?task=report%3A7&op=write&path=kept%2Fmail.pdf',
-      'POST /.skalet/host/session?task=report%3A7&op=write&path=.claude%2Fsettings.json',
-      'GET /.skalet/host/session?task=report%3A7&op=read&path=missing',
+      'GET /.skalet/host/session?folder=report%3A7&op=list&path=.',
+      'GET /.skalet/host/session?folder=report%3A7&op=read&path=out.md',
+      'POST /.skalet/host/session?folder=report%3A7&op=mkdir&path=kept',
+      'POST /.skalet/host/session?folder=report%3A7&op=write&path=kept%2Fmail.pdf',
+      'POST /.skalet/host/session?folder=report%3A7&op=write&path=.claude%2Fsettings.json',
+      'GET /.skalet/host/session?folder=report%3A7&op=read&path=missing',
       'GET /.skalet/host/session',
     ],
   );
@@ -131,8 +131,8 @@ test('a page hears its turn’s session before the turn ends, and sends its own 
     const body = new ReadableStream<Uint8Array>({
       async start(controller) {
         controller.enqueue(encoder.encode('event: session\ndata: {"session":"0b5c"}\n\n'));
-        controller.enqueue(encoder.encode('event: run\ndata: {"id":"r2","node":"region","state":"started","from":"r1"}\n\n'));
-        controller.enqueue(encoder.encode('event: tool\ndata: {"id":"t1","name":"gw___mail__send","ok":true,"run":"r2"}\n\n'));
+        controller.enqueue(encoder.encode('event: ask\ndata: {"id":"r2","node":"region","state":"started","from":"r1"}\n\n'));
+        controller.enqueue(encoder.encode('event: tool\ndata: {"id":"t1","name":"gw___mail__send","ok":true,"ask":"r2"}\n\n'));
         await held;
         controller.enqueue(encoder.encode('event: done\ndata: {"ok":true,"text":"Done"}\n\n'));
         controller.close();
@@ -149,7 +149,7 @@ test('a page hears its turn’s session before the turn ends, and sends its own 
       instructions: ['Answer as the unit.'],
       graph,
       onEvent: (event, data) =>
-        heardEvents.push(event + ':' + String(data.state ?? data.session ?? data.name) + (data.from || data.run ? '<' + String(data.from ?? data.run) : '')),
+        heardEvents.push(event + ':' + String(data.state ?? data.session ?? data.name) + (data.from || data.ask ? '<' + String(data.from ?? data.ask) : '')),
     },
     undefined,
     (session) => {
@@ -159,7 +159,7 @@ test('a page hears its turn’s session before the turn ends, and sends its own 
   );
   assert.deepEqual(await result, { ok: true, text: 'Done', session: '0b5c' });
   assert.deepEqual(heard, ['0b5c']);
-  assert.deepEqual(heardEvents.slice(0, 3), ['session:0b5c', 'run:started<r1', 'tool:gw___mail__send<r2']);
+  assert.deepEqual(heardEvents.slice(0, 3), ['session:0b5c', 'ask:started<r1', 'tool:gw___mail__send<r2']);
 });
 
 test('the page holds, lists, decides and settles its held calls, and learns its listeners', async (t) => {
@@ -176,13 +176,13 @@ test('the page holds, lists, decides and settles its held calls, and learns its 
   });
   assert.deepEqual(await listeners(), { main: 'http://127.0.0.1:4110' });
   assert.equal((await held.hold({ tool: 'gw___mail__send', arguments: {}, key: 'card:1' })).status, 'pending');
-  assert.equal((await held.list({ task: 'report:7' }))[0]?.id, call.id);
+  assert.equal((await held.list({ folder: 'report:7' }))[0]?.id, call.id);
   assert.equal((await held.decide(call.id, 'approve', { sent: { body: 'as shown' } })).status, 'sent');
   await assert.rejects(held.settle(call.id, true), /uncertain/);
   assert.deepEqual(sent, [
     { url: '/.skalet/host/listeners' },
     { url: '/.skalet/host/held', body: { tool: 'gw___mail__send', arguments: {}, key: 'card:1' } },
-    { url: '/.skalet/host/held?task=report%3A7' },
+    { url: '/.skalet/host/held?folder=report%3A7' },
     { url: '/.skalet/host/held/decision', body: { id: call.id, approve: true, sent: { body: 'as shown' } } },
     { url: '/.skalet/host/held/settle', body: { id: call.id, arrived: true } },
   ]);
@@ -204,7 +204,7 @@ test('a page answers its turn’s functions while the turn runs, knowing which n
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         controller.enqueue(
-          encoder.encode('event: call\ndata: {"id":"C1","name":"label_task","arguments":{"label":"Urgent"},"run":"r1"}\n\n'),
+          encoder.encode('event: call\ndata: {"id":"C1","name":"label_task","arguments":{"label":"Urgent"},"ask":"r1"}\n\n'),
         );
         await answers;
         controller.enqueue(encoder.encode('event: done\ndata: {"ok":true,"text":"Labelled"}\n\n'));
@@ -221,7 +221,7 @@ test('a page answers its turn’s functions while the turn runs, knowing which n
         name: 'label_task',
         description: 'Label a task.',
         input: { type: 'object' },
-        answer: (args, _signal, call) => ({ labelled: args.label, by: call?.run }),
+        answer: (args, _signal, call) => ({ labelled: args.label, by: call?.ask }),
       },
     ],
   });

@@ -5,7 +5,7 @@ package server
 // flow down to the node, in a new session, working in the asking turn's folder read-only (tasksandbox's reading turns),
 // with what the node holds: the tools and functions the turn gives that it sees, and the nodes under it to call in
 // turn. Its prompt is the caller's question, or its arguments as JSON when the node declares its input; its last text
-// is the answer. Its runs, and the calls it makes of the app's functions, show on the turn's stream.
+// is the answer. Its asks, and the calls it makes of the app's functions, show on the turn's stream.
 
 import (
 	"bytes"
@@ -26,7 +26,7 @@ import (
 )
 
 const (
-	// maxAsks bounds the runs one turn starts by asking: each is a runtime of its own, with its own model calls.
+	// maxAsks bounds the asks one turn starts: each is a runtime of its own, with its own model calls.
 	maxAsks = 16
 	// asksAtOnce bounds those under way together. They run outside the engine's four turn slots, as the asking turn
 	// holds one while it waits, and two at once let an agent compare answers without filling the computer.
@@ -94,21 +94,21 @@ func (s *Server) askNode(ctx context.Context, access *turnAccess, node string, a
 		return toolError("This turn has asked as many as it may, or two answers are already under way.")
 	}
 	defer access.asked.end()
-	run := newTurn()
-	capability := s.owner.answering(ctx, run, access, node, folder)
-	defer s.owner.release(run)
+	ask := newTurn()
+	capability := s.owner.answering(ctx, ask, access, node, folder)
+	defer s.owner.release(ask)
 	answer := func(state string, fields map[string]any) {
-		fields["id"], fields["node"], fields["state"] = run, node, state
-		if access.run != "" {
-			fields["from"] = access.run
+		fields["id"], fields["node"], fields["state"] = ask, node, state
+		if access.ask != "" {
+			fields["from"] = access.ask
 		}
 		select {
-		case access.events <- viewEvent{name: "run", value: fields}:
+		case access.events <- viewEvent{name: "ask", value: fields}:
 		case <-ctx.Done():
 		}
 	}
 	forward, _ := json.Marshal(engineTurn{Runtime: runtime.Runtime, Prompt: prompt, Instructions: access.graph.Context(node), Model: runtime.Model,
-		Effort: runtime.Effort, Turn: run})
+		Effort: runtime.Effort, Turn: ask})
 	refused := func(err error) map[string]any {
 		return toolError(node + " could not be asked: " + err.Error())
 	}
@@ -122,7 +122,7 @@ func (s *Server) askNode(ctx context.Context, access *turnAccess, node string, a
 	}
 	if response.StatusCode != http.StatusOK {
 		_ = response.Body.Close()
-		return refused(web.Fail(response.StatusCode, "Skalet's engine refused the run."))
+		return refused(web.Fail(response.StatusCode, "Skalet's engine refused the ask."))
 	}
 	defer func() { _ = response.Body.Close() }()
 	answer("started", map[string]any{"arguments": arguments})
@@ -209,19 +209,19 @@ func (o *ownerTools) readsOf(access *turnAccess) string {
 	return access.reads
 }
 
-// answering opens run, the turn of the agent that answers for node under parent's: it sees what the node holds, with
-// parent's grants and functions, reads folder, parent's, asks within parent's turn's limits, and its runs and its
+// answering opens ask, the turn of the agent that answers for node under parent's: it sees what the node holds, with
+// parent's grants and functions, reads folder, parent's, asks within parent's turn's limits, and its asks and its
 // calls of the app's functions go to parent's page. The answer is its capability.
-func (o *ownerTools) answering(ctx context.Context, run string, parent *turnAccess, node, folder string) string {
+func (o *ownerTools) answering(ctx context.Context, ask string, parent *turnAccess, node, folder string) string {
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	life, stop := context.WithCancel(ctx)
 	a := &turnAccess{app: parent.app, grants: parent.grants, functions: parent.functions, graph: parent.graph.At(node), asked: parent.asked,
-		folder: folder, reads: folder, run: run, events: parent.events, life: life, stop: stop, token: newTurn() + newTurn() + newTurn() + newTurn()}
+		folder: folder, reads: folder, ask: ask, events: parent.events, life: life, stop: stop, token: newTurn() + newTurn() + newTurn() + newTurn()}
 	if o.opens == nil {
 		o.opens = map[string]*turnAccess{}
 	}
-	o.opens[run] = a
+	o.opens[ask] = a
 	return a.token
 }
 

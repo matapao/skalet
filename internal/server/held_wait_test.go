@@ -87,14 +87,14 @@ func TestAHeldCallThatWaitsAnswersWithTheDecision(t *testing.T) {
 	}
 	f.fail.Store(false)
 
-	grants[heldTool] = toolSource{revision: grants[heldTool].revision, task: "report:7", hold: true, wait: 20 * time.Millisecond}
+	grants[heldTool] = toolSource{revision: grants[heldTool].revision, folder: "report:7", hold: true, wait: 20 * time.Millisecond}
 	if got := <-ask(t.Context(), grants); !strings.Contains(got, `"held":{"id":"`) {
 		t.Fatal("a call nobody decided in time didn't say it is held", got)
 	}
 	if code, _ := page(t, h, "POST", "/decision", `{"id":"`+pending().ID+`","approve":false}`); code != 200 {
 		t.Fatal("the page couldn't decide a call its agent stopped waiting for", code)
 	}
-	grants[heldTool] = toolSource{revision: grants[heldTool].revision, task: "report:7", hold: true, wait: time.Minute}
+	grants[heldTool] = toolSource{revision: grants[heldTool].revision, folder: "report:7", hold: true, wait: time.Minute}
 	ended, end := context.WithCancel(t.Context())
 	answer := ask(ended, grants)
 	c := pending()

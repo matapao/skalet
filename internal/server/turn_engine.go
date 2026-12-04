@@ -116,7 +116,7 @@ func (s *Server) runEngineTurn(ctx context.Context, t engineTurn, token string, 
 	if reads := s.owner.readsOf(access); reads != "" || t.Folder == "none" {
 		return s.runScratch(ctx, t, token, access, program, reads, w)
 	}
-	work, err := s.taskRunner.OpenWorkspace(ctx, access.app, t.Runtime, t.Task, t.Session)
+	work, err := s.taskRunner.OpenWorkspace(ctx, access.app, t.Runtime, t.Folder, t.Session)
 	if err != nil {
 		return "", err
 	}

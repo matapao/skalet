@@ -178,6 +178,6 @@ func TestAWorkspaceInUseIsBusy(t *testing.T) {
 	}
 	defer named.Close()
 	if _, err := r.OpenWorkspace(t.Context(), "notes", "codex", "draft", ""); !errors.Is(err, ErrWorkspaceBusy) {
-		t.Fatal("the same named task, held:", err)
+		t.Fatal("the same named folder, held:", err)
 	}
 }

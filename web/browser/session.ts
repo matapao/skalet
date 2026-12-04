@@ -1,4 +1,4 @@
-// The app asks the gateway for an isolated turn. The service account owns its task folder and Skalet manages the provider sign-in.
+// The app asks the gateway for an isolated turn. The service account owns the folder it works in and Skalet manages the provider sign-in.
 import { hostFetch, refusal } from './host.ts';
 
 type RuntimeId = 'claude-code' | 'codex';
@@ -9,8 +9,6 @@ type SessionRequest = {
   session?: string;
   model?: string;
   effort?: string;
-  /** A stable task reference belonging to the calling app. */
-  task?: string;
   /**
    * Exact owner-enabled tool names granted for this turn. An app defaults to an empty list. A connector tool given
    * mode 'ask' is held for the person at each call (held.ts): the agent hears it was held, and nothing is sent.
@@ -32,13 +30,17 @@ type SessionRequest = {
    * turn's agents together.
    */
   graph?: { entry: string; nodes: readonly GraphNode[]; mostAsks?: number };
-  /** 'none': a turn with no folder of its own (a scratch folder removed after), no tools, task or session. */
-  folder?: 'none';
   /**
-   * Every event of the turn's stream but its function calls, as it comes: `turn` (its id), `text`, `run` (a node an
-   * agent called: `{id, node, state: 'started' | 'text' | 'done', from?, arguments?, text?, ok?, error?}`, `from` the
-   * run that called it, absent when the turn's own agent did, `arguments` what it was given), `tool` (a call of a
-   * connector's tool, once it ends: `{id, run?, name, connection?, tool?, meta?, arguments, ok, result}`, `name` as the
+   * The app's name for where the turn works: Skalet places the folder, its sessions resume there, one turn at a time,
+   * and its held calls and grants are keyed by it. 'none': a turn with no folder of its own (a scratch folder removed
+   * after), no tools or session.
+   */
+  folder?: string;
+  /**
+   * Every event of the turn's stream but its function calls, as it comes: `turn` (its id), `text`, `ask` (a node an
+   * agent asked: `{id, node, state: 'started' | 'text' | 'done', from?, arguments?, text?, ok?, error?}`, `from` the
+   * ask that asked it, absent when the turn's own agent did, `arguments` what it was given), `tool` (a call of a
+   * connector's tool, once it ends: `{id, ask?, name, connection?, tool?, meta?, arguments, ok, result}`, `name` as the
    * turn grants it, `connection` and `tool` its connection and the tool's own name there, `meta` the tool's `_meta` as
    * its server defines it, `result` the MCP CallToolResult as the agent got it: a call held for the person is the
    * answer when it was decided while the agent waited, else that it was held), and what else Skalet sends. Never sent.
@@ -83,8 +85,8 @@ type TurnFunction = {
   /** The JSON Schema of an object every answer holds to: the agent sees it as the tool's outputSchema. */
   output?: Record<string, unknown>;
   annotations?: { readOnlyHint?: boolean; destructiveHint?: boolean; idempotentHint?: boolean };
-  /** `call.run` is the run whose agent made the call, when a node's own agent did. */
-  answer: (args: Record<string, unknown>, signal?: AbortSignal, call?: { run?: string }) => unknown;
+  /** `call.ask` is the ask whose agent made the call, when a node's own agent did. */
+  answer: (args: Record<string, unknown>, signal?: AbortSignal, call?: { ask?: string }) => unknown;
 };
 type SessionResult = { ok: boolean; text: string; session?: string; error?: string; cancelled?: boolean };
 /** onSession hears the runtime's session as soon as the turn has one, so a page that reloads can resume it. */
@@ -98,22 +100,21 @@ type SessionInfo = {
   problem: string;
   runtimes: RuntimeId[];
   tools: string[];
-  /** Where Skalet keeps task folders now, to show: it may move, and nothing finds a task by it. */
-  tasks?: string;
+  /** Where Skalet keeps apps' folders now, to show: it may move, and nothing finds a folder by it. */
+  folders?: string;
 };
-type TaskOperation = 'list' | 'read' | 'write' | 'mkdir';
+type FolderOperation = 'list' | 'read' | 'write' | 'mkdir';
 /**
- * A named task's folder (`task` as its sessions give it: one never run is not found to read, and a write or mkdir
- * makes its folder, for files its first turn finds), below it only: a listing's
- * `{name, directory}[]`, a file's bytes, 8 MiB at most, or 204 for a write, which puts `body` in its place whole, or a
- * mkdir, each in a folder that is there. A page writes nothing hidden: runtimes keep their state and settings there.
+ * A named folder (`folder` as its turns name it: one no turn has used is not found to read, and a write or mkdir makes
+ * it, for files its first turn finds), below it only: a listing's `{name, directory}[]`, a file's bytes, 8 MiB at
+ * most, or 204 for a write, which puts `body` in its place whole, or a mkdir, each in a folder that is there. A page writes nothing hidden: runtimes keep their state and settings there.
  * Rejects with Skalet's reason when it refused, or found nothing.
  */
-type TaskFolder = (task: string, op: TaskOperation, path: string, body?: BodyInit, signal?: AbortSignal) => Promise<Response>;
+type FolderFiles = (folder: string, op: FolderOperation, path: string, body?: BodyInit, signal?: AbortSignal) => Promise<Response>;
 type SessionGateway = {
   runSession: RunSession;
   sessionInfo: (signal?: AbortSignal) => Promise<SessionInfo>;
-  taskFolder: TaskFolder;
+  folderFiles: FolderFiles;
 };
 
 /** Called on the app's front. Aborting consumption also cancels the runtime's turn. */
@@ -129,15 +130,15 @@ export function sessionClient(url: string): SessionGateway {
       const response = await call(signal ? { signal } : {});
       return (await response.json()) as SessionInfo;
     },
-    async taskFolder(task, op, path, body, signal) {
+    async folderFiles(folder, op, path, body, signal) {
       const changes = op === 'write' || op === 'mkdir';
-      const response = await hostFetch(url + '?' + new URLSearchParams({ task, op, path }).toString(), {
+      const response = await hostFetch(url + '?' + new URLSearchParams({ folder, op, path }).toString(), {
         cache: 'no-store',
         ...(changes ? { method: 'POST', body: body ?? '' } : {}),
         ...(signal ? { signal } : {}),
       });
       if (!response.ok)
-        throw Object.assign(new Error(await refusal(response, 'Skalet could not reach the task’s folder.')), {
+        throw Object.assign(new Error(await refusal(response, 'Skalet could not reach the folder.')), {
           status: response.status,
         });
       return response;
@@ -154,7 +155,7 @@ export function sessionClient(url: string): SessionGateway {
         try {
           if (!fn) throw new Error('This turn offers no such function.');
           const args = fields.arguments && typeof fields.arguments === 'object' ? fields.arguments : {};
-          const call = typeof fields.run === 'string' ? { run: fields.run } : {};
+          const call = typeof fields.ask === 'string' ? { ask: fields.ask } : {};
           reply = { result: (await fn.answer(args as Record<string, unknown>, signal, call)) ?? null };
         } catch (err) {
           reply = { error: (err instanceof Error && err.message) || 'The app could not answer.' };

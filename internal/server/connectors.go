@@ -74,18 +74,18 @@ func (s *Server) connectorTools() []map[string]any {
 
 // connectorCall is a call of a connector's tool as its agent reads it; ask answers what the connection's server asks
 // in the middle of the call, and nil declines it.
-func (s *Server) connectorCall(ctx context.Context, app, task, name string, args json.RawMessage, revision string, ask gateway.Asker) map[string]any {
-	result, err := s.dispatchConnector(ctx, app, task, name, args, revision, ask)
+func (s *Server) connectorCall(ctx context.Context, app, folder, name string, args json.RawMessage, revision string, ask gateway.Asker) map[string]any {
+	result, err := s.dispatchConnector(ctx, app, folder, name, args, revision, ask)
 	if err != nil {
 		return toolError(err.Error())
 	}
 	return result
 }
 
-// dispatchConnector makes a call of a connector's tool for app (Skalet's own for ""), in task when a turn makes it,
+// dispatchConnector makes a call of a connector's tool for app (Skalet's own for ""), in folder when a turn makes it,
 // as the owner's rule for the tool says: at once, held for the owner (held_calls.go), or not at all. ask, when not nil,
 // answers the server's questions in a call made at once; a held call has no one to ask, and they are declined.
-func (s *Server) dispatchConnector(ctx context.Context, app, task, name string, args json.RawMessage, revision string, ask gateway.Asker) (map[string]any, error) {
+func (s *Server) dispatchConnector(ctx context.Context, app, folder, name string, args json.RawMessage, revision string, ask gateway.Asker) (map[string]any, error) {
 	caller, door, err := s.connectorCaller(app)
 	if err != nil {
 		return nil, err
@@ -95,7 +95,7 @@ func (s *Server) dispatchConnector(ctx context.Context, app, task, name string, 
 		return nil, gateway.ErrUnavailable
 	}
 	if c.Rule(t.Name) == gateway.RuleAsk {
-		return heldResult(s.holdConnectorCall(app, task, name, args, revision, "")), nil
+		return heldResult(s.holdConnectorCall(app, folder, name, args, revision, "")), nil
 	}
 	raw, err := s.Connectors.Call(ctx, c.ID, t.Name, args, caller, door, revision, ask)
 	if err != nil {

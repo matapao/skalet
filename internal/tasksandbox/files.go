@@ -8,10 +8,10 @@ import (
 	"strings"
 )
 
-// Tasks is the folder that holds the task folders, as it is now: for a page to show, as nothing finds a task by it.
-func (r *Runner) Tasks() string { return filepath.Join(r.home, "tasks") }
+// Folders is the folder that holds apps' folders, as it is now: for a page to show, as nothing finds a folder by it.
+func (r *Runner) Folders() string { return filepath.Join(r.home, "tasks") }
 
-// PageWritable says whether an app's page may write name, a relative path, in one of its task folders: nothing hidden,
+// PageWritable says whether an app's page may write name, a relative path, in one of its folders: nothing hidden,
 // where runtimes keep their state and find their settings (.config, .claude, .codex, .agents, .mcp.json), which a page
 // would otherwise set for the runtimes its turns start.
 func PageWritable(name string) bool {
@@ -40,10 +40,10 @@ func Linked(root *os.Root, name string) bool {
 	return false
 }
 
-// OpenTaskFiles opens an app's named task workspace, for its files to be reached: found only by the records the runner
+// OpenFolder opens an app's named folder, for its files to be reached: found only by the records the runner
 // wrote when a turn made it (OpenWorkspace with that key), never made here, and only when the folder's own record names
-// the same app and task. The caller closes the root, and goes through it, so nothing outside the folder is reached.
-func (r *Runner) OpenTaskFiles(app, key string) (*os.Root, error) {
+// the same app and folder. The caller closes the root, and goes through it, so nothing outside the folder is reached.
+func (r *Runner) OpenFolder(app, key string) (*os.Root, error) {
 	if app == "" || !sessionID.MatchString(key) {
 		return nil, ErrUnknownSession
 	}
@@ -65,11 +65,11 @@ func (r *Runner) OpenTaskFiles(app, key string) (*os.Root, error) {
 	return root, nil
 }
 
-// MakeTaskFiles is OpenTaskFiles for a page that puts files in a named task, before its first turn too: a task never run
-// gets its folder, recorded as a turn records it (OpenWorkspace with that key), bound to the app and the task with no
-// runtime yet, and its first turn finds the files there.
-func (r *Runner) MakeTaskFiles(ctx context.Context, app, key string) (*os.Root, error) {
-	if root, err := r.OpenTaskFiles(app, key); err == nil {
+// MakeFolder is OpenFolder for a page that puts files in a named folder, before its first turn too: a folder no turn
+// has used yet is made, recorded as a turn records it (OpenWorkspace with that key), bound to the app with no runtime
+// yet, and its first turn finds the files there.
+func (r *Runner) MakeFolder(ctx context.Context, app, key string) (*os.Root, error) {
+	if root, err := r.OpenFolder(app, key); err == nil {
 		return root, nil
 	}
 	if app == "" || key == "" {
@@ -78,5 +78,5 @@ func (r *Runner) MakeTaskFiles(ctx context.Context, app, key string) (*os.Root, 
 	if w, err := r.openWorkspace(ctx, app, "", key, ""); err == nil {
 		w.Close() // a named workspace stays when closed
 	}
-	return r.OpenTaskFiles(app, key) // made here, or by a first turn made at the same time
+	return r.OpenFolder(app, key) // made here, or by a first turn made at the same time
 }

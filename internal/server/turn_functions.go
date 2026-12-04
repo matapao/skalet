@@ -143,8 +143,8 @@ func (o *ownerTools) callFunction(ctx context.Context, access *turnAccess, f *tu
 	wait, cancel := context.WithTimeout(ctx, functionWait)
 	defer cancel()
 	event := map[string]any{"id": id, "name": f.name, "arguments": args}
-	if access.run != "" {
-		event["run"] = access.run // the agent that answers for a node made it
+	if access.ask != "" {
+		event["ask"] = access.ask // the agent that answers for a node made it
 	}
 	select {
 	case access.events <- viewEvent{name: "call", value: event}:

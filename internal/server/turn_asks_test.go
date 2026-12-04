@@ -139,8 +139,8 @@ func TestAnAgentAsksANodeThatAnswersWithWhatItHolds(t *testing.T) {
 	}
 	sales, region := forwarded[0], forwarded[1]
 	if sales.Runtime != "codex" || sales.Model != "fast" || sales.Prompt != "Which offer in offer.md is current?" || strings.Join(sales.Instructions, "|") != "Be brief.|Answer for sales." ||
-		sales.Task != "" || sales.Session != "" || reads != folder {
-		t.Fatal("the asked run isn't the node's, told what flows down to it, reading the asker's folder", sales, reads)
+		sales.Folder != "" || sales.Session != "" || reads != folder {
+		t.Fatal("the ask isn't the node's, told what flows down to it, reading the asker's folder", sales, reads)
 	}
 	if !strings.Contains(tools, `"name":"reports__label_task"`) || !strings.Contains(tools, `"name":"reports__region"`) || !strings.Contains(tools, `"required":["region"]`) {
 		t.Fatal("the node's agent doesn't have what the node holds", tools)
@@ -152,10 +152,10 @@ func TestAnAgentAsksANodeThatAnswersWithWhatItHolds(t *testing.T) {
 	for range 6 {
 		event := <-seen
 		fields, _ := event.value.(map[string]any)
-		events = append(events, fmt.Sprintf("%s:%v %v %v %v", event.name, fields["node"], fields["state"], fields["run"] == sales.Turn, fields["from"] == sales.Turn))
+		events = append(events, fmt.Sprintf("%s:%v %v %v %v", event.name, fields["node"], fields["state"], fields["ask"] == sales.Turn, fields["from"] == sales.Turn))
 	}
-	if strings.Join(events, " ") != "call:<nil> <nil> true false run:region started false true run:region done false true run:sales started false false run:sales text false false run:sales done false false" {
-		t.Fatal("the page didn't see the runs, who asked them and who called", events)
+	if strings.Join(events, " ") != "call:<nil> <nil> true false ask:region started false true ask:region done false true ask:sales started false false ask:sales text false false ask:sales done false false" {
+		t.Fatal("the page didn't see the asks, who asked them and who called", events)
 	}
 	for _, refused := range []string{`{"name":"reports__sales","arguments":{"question":"   "}}`,
 		`{"name":"reports__sales","arguments":{"question":"` + strings.Repeat("a", toolgraph.QuestionChars+1) + `"}}`,
@@ -191,9 +191,8 @@ func TestATurnWithNoFolderHasNothingElse(t *testing.T) {
 		return &http.Response{StatusCode: http.StatusOK, Body: io.NopCloser(strings.NewReader("event: done\ndata: {\"ok\":true,\"text\":\"sales\"}\n\n"))}, nil
 	}
 	for body, want := range map[string]int{
-		`{"runtime":"codex","prompt":"Which unit?","folder":"none"}`:                  http.StatusOK,
-		`{"runtime":"codex","prompt":"Which unit?","folder":"none","task":"route:1"}`: http.StatusBadRequest,
-		`{"runtime":"codex","prompt":"Which unit?","folder":"none","session":"s1"}`:   http.StatusBadRequest,
+		`{"runtime":"codex","prompt":"Which unit?","folder":"none"}`:                http.StatusOK,
+		`{"runtime":"codex","prompt":"Which unit?","folder":"none","session":"s1"}`: http.StatusBadRequest,
 	} {
 		req := httptest.NewRequestWithContext(t.Context(), http.MethodPost, "/.skalet/host/session", strings.NewReader(body))
 		req.Header.Set("Content-Type", "application/json")

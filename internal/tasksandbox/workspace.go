@@ -68,7 +68,7 @@ func (r *Runner) OpenWorkspace(ctx context.Context, app, runtime, key, session s
 	return r.openWorkspace(ctx, app, runtime, key, session)
 }
 
-// openWorkspace is OpenWorkspace for any runtime: none, for a named task a page makes before its first turn.
+// openWorkspace is OpenWorkspace for any runtime: none, for a named folder a page makes before its first turn.
 func (r *Runner) openWorkspace(ctx context.Context, app, runtime, key, session string) (*Workspace, error) {
 	if (key != "" && !sessionID.MatchString(key)) || (session != "" && !sessionID.MatchString(session)) {
 		return nil, ErrUnknownSession
@@ -162,7 +162,7 @@ func namedFolder(records string, owner workspaceOwner, create bool) (string, err
 	name := "named-" + digest(string(pair))
 	lock, err := lockWorkspace(filepath.Join(records, name+".lock"))
 	if err != nil {
-		return "", ErrWorkspaceBusy // another turn is opening the same named task
+		return "", ErrWorkspaceBusy // another turn is opening the same named folder
 	}
 	defer func() { _ = lock.Close() }()
 	if raw, err := os.ReadFile(filepath.Join(records, name)); err == nil { // #nosec G304 -- private service records are addressed by validated UUIDs or hashes.

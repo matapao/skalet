@@ -104,13 +104,13 @@ func TestManagedTurnBindsNamedTaskAndRequestedTools(t *testing.T) {
 		t.Fatal(initial.Code, initial.Body.String())
 	}
 	s.o = Options{TaskHome: t.TempDir()}
-	launch := `{"runtime":"codex","task":"report:42","prompt":"work","tools":["` + heldTool + `"]}`
+	launch := `{"runtime":"codex","folder":"report:42","prompt":"work","tools":["` + heldTool + `"]}`
 	var turns int
 	var turn, token string
 	s.o.executeTask = func(_ *Server, ctx context.Context, _, path string, body []byte, h http.Header) (*http.Response, error) {
 		turns++
 		var input engineTurn
-		if path != "/turns" || json.Unmarshal(body, &input) != nil || input.Task != "report:42" || strings.Contains(string(body), "tools") || h.Get("X-Skalet-Session-App") != "reports" {
+		if path != "/turns" || json.Unmarshal(body, &input) != nil || input.Folder != "report:42" || strings.Contains(string(body), "tools") || h.Get("X-Skalet-Session-App") != "reports" {
 			t.Fatal("incorrect engine request", string(body))
 		}
 		turn, token = input.Turn, h.Get("X-Skalet-Session-Capability")
@@ -157,7 +157,7 @@ func TestManagedTurnBindsNamedTaskAndRequestedTools(t *testing.T) {
 		{strings.Replace(launch, `"`+heldTool+`"`, `"`+heldTool+`","`+heldTool+`"`, 1), 400},
 		{strings.Replace(launch, "report:42", "../outside", 1), 400},
 		{launch, 200},
-		{`{"runtime":"codex","task":"report:42","prompt":"work"}`, 200},
+		{`{"runtime":"codex","folder":"report:42","prompt":"work"}`, 200},
 	} {
 		w := request(http.MethodPost, check.body)
 		if w.Code != check.want {
@@ -199,7 +199,7 @@ func TestAppTurnEndsWhenItsRequestEnds(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: reader}, nil
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/.skalet/host/session", strings.NewReader(`{"runtime":"codex","task":"report:7","prompt":"work"}`))
+	req := httptest.NewRequestWithContext(ctx, http.MethodPost, "/.skalet/host/session", strings.NewReader(`{"runtime":"codex","folder":"report:7","prompt":"work"}`))
 	req.Header.Set("Content-Type", "application/json")
 	returned := make(chan struct{})
 	go func() {

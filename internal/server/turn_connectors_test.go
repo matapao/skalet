@@ -47,7 +47,7 @@ func TestATurnsPageHearsEachConnectorCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	type toolEvent struct {
-		ID, Run, Name, Connection, Tool string
+		ID, Ask, Name, Connection, Tool string
 		Meta                            struct{ UI struct{ ResourceURI string } }
 		Arguments                       map[string]string
 		OK                              bool
@@ -78,13 +78,13 @@ func TestATurnsPageHearsEachConnectorCall(t *testing.T) {
 	}
 	app := f.app.ID()
 	heard := call(&turnAccess{app: app, grants: grants, events: events})
-	if heard.ID == "" || heard.Run != "" || heard.Name != heldTool || heard.Connection != "mail" || heard.Tool != "send" ||
+	if heard.ID == "" || heard.Ask != "" || heard.Name != heldTool || heard.Connection != "mail" || heard.Tool != "send" ||
 		heard.Meta.UI.ResourceURI != "ui://mail/sent" || heard.Arguments["to"] != "sample@example.invalid" || !heard.OK ||
 		heard.Result.Content[0].Text != "Sent" || heard.Result.StructuredContent["sent"] != 1.0 {
 		t.Fatalf("%+v", heard)
 	}
 	failing.Store(true)
-	if heard := call(&turnAccess{app: app, grants: grants, events: events, run: "run-1"}); heard.Run != "run-1" || heard.OK || !heard.Result.IsError {
+	if heard := call(&turnAccess{app: app, grants: grants, events: events, ask: "ask-1"}); heard.Ask != "ask-1" || heard.OK || !heard.Result.IsError {
 		t.Fatalf("a node's agent's failed call: %+v", heard)
 	}
 	failing.Store(false)

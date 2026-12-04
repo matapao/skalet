@@ -14,7 +14,7 @@ import (
 )
 
 // appSessionFor answers an app's page (browser_api.go), when its manifest names a runtime: its runtimes and the tools a
-// turn may ask for, a turn of its own, or its tasks' files. Only the engine ever sees provider credentials.
+// turn may ask for, a turn of its own, or its folders' files. Only the engine ever sees provider credentials.
 func (s *Server) appSessionFor(w http.ResponseWriter, r *http.Request, id string) {
 	a, err := s.Apps.Get(id)
 	if err != nil || len(a.Manifest.Runtimes) == 0 {
@@ -22,7 +22,7 @@ func (s *Server) appSessionFor(w http.ResponseWriter, r *http.Request, id string
 		return
 	}
 	if r.URL.Query().Has("op") {
-		s.taskFiles(w, r, id)
+		s.folderFiles(w, r, id)
 		return
 	}
 	if r.Method == http.MethodGet {
@@ -33,7 +33,7 @@ func (s *Server) appSessionFor(w http.ResponseWriter, r *http.Request, id string
 		problem := s.taskRuntimeProblem()
 		info := map[string]any{"isolatedRunnerAvailable": problem == "", "problem": problem, "runtimes": a.Manifest.Runtimes, "tools": names}
 		if s.taskRunner != nil {
-			info["tasks"] = s.taskRunner.Tasks()
+			info["folders"] = s.taskRunner.Folders()
 		}
 		web.Reply(w, http.StatusOK, info)
 		return
@@ -89,7 +89,7 @@ func (s *Server) turnHeaders(ctx context.Context, app, runtime, capability strin
 
 type toolSource struct {
 	revision string        // the connector's revision when the turn was granted it
-	task     string        // that turn's task key, which a held call keeps
+	folder   string        // that turn's folder, which a held call keeps
 	hold     bool          // the app's own mode, ask: each call is held for the person (held_calls.go)
 	wait     time.Duration // how long a held call waits for the person's decision before it answers
 }
@@ -108,9 +108,9 @@ func (o *ownerTools) catalog() []availableTool {
 	return o.s.connectorCatalog()
 }
 
-// A turn may narrow the current owner-enabled catalog, each tool granted with the turn's task key. Omission grants no
+// A turn may narrow the current owner-enabled catalog, each tool granted with the turn's folder. Omission grants no
 // external tools.
-func (o *ownerTools) selectTools(task string, names []string) (map[string]toolSource, error) {
+func (o *ownerTools) selectTools(folder string, names []string) (map[string]toolSource, error) {
 	selected := make(map[string]toolSource, len(names))
 	if len(names) == 0 {
 		return selected, nil
@@ -121,13 +121,13 @@ func (o *ownerTools) selectTools(task string, names []string) (map[string]toolSo
 	}
 	for _, name := range names {
 		if _, duplicate := selected[name]; duplicate {
-			return nil, web.Fail(http.StatusBadRequest, "A task tool was requested twice.")
+			return nil, web.Fail(http.StatusBadRequest, "A tool was requested twice.")
 		}
 		source, ok := catalog[name]
 		if !ok {
-			return nil, web.Fail(http.StatusForbidden, "A requested task tool is unavailable or has not been enabled.")
+			return nil, web.Fail(http.StatusForbidden, "A requested tool is unavailable or has not been enabled.")
 		}
-		source.task = task // a connector call the owner holds keeps it
+		source.folder = folder // a connector call the owner holds keeps it
 		selected[name] = source
 	}
 	return selected, nil
@@ -139,7 +139,7 @@ func (o *ownerTools) listedTools(grants map[string]toolSource) []map[string]any 
 	for _, tool := range o.catalog() {
 		if grants != nil {
 			source, ok := grants[tool.name]
-			source.task, source.hold, source.wait = "", false, 0 // a grant carries its turn's task and mode; the tool is the same
+			source.folder, source.hold, source.wait = "", false, 0 // a grant carries its turn's folder and mode; the tool is the same
 			if !ok || source != tool.source {
 				continue
 			}

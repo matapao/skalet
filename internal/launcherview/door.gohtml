@@ -1,7 +1,7 @@
 {{define "door"}}
 <div data-slot="apps"><select aria-label="Filter by app" name="app"><option value="">All apps</option>{{range .Apps}}<option value="{{.}}" {{if eq . $.App}}selected{{end}}>{{.}}</option>{{end}}</select></div>
 <section data-slot="held" aria-label="Calls held for you">{{range .Held}}<article class="held-call">
-<p><strong>{{.Connector}} · {{.Name}}</strong> · {{.App}}{{with .Task}} · {{.}}{{end}} · {{.Status}}</p><pre><code>{{pretty .Arguments}}</code></pre>
+<p><strong>{{.Connector}} · {{.Name}}</strong> · {{.App}}{{with .Folder}} · {{.}}{{end}} · {{.Status}}</p><pre><code>{{pretty .Arguments}}</code></pre>
 {{if eq .Status "pending"}}<button type="button" data-held="approve" data-id="{{.ID}}">Send it once</button> <button type="button" data-held="decline" data-id="{{.ID}}">Decline</button>{{end}}
 {{if eq .Status "uncertain"}}<p>It may have arrived: check at {{.Connector}} before you say.</p><button type="button" data-held="arrived" data-id="{{.ID}}">It arrived</button> <button type="button" data-held="lost" data-id="{{.ID}}">It didn't arrive</button>{{end}}
 </article>{{end}}</section>

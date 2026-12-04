@@ -16,14 +16,14 @@ func (o *ownerTools) connectorTurnCall(ctx context.Context, access *turnAccess, 
 	s := o.s
 	var result map[string]any
 	if source.hold {
-		c, err := s.holdConnectorCall(access.app, source.task, name, args, source.revision, "")
+		c, err := s.holdConnectorCall(access.app, source.folder, name, args, source.revision, "")
 		if err == nil && source.wait > 0 {
 			result = s.awaitHeld(ctx, c, source.wait)
 		} else {
 			result = heldResult(c, err)
 		}
 	} else {
-		result = s.connectorCall(ctx, access.app, source.task, name, args, source.revision, nil)
+		result = s.connectorCall(ctx, access.app, source.folder, name, args, source.revision, nil)
 	}
 	if access.events == nil { // the owner's own tools, outside any turn, have no page
 		return result
@@ -32,8 +32,8 @@ func (o *ownerTools) connectorTurnCall(ctx context.Context, access *turnAccess, 
 		args = json.RawMessage("{}")
 	}
 	event := map[string]any{"id": rand.Text(), "name": name, "arguments": args, "ok": result["isError"] != true, "result": result}
-	if access.run != "" {
-		event["run"] = access.run // the agent that answers for a node made it
+	if access.ask != "" {
+		event["ask"] = access.ask // the agent that answers for a node made it
 	}
 	if c, t, ok := s.connectorTool(name); ok {
 		event["connection"], event["tool"] = c.ID, t.Name

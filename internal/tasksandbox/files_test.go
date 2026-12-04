@@ -9,9 +9,9 @@ import (
 	"testing"
 )
 
-// An app reaches the files of its own named tasks only, through a root that holds them in: another app's task, a task
-// never run, and a link out of the folder are all refused.
-func TestTaskFilesAreTheAppsOwnNamedTasksOnly(t *testing.T) {
+// An app reaches the files of its own named folders only, through a root that holds them in: another app's folder, a
+// folder no turn has used, and a link out of the folder are all refused.
+func TestFolderFilesAreTheAppsOwnNamedFoldersOnly(t *testing.T) {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -34,7 +34,7 @@ func TestTaskFilesAreTheAppsOwnNamedTasksOnly(t *testing.T) {
 	}
 	w.Close()
 
-	root, err := r.OpenTaskFiles("notes", "report:7")
+	root, err := r.OpenFolder("notes", "report:7")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,7 +49,7 @@ func TestTaskFilesAreTheAppsOwnNamedTasksOnly(t *testing.T) {
 		t.Fatal("a path out of the task's folder was followed")
 	}
 	for _, other := range [][2]string{{"other", "report:7"}, {"notes", "report:8"}, {"notes", "../report:7"}, {"", "report:7"}} {
-		if root, err := r.OpenTaskFiles(other[0], other[1]); !errors.Is(err, ErrUnknownSession) {
+		if root, err := r.OpenFolder(other[0], other[1]); !errors.Is(err, ErrUnknownSession) {
 			if root != nil {
 				_ = root.Close()
 			}
@@ -69,21 +69,21 @@ func TestAPageWritesNothingHiddenInATask(t *testing.T) {
 		}
 	}
 	home := t.TempDir()
-	if got := (&Runner{home: home}).Tasks(); got != filepath.Join(home, "tasks") {
+	if got := (&Runner{home: home}).Folders(); got != filepath.Join(home, "tasks") {
 		t.Error(got)
 	}
 }
 
-// A page that puts files in a named task before its first turn makes the task's folder, recorded as a turn records it:
-// its first turn, on either runtime, works there and finds them, and the page reaches the same folder after. Another
-// app's task by the same name is a folder of its own, and a task with no name or an invalid one is made by nothing.
-func TestAPageMakesANamedTaskBeforeItsFirstTurn(t *testing.T) {
+// A page that puts files in a named folder before its first turn makes the folder, recorded as a turn records it: its
+// first turn, on either runtime, works there and finds them, and the page reaches the same folder after. Another app's
+// folder by the same name is a folder of its own, and a folder with no name or an invalid one is made by nothing.
+func TestAPageMakesANamedFolderBeforeItsFirstTurn(t *testing.T) {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
 	r := Runner{home: home}
-	root, err := r.MakeTaskFiles(t.Context(), "notes", "report:7")
+	root, err := r.MakeFolder(t.Context(), "notes", "report:7")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,7 +100,7 @@ func TestAPageMakesANamedTaskBeforeItsFirstTurn(t *testing.T) {
 	}
 	w.Close()
 	for _, app := range []string{"notes", "other"} {
-		root, err := r.MakeTaskFiles(t.Context(), app, "report:7")
+		root, err := r.MakeFolder(t.Context(), app, "report:7")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -111,7 +111,7 @@ func TestAPageMakesANamedTaskBeforeItsFirstTurn(t *testing.T) {
 		_ = root.Close()
 	}
 	for _, bad := range [][2]string{{"notes", ""}, {"notes", "../report:7"}, {"", "report:7"}} {
-		if root, err := r.MakeTaskFiles(t.Context(), bad[0], bad[1]); !errors.Is(err, ErrUnknownSession) {
+		if root, err := r.MakeFolder(t.Context(), bad[0], bad[1]); !errors.Is(err, ErrUnknownSession) {
 			if root != nil {
 				_ = root.Close()
 			}

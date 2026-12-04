@@ -151,7 +151,7 @@ func TestAnAppsTurnHoldsTheCallsItAsksFor(t *testing.T) {
 func TestAnAppsPageDecidesItsHeldCalls(t *testing.T) {
 	f := newHeldFixture(t)
 	h := f.s.browserAPI(f.app)
-	hold := `{"tool":"` + heldTool + `","arguments":{"to":"sample@example.invalid"},"task":"report:7","key":"card:1"}`
+	hold := `{"tool":"` + heldTool + `","arguments":{"to":"sample@example.invalid"},"folder":"report:7","key":"card:1"}`
 	code, reply := page(t, h, "POST", "", hold)
 	if code != 200 {
 		t.Fatal(code, reply)
@@ -160,7 +160,7 @@ func TestAnAppsPageDecidesItsHeldCalls(t *testing.T) {
 	if _, again := page(t, h, "POST", "", hold); callOf(t, again).ID != first.ID {
 		t.Fatal("the same key held a second call")
 	}
-	if code, reply := page(t, h, "GET", "?task=report:7", ""); code != 200 || !strings.Contains(string(reply["calls"]), first.ID) {
+	if code, reply := page(t, h, "GET", "?folder=report:7", ""); code != 200 || !strings.Contains(string(reply["calls"]), first.ID) {
 		t.Fatal("the page cannot see its held call", code)
 	}
 	other := installOther(t, f)
