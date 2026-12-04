@@ -60,8 +60,10 @@ type Write struct {
 type Plan struct {
 	Action string // install or uninstall
 	Layout Layout
-	Steps  []Step
-	Notes  []string // what the plan leaves, and why (the data uninstall keeps)
+	// Warnings are what the plan stops, said before its first step: installed apps this program can't read.
+	Warnings []string
+	Steps    []Step
+	Notes    []string // what the plan leaves, and why (the data uninstall keeps)
 }
 
 // Host carries out a plan's steps: the system itself, or a stand-in in tests.
@@ -106,6 +108,7 @@ func shown(command []string) string {
 // Print writes the plan as --dry-run shows it: every step, every command and every file with its text.
 func Print(p Plan, out io.Writer) {
 	_, _ = fmt.Fprintf(out, "skalet system %s, on %s, as an administrator:\n", p.Action, p.Layout.OS)
+	warn(p, out)
 	if len(p.Steps) == 0 {
 		_, _ = fmt.Fprintln(out, "  nothing to do")
 	}
@@ -154,6 +157,13 @@ func Print(p Plan, out io.Writer) {
 	}
 }
 
+// warn says the plan's warnings, ahead of its steps.
+func warn(p Plan, out io.Writer) {
+	for _, warning := range p.Warnings {
+		_, _ = fmt.Fprintf(out, "Warning: %s\n", warning)
+	}
+}
+
 // Apply takes the plan's steps in order, saying each as it goes, and stops at the first that fails, saying which and
 // how to take it where the system refused it.
 func Apply(p Plan, host Host, out io.Writer) error {
@@ -169,6 +179,7 @@ func Apply(p Plan, host Host, out io.Writer) error {
 		}
 		return made, nil
 	}
+	warn(p, out)
 	for i, step := range p.Steps {
 		_, _ = fmt.Fprintf(out, "%3d. %s\n", i+1, step.What)
 		err := take(step, host, secret)

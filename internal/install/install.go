@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"os"
 	"path"
 	"path/filepath"
@@ -165,8 +166,11 @@ func unpack(source, dir string, limits Limits) (m *manifest.Manifest, err error)
 }
 
 // Read reads an unpacked package's manifest and checks it against the package.
-func Read(dir string) (*manifest.Manifest, error) {
-	data, err := os.ReadFile(filepath.Join(dir, manifest.File)) // #nosec G304 -- the package's own skalet.json
+func Read(dir string) (*manifest.Manifest, error) { return ReadFS(os.DirFS(dir)) }
+
+// ReadFS is Read of the package pkg holds.
+func ReadFS(pkg fs.FS) (*manifest.Manifest, error) {
+	data, err := fs.ReadFile(pkg, manifest.File)
 	if err != nil {
 		return nil, errors.New("the package has no skalet.json at its top")
 	}
@@ -174,7 +178,7 @@ func Read(dir string) (*manifest.Manifest, error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := m.Check(os.DirFS(dir)); err != nil {
+	if err := m.Check(pkg); err != nil {
 		return nil, err
 	}
 	return m, nil

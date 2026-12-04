@@ -2,11 +2,13 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"skalet.app/skalet/internal/paths"
 	"skalet.app/skalet/internal/system"
 	"skalet.app/skalet/schemas"
 )
@@ -53,10 +55,11 @@ func (h *standIn) BatchLogon(b system.BatchLogon) error {
 func standInSystem(t *testing.T, admin bool) *standIn {
 	t.Helper()
 	h := &standIn{}
-	layout, look, host, read, health, was := systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged
+	layout, look, host, read, health, was, installed := systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged, systemApps
 	t.Cleanup(func() {
-		systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged = layout, look, host, read, health, was
+		systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged, systemApps = layout, look, host, read, health, was, installed
 	})
+	systemApps = func(paths.Data) ([]string, error) { return nil, nil }
 	systemLayout = func() system.Layout { return system.LayoutFor("linux", func(string) string { return "" }) }
 	systemLook = func(l system.Layout, asked system.Asked) system.State {
 		h.asked = asked
@@ -113,6 +116,34 @@ func TestSystemDryRunPrintsEveryStepAndChangesNothing(t *testing.T) {
 		if len(h.did) != 0 {
 			t.Errorf("a dry run changed %q", h.did)
 		}
+	}
+}
+
+// An install says, before its first step, which installed apps the new Skalet can't read, as each stops once it starts.
+func TestSystemInstallWarnsOfTheAppsItStops(t *testing.T) {
+	for _, args := range [][]string{{"system", "install", "--dry-run"}, {"system", "install"}} {
+		standInSystem(t, true)
+		var asked paths.Data
+		systemApps = func(data paths.Data) ([]string, error) {
+			asked = data
+			return []string{"notes 0.3.0 (skalet.json: unrecognized key)"}, nil
+		}
+		var out, errs bytes.Buffer
+		if code := run(args, &out, &errs); code != 0 {
+			t.Fatalf("exit %d: %s", code, errs.String())
+		}
+		said := out.String()
+		warning := strings.Index(said, "Warning: this Skalet can't read the installed app notes 0.3.0 (skalet.json: unrecognized key): it stops")
+		if warning < 0 || warning > strings.Index(said, "  1. ") || asked != "/var/lib/skalet/data" {
+			t.Errorf("%v: no warning ahead of the steps, of the apps in %s:\n%s", args, asked, said)
+		}
+	}
+	standInSystem(t, true)
+	systemApps = func(paths.Data) ([]string, error) { return nil, errors.New("permission denied") }
+	var out, errs bytes.Buffer
+	if code := run([]string{"system", "install", "--dry-run"}, &out, &errs); code != 0 || !strings.Contains(out.String(),
+		"Warning: the installed apps couldn't be checked (permission denied)") {
+		t.Errorf("an unchecked install said nothing of its apps:\n%s", out.String())
 	}
 }
 

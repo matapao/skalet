@@ -18,7 +18,7 @@ The service serves installed apps and runs native agents as Skalet’s dedicated
 | Linux   | `skalet`       | none: sessions run on macOS only                              |
 | Windows | local `skalet` | none: sessions run on macOS only                              |
 
-From source, `go run ./cmd/skalet-build installer` produces the native package in `bin/installers/`. The CLI also supports `skalet system install` as administrator, then `skalet open` from your login. For development, `skalet serve --as-me` serves the launcher and apps. The dedicated macOS service verifies task isolation before starting agents. `skalet open --pair` authorizes another browser profile.
+From source, `go run ./cmd/skalet-build installer` produces the native package in `bin/installers/`. The CLI also supports `skalet system install` as administrator, then `skalet open` from your login. A new version is installed the same way, over the one in place: install writes the service again, and says first which installed apps the new version can't read. For development, `skalet serve --as-me` serves the launcher and apps. The dedicated macOS service verifies task isolation before starting agents. `skalet open --pair` authorizes another browser profile.
 
 ## Use
 

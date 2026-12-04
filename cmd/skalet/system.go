@@ -13,6 +13,8 @@ import (
 	"runtime"
 	"strings"
 
+	"skalet.app/skalet/internal/apps"
+	"skalet.app/skalet/internal/paths"
 	"skalet.app/skalet/internal/server"
 	"skalet.app/skalet/internal/system"
 	"skalet.app/skalet/internal/version"
@@ -26,6 +28,7 @@ var (
 	systemHost   system.Host = system.Machine{}
 	systemRead               = os.ReadFile
 	systemHealth             = system.Health
+	systemApps               = apps.Unreadable
 )
 
 // lookHere is what this computer has now, found by read-only means; asked is who the owner is, where install was told.
@@ -133,6 +136,11 @@ func systemChange(action string, f systemFlags, layout system.Layout, out io.Wri
 	var plan system.Plan
 	var err error
 	if action == "install" {
+		// The apps the Skalet in place installed, which this one may not read: said before anything changes.
+		var problem error
+		if state.Unreadable, problem = systemApps(paths.Data(layout.Data)); problem != nil {
+			state.AppsProblem = problem.Error()
+		}
 		plan, err = system.InstallPlan(layout, state)
 	} else {
 		plan, err = system.UninstallPlan(layout, state, f.purge)

@@ -27,14 +27,28 @@ func InstallPlan(l Layout, s State) (Plan, error) {
 		// Never an install without the owner's token: Skalet's service would refuse to start without its hash.
 		return Plan{}, errors.New("who runs skalet system install isn't known, for the owner's token")
 	}
+	var p Plan
+	var err error
 	switch l.OS {
 	case "darwin":
-		return darwinInstall(l, s)
+		p, err = darwinInstall(l, s)
 	case "windows":
-		return windowsInstall(l, s)
+		p, err = windowsInstall(l, s)
 	default:
-		return linuxInstall(l, s)
+		p, err = linuxInstall(l, s)
 	}
+	if err != nil {
+		return Plan{}, err
+	}
+	for _, app := range s.Unreadable {
+		p.Warnings = append(p.Warnings, "this Skalet can't read the installed app "+app+": it stops once this Skalet "+
+			"starts, until a version made for this Skalet is installed or it is removed")
+	}
+	if s.AppsProblem != "" {
+		p.Warnings = append(p.Warnings, "the installed apps couldn't be checked ("+s.AppsProblem+"): any this Skalet "+
+			"can't read stops once it starts")
+	}
+	return p, nil
 }
 
 // UninstallPlan is uninstall's: what install made, taken away; Skalet's folders too with purge.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -81,7 +82,7 @@ func Open(ctx context.Context, o Options) (*Manager, error) {
 	for _, id := range ids {
 		record := m.records.Apps[id]
 		dir := o.Data.App(id, record.Version)
-		read, err := recorded(dir, id, record.Version)
+		read, err := recorded(os.DirFS(dir), id, record.Version)
 		if err != nil && m.system(id) {
 			// Skalet's own apps come from its binary, which installs them again after this (InstallSystem): a copy
 			// an earlier Skalet left, which this one can't read, never stops Skalet. Its record and ports stay.
@@ -109,8 +110,8 @@ func Open(ctx context.Context, o Options) (*Manager, error) {
 
 // recorded is the app Skalet's record names, read from its folder: an error when it can't be read, or isn't the app
 // and version the record names.
-func recorded(dir, id, version string) (*manifest.Manifest, error) {
-	read, err := install.Read(dir)
+func recorded(folder fs.FS, id, version string) (*manifest.Manifest, error) {
+	read, err := install.ReadFS(folder)
 	if err != nil {
 		return nil, err
 	}

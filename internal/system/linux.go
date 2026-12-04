@@ -26,6 +26,10 @@ type State struct {
 	// Person is who installs, whose account folder gets the owner's token; PersonProblem says why there is none.
 	Person        Person
 	PersonProblem string
+	// Unreadable are the installed apps this program can't read, each with why, and AppsProblem why they couldn't be
+	// checked: install says so before it changes anything, as each stops once this Skalet starts.
+	Unreadable  []string
+	AppsProblem string
 }
 
 // Where Linux distributions keep each program: the first that exists is the one run.
