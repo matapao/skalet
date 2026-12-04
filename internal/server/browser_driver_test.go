@@ -17,8 +17,22 @@ import (
 // driver is a WebDriver session in Chrome on the test runner, at the workspace. All page scripts execute in the browser.
 type driver struct {
 	call func(method, path string, body any) json.RawMessage
+	send func(method, path string, body any) (json.RawMessage, *driverError)
 	at   string
 	t    *testing.T
+}
+
+// driverError is what WebDriver answered a command it couldn't carry out.
+type driverError struct {
+	Status  int
+	Error   string `json:"error"`
+	Message string `json:"message"`
+}
+
+// unloaded says whether the document a script ran in went away under it: a frame that takes its ticket on
+// /.skalet/open and goes on to the app's page, say.
+func (e *driverError) unloaded() bool {
+	return e.Error == "javascript error" && strings.Contains(e.Message, "document unloaded")
 }
 
 // openWorkspace starts a session and opens the workspace with the launcher's ticket. It ends with the test.
@@ -33,7 +47,7 @@ func openWorkspace(t *testing.T, ctx context.Context, address, ticket string) *d
 		t.Fatal("WEBDRIVER_URL must be a loopback HTTP endpoint")
 	}
 	client := http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-	call := func(method, path string, body any) json.RawMessage {
+	send := func(method, path string, body any) (json.RawMessage, *driverError) {
 		t.Helper()
 		b, err := json.Marshal(body)
 		if err != nil {
@@ -54,10 +68,23 @@ func openWorkspace(t *testing.T, ctx context.Context, address, ticket string) *d
 			t.Fatal(err)
 		}
 		var packet struct{ Value json.RawMessage }
-		if res.StatusCode != 200 || json.Unmarshal(data, &packet) != nil {
-			t.Fatalf("WebDriver %s %s: HTTP %d", method, path, res.StatusCode)
+		if json.Unmarshal(data, &packet) != nil {
+			t.Fatalf("WebDriver %s %s: HTTP %d, not JSON", method, path, res.StatusCode)
 		}
-		return packet.Value
+		if res.StatusCode != 200 {
+			failed := &driverError{Status: res.StatusCode}
+			_ = json.Unmarshal(packet.Value, failed)
+			return nil, failed
+		}
+		return packet.Value, nil
+	}
+	call := func(method, path string, body any) json.RawMessage {
+		t.Helper()
+		value, failed := send(method, path, body)
+		if failed != nil {
+			t.Fatalf("WebDriver %s %s: HTTP %d, %s: %s", method, path, failed.Status, failed.Error, failed.Message)
+		}
+		return value
 	}
 	desired := map[string]any{"browserName": "chrome", "goog:chromeOptions": map[string]any{"args": []string{"--headless", "--window-size=1120,760"}}}
 	var session struct{ SessionID string }
@@ -67,16 +94,25 @@ func openWorkspace(t *testing.T, ctx context.Context, address, ticket string) *d
 	at := "/session/" + url.PathEscape(session.SessionID)
 	t.Cleanup(func() { call("DELETE", at, nil) })
 	call("POST", at+"/url", map[string]string{"url": address + "/#ticket=" + url.QueryEscape(ticket)})
-	return &driver{call: call, at: at, t: t}
+	return &driver{call: call, send: send, at: at, t: t}
 }
 
 // script runs body in the current frame, with wait, get and click, and fails the test with what it threw.
 func (d *driver) script(body string) {
 	d.t.Helper()
 	src := `const done=arguments[arguments.length-1],wait=async f=>{const until=performance.now()+6000;while(performance.now()<until){const result=f();if(result)return result;await new Promise(r=>setTimeout(r,20))}throw Error("element did not appear")},get=s=>wait(()=>document.querySelector(s)),click=async s=>(await get(s)).click();(async()=>{` + body + `})().then(()=>done("ok"),e=>done(String(e)))`
-	got := d.call("POST", d.at+"/execute/async", map[string]any{"script": src, "args": []any{}})
-	if string(got) != `"ok"` {
-		d.t.Fatalf("browser assertion: %s", got)
+	// A document that goes away under the script runs it again in the next one, as long as a wait would take.
+	for until := time.Now().Add(6 * time.Second); ; {
+		got, failed := d.send("POST", d.at+"/execute/async", map[string]any{"script": src, "args": []any{}})
+		switch {
+		case failed != nil && failed.unloaded() && time.Now().Before(until):
+			continue
+		case failed != nil:
+			d.t.Fatalf("WebDriver script: HTTP %d, %s: %s", failed.Status, failed.Error, failed.Message)
+		case string(got) != `"ok"`:
+			d.t.Fatalf("browser assertion: %s", got)
+		}
+		return
 	}
 }
 
