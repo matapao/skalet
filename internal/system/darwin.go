@@ -92,6 +92,10 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 		Data: MacPlist(l)}})
 	add(Step{What: "Stop Skalet if it runs, to start it with this program", MayFail: true,
 		Command: []string{macLaunchctl, "bootout", "system/" + macLabel}})
+	// launchd opens the log as it finds it, whoever it opens it as: Skalet's own user writes to it through its group.
+	add(Step{What: "Start Skalet's log anew: " + s.Person.Name + "'s alone to read, and Skalet's own user's to write " +
+		"(0420)", Command: []string{macInstall, "-m", "0420", "-o", s.Person.UID, "-g", strconv.Itoa(gid),
+		"/dev/null", l.Log}})
 	add(Step{What: "Start Skalet now and at every boot",
 		Command: []string{macLaunchctl, "bootstrap", "system", l.Service}})
 	return p, nil
@@ -138,7 +142,7 @@ const openShortcut = "app.skalet.open"
 
 // MacPlist is the LaunchDaemon: Skalet as its own user, given n, its folders in its environment (HOME among them, so
 // the runtimes' folders and sign-ins live under Skalet's own home, not /var/empty), started at boot and again if it
-// ends by failing. Umask 63 is 0077: what it makes is its own.
+// ends by failing. Umask 63 is 0077: what it makes is its own. What it says goes to its log, which install made.
 func MacPlist(l Layout) []byte {
 	return []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -181,8 +185,10 @@ func MacPlist(l Layout) []byte {
 		<key>SuccessfulExit</key>
 		<false/>
 	</dict>
+	<key>StandardOutPath</key>
+	<string>` + l.Log + `</string>
 	<key>StandardErrorPath</key>
-	<string>` + l.Home + `/serve.log</string>
+	<string>` + l.Log + `</string>
 </dict>
 </plist>
 `)

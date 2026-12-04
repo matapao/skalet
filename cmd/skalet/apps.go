@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"skalet.app/skalet/internal/apps"
+	"skalet.app/skalet/internal/install"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
 	"skalet.app/skalet/internal/owner"
@@ -30,7 +31,8 @@ import (
 var appID = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,62}$`)
 
 // appCommand runs one of the commands that manage apps: through the owner API of the Skalet that owns the data
-// folder, or, when none runs, on the folder itself, claimed for the change.
+// folder, to which install and update send the package's bytes, or, when none runs, on the folder itself, claimed
+// for the change.
 func appCommand(command string, args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet(command, flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -164,13 +166,22 @@ func remote(ctx context.Context, address, command, arg string, force, purge bool
 		}
 		return printApps(stdout, listed.Apps)
 	case "install", "update":
+		// The package's bytes, as the launcher's Add an app sends them: read here, as the person, so a package
+		// anywhere they can read installs on a Skalet whose own user can't read it.
 		source, err := filepath.Abs(arg)
 		if err != nil {
 			return err
 		}
-		body, _ := json.Marshal(map[string]any{"source": source, "force": force})
+		body, err := install.Pack(source)
+		if err != nil {
+			return err
+		}
+		url := address + "/api/apps"
+		if force {
+			url += "?force=true"
+		}
 		var view apps.View
-		if err := call(ctx, http.MethodPost, address+"/api/apps", body, "application/json", &view); err != nil {
+		if err := call(ctx, http.MethodPost, url, body, "application/gzip", &view); err != nil {
 			return err
 		}
 		_, _ = fmt.Fprintf(stdout, "Installed %s %s.\n", view.Name, view.Version)

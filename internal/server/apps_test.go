@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"skalet.app/skalet/internal/install"
 )
 
 // examples is the repository's examples folder.
@@ -142,5 +144,31 @@ func TestAnAppsSkillsAndFormatsAreServed(t *testing.T) {
 	if status, body := send(t, "GET", *view.Open+"/app.js", "", nil); status.StatusCode != 200 ||
 		!strings.Contains(body, "/.skalet/spaces/formats/note.json") {
 		t.Fatal(status.StatusCode, body)
+	}
+}
+
+// The launcher installs a package from its bytes, as Add an app and skalet install send them: a folder packed as
+// install.Pack packs it, the same version again only with force, and bytes that are no package refused.
+func TestAnUploadedPackageInstalls(t *testing.T) {
+	r := start(t)
+	data, err := install.Pack(examples(t, "static-hello"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzip := map[string]string{"content-type": "application/gzip"}
+	response, body := send(t, "POST", r.url("/api/apps"), string(data), gzip)
+	var view appView
+	if err := json.Unmarshal([]byte(body), &view); err != nil || response.StatusCode != 201 || view.ID != "static-hello" ||
+		view.Open == nil {
+		t.Fatalf("%d %s", response.StatusCode, body)
+	}
+	if response, _ := send(t, "POST", r.url("/api/apps"), string(data), gzip); response.StatusCode != 409 {
+		t.Fatal("the same version uploaded again without force:", response.StatusCode)
+	}
+	if response, body := send(t, "POST", r.url("/api/apps?force=true"), string(data), gzip); response.StatusCode != 201 {
+		t.Fatalf("with force: %d %s", response.StatusCode, body)
+	}
+	if response, _ := send(t, "POST", r.url("/api/apps"), "not a .tgz", gzip); response.StatusCode != 422 {
+		t.Fatal("bytes that are no package installed:", response.StatusCode)
 	}
 }

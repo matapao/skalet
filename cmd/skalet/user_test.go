@@ -119,9 +119,9 @@ func TestSkaletsOwnUserRunsOnlyWithTheOwnersTokensHash(t *testing.T) {
 
 // The person's skalet command finds Skalet's service by the launcher it announces, when no Skalet of their own runs
 // on their default data folder, and sends it the owner's token; a data folder named means that folder only.
-// gatedService is a launcher as Skalet's service runs it, with the owner's gate for hash, on a loopback port of its
-// own; seen is the owner's header on each path it was asked, in order.
-func gatedService(t *testing.T, hash string) (string, *[]string) {
+// gatedService is a launcher as Skalet's service runs it, with the owner's gate for hash and the routes given, on a
+// loopback port of its own; seen is the owner's header on each path it was asked, in order.
+func gatedService(t *testing.T, hash string, routes ...func(*launcher.Launcher)) (string, *[]string) {
 	t.Helper()
 	gate, err := owner.NewGate(hash)
 	if err != nil {
@@ -139,6 +139,9 @@ func gatedService(t *testing.T, hash string) (string, *[]string) {
 	port := address.Port
 	l := launcher.New(launcher.Options{Boot: "service", Port: func() int { return port }, Settings: store, Owner: gate})
 	l.Handle("GET /api/apps", func(w http.ResponseWriter, _ *http.Request) { _, _ = w.Write([]byte(`{"apps":[]}`)) })
+	for _, route := range routes {
+		route(l)
+	}
 	var seen []string
 	var mu sync.Mutex
 	service.Config.Handler = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

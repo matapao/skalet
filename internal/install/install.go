@@ -93,8 +93,8 @@ func (u *unpacking) folder(name string) error {
 	return u.root.MkdirAll(filepath.FromSlash(name), 0o700)
 }
 
-// file writes one regular file within the limits, executable for its owner when it was so in the package.
-func (u *unpacking) file(name string, executable bool, size int64, content io.Reader) error {
+// admit claims a file's name and counts its bytes against the limits.
+func (u *unpacking) admit(name string, size int64) error {
 	if err := u.claim(name); err != nil {
 		return err
 	}
@@ -103,6 +103,14 @@ func (u *unpacking) file(name string, executable bool, size int64, content io.Re
 	}
 	if u.total += size; u.total > u.limits.Total {
 		return fmt.Errorf("the package is over %d bytes unpacked", u.limits.Total)
+	}
+	return nil
+}
+
+// file writes one regular file within the limits, executable for its owner when it was so in the package.
+func (u *unpacking) file(name string, executable bool, size int64, content io.Reader) error {
+	if err := u.admit(name, size); err != nil {
+		return err
 	}
 	target := filepath.FromSlash(name)
 	if folder := filepath.Dir(target); folder != "." {

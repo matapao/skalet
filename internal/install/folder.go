@@ -2,13 +2,23 @@ package install
 
 import (
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 )
 
-// fromFolder copies a folder through os.Root, so nothing it reads can lie outside it, and refuses any entry that is
-// not a regular file or a folder: a link is refused, never followed.
+// fromFolder copies a folder, each entry as walkFolder finds it.
 func (u *unpacking) fromFolder(source string) error {
+	return walkFolder(source, u.folder, func(name string, info fs.FileInfo, content io.Reader) error {
+		return u.file(name, info.Mode().Perm()&0o100 != 0, info.Size(), content)
+	})
+}
+
+// walkFolder reads a package folder through os.Root, so nothing it reads can lie outside it, and refuses any entry
+// that is not a regular file or a folder: a link is refused, never followed. Each folder goes to folder, and each file
+// to file, read through a single handle that shows it is a regular file.
+func walkFolder(source string, folder func(name string) error,
+	file func(name string, info fs.FileInfo, content io.Reader) error) error {
 	root, err := os.OpenRoot(source)
 	if err != nil {
 		return err
@@ -25,16 +35,16 @@ func (u *unpacking) fromFolder(source string) error {
 		case entry.Type()&fs.ModeSymlink != 0:
 			return fmt.Errorf("the package holds a link, %q", name)
 		case entry.IsDir():
-			return u.folder(name)
+			return folder(name)
 		case !entry.Type().IsRegular():
 			return fmt.Errorf("the package holds %q, which is not a regular file", name)
 		}
-		return u.copyFile(root, name)
+		return readFile(root, name, file)
 	})
 }
 
-// copyFile reads one file through a single handle: what is written is what that handle shows to be a regular file.
-func (u *unpacking) copyFile(root *os.Root, name string) error {
+// readFile opens one file through a single handle: what file reads is what that handle shows to be a regular file.
+func readFile(root *os.Root, name string, file func(name string, info fs.FileInfo, content io.Reader) error) error {
 	handle, err := root.Open(name)
 	if err != nil {
 		return err
@@ -47,5 +57,5 @@ func (u *unpacking) copyFile(root *os.Root, name string) error {
 	if !info.Mode().IsRegular() {
 		return fmt.Errorf("the package holds %q, which is not a regular file", name)
 	}
-	return u.file(name, info.Mode().Perm()&0o100 != 0, info.Size(), handle)
+	return file(name, info, handle)
 }

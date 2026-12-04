@@ -42,8 +42,9 @@ listener the web launcher opens; without it, the first owner listener by name.
 A package is the folder, or a `.tgz` of it, with `skalet.json` at its top: regular files and folders only, with clean
 relative names: no links, no absolute paths or `..`, no names a system can't hold (Windows device names, a trailing
 space or dot), no two names that differ only in case, within limits of length and depth. An install that fails leaves
-nothing. Once Skalet has taken a manifest, a later Skalet never refuses it: a change that would is a new
-manifest version, not a change to `app.v0`.
+nothing. `skalet install` packs a folder as a `.tgz` with the same checks and sends it, as Add an app sends one. Once
+Skalet has taken a manifest, a later Skalet never refuses it: a change that would is a new manifest version, not a
+change to `app.v0`.
 
 ## Owner-granted resources
 

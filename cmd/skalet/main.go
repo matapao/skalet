@@ -25,7 +25,8 @@ const usage = `Usage: skalet [command] [flags]
 Commands:
   serve                  run Skalet (the default)
   list                   the installed apps
-  install <folder|.tgz>  install an app, or update it to a newer version (--force: any version)
+  install <folder|.tgz>  install an app, or update it to a newer version (--force: any version): from anywhere you
+                         can read, its package's bytes sent to Skalet as Add an app sends them
   update <folder|.tgz>   the same as install
   remove <id>            remove an app; its data moves aside (--purge: removed too)
   grant-https APP NAME METHOD URL   grant one exact GET or POST route until host restart or app update
@@ -46,6 +47,8 @@ Commands:
                          Skalet as a service of its own OS user, started at boot: install and uninstall ask for an
                          administrator and say every step first; --dry-run prints them and changes nothing
   mcp                    Skalet's own MCP server, over stdio: for an agent, here or over SSH, that manages it
+  logs [-f] [-n LINES]   Skalet's log, its last lines (-f: followed until Ctrl-C): its service's where skalet system
+                         install set one up, else, or with --data, the log Skalet keeps in the data folder
   version                print Skalet's version
 
 Every command takes --data DIR (default SKALET_DATA or ~/.skalet).
@@ -80,6 +83,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = addressCommand(args, stdout, stderr)
 	case "mcp":
 		err = mcpCommand(args, os.Stdin, stdout, stderr)
+	case "logs":
+		err = logsCommand(args, stdout, stderr)
 	case "spaces":
 		err = spacesCommand(args, stdout, stderr)
 	case "system":

@@ -266,6 +266,8 @@ func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 		"/usr/bin/dscl . -create /Users/_skalet UserShell /usr/bin/false",
 		"/usr/bin/dscl . -create /Users/_skalet NFSHomeDirectory /Library/Application Support/Skalet/home",
 		"/usr/bin/dscl . -create /Users/_skalet IsHidden 1",
+		// The service's log: the owner's to read, Skalet's group's to write, no one else's.
+		"/usr/bin/install -m 0420 -o 501 -g 451 /dev/null /Library/Application Support/Skalet/serve.log",
 		"/bin/launchctl bootstrap system /Library/LaunchDaemons/app.skalet.serve.plist",
 	} {
 		if !joined[want] {

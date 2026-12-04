@@ -27,10 +27,13 @@ From source, `go run ./cmd/skalet-build installer` produces the native package i
 ./skalet serve --as-me --lan   # also serve the guest page on port 4101
 ./skalet install examples/static-hello
 ./skalet list                  # and update, remove, version
+./skalet logs -f               # Skalet's log, followed until Ctrl-C
 ./skalet dev my-app            # an app while it is made: installed again as its folder changes, its data kept
 ./skalet address               # the workspace's local address
 ./skalet mcp                   # Skalet's own MCP server, over stdio, for an agent that manages it
 ```
+
+`skalet install` reads the package as you, wherever you keep it, and sends its bytes to Skalet as **Add an app** does. `skalet logs` shows the service's log where its system keeps it: on macOS `/Library/Application Support/Skalet/serve.log`, the owner's alone to read; on Linux the service's journal; Windows keeps none. With `--data`, or for Skalet run as you, it is the log in the data folder.
 
 **Another computer.** Run `skalet open --ssh user@host` to open the remote launcher's browser workspace. The command holds SSH forwards for the launcher and its installed owner app listeners. Keep it running while using the workspace. The ports must be available locally. Reconnect after installing an app with a new listener. An SSH configuration alias or `user@host:port` also works.
 

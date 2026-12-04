@@ -56,6 +56,10 @@ type Layout struct {
 	OwnerHash string
 	// Service is the unit, the plist or the task's XML.
 	Service string
+	// Log is the service's log where the system keeps it in a file, as launchd does on macOS: what Skalet says, which
+	// its own user writes and the owner alone reads (skalet logs). "" where the system keeps it itself (Linux: systemd's
+	// journal) or keeps nothing (Windows: Task Scheduler).
+	Log string
 	// Base is the folder that holds Skalet's folders, where a system has one (macOS, and Windows' ProgramData).
 	Base string
 	// System32 is where Windows keeps the programs its steps take (net, reg, icacls, schtasks).
@@ -73,7 +77,7 @@ func LayoutFor(goos string, env func(string) string) Layout {
 			Program: base + "/bin/skalet", Record: base + "/" + madeFile, SetupLog: base + "/setup.log",
 			Home: base + "/home", Data: base + "/data", Account: base + "/account",
 			Run: base + "/run", Launcher: base + "/run/launcher", OwnerHash: base + "/account/" + owner.HashFile,
-			Service: "/Library/LaunchDaemons/" + macLabel + ".plist",
+			Service: "/Library/LaunchDaemons/" + macLabel + ".plist", Log: base + "/serve.log",
 		}
 	case "windows":
 		files := windowsFolder(env("ProgramFiles"), `C:\Program Files`)
