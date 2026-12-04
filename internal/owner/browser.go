@@ -38,7 +38,6 @@ const browserLimit = 64
 type ticket struct {
 	until time.Time
 	scope string
-	page  string // a frame's: the hash of the secret its pages send in FrameHeader
 }
 
 // browserRecord is what Skalet keeps of browsers across restarts: installations waiting to pair, never a grant.
@@ -53,11 +52,14 @@ type Browsers struct {
 	record      browserRecord
 	browsers    []string // the hashes of the grants browsers hold, for as long as Skalet runs
 	tickets     map[string]ticket
-	frames      map[string]ticket
+	// frames are the open app frames by the hash of their cookie, and pages by the hash of the secret their pages
+	// send: an app's frames share its one cookie, the last one opened's, and each keeps its own secret.
+	frames map[string]ticket
+	pages  map[string]ticket
 }
 
 func BrowserStore(path string, gate *Gate) (*Browsers, error) {
-	b := &Browsers{listenerKey: rand.Text() + rand.Text(), path: path, tickets: map[string]ticket{}, frames: map[string]ticket{}}
+	b := &Browsers{listenerKey: rand.Text() + rand.Text(), path: path, tickets: map[string]ticket{}, frames: map[string]ticket{}, pages: map[string]ticket{}}
 	if gate == nil {
 		return b, nil
 	}
@@ -139,7 +141,9 @@ func (b *Browsers) Redeem(raw string) (string, error) {
 
 // OpenFrame takes a one-use ticket for an app's frame and gives it a cookie, which its pages load with, and a secret
 // its pages send in FrameHeader for anything they ask of Skalet: a browser sends a cookie to every loopback port, and
-// a program on another one could replay it, but the secret stays in its frame's origin.
+// a program on another one could replay it, but the secret stays in its frame's origin. The cookie is the app's one
+// (AppCookiePrefix and scope), which the app's next frame, in another window, replaces: each frame's secret still
+// holds, with whichever of the app's cookies its pages send.
 func (b *Browsers) OpenFrame(raw, scope string) (cookie, page string, err error) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -147,16 +151,18 @@ func (b *Browsers) OpenFrame(raw, scope string) (cookie, page string, err error)
 		return "", "", err
 	}
 	prune(b.frames)
-	if len(b.frames) >= openFrames {
+	prune(b.pages)
+	if len(b.frames) >= openFrames || len(b.pages) >= openFrames {
 		return "", "", errors.New("too many open app frames")
 	}
 	cookie, page = rand.Text()+rand.Text(), rand.Text()+rand.Text()
-	b.frames[HashOf(cookie)] = ticket{until: time.Now().Add(24 * time.Hour), scope: scope, page: HashOf(page)}
+	open := ticket{until: time.Now().Add(24 * time.Hour), scope: scope}
+	b.frames[HashOf(cookie)], b.pages[HashOf(page)] = open, open
 	return cookie, page, nil
 }
 
 // Frame says whether r comes from a frame the launcher opened for scope: by its cookie, and whether r also carries
-// the secret only that frame's origin keeps.
+// the secret only the origin of one of scope's frames keeps.
 func (b *Browsers) Frame(r *http.Request, scope string) (cookie, page bool) {
 	if b == nil {
 		return false, false
@@ -167,12 +173,15 @@ func (b *Browsers) Frame(r *http.Request, scope string) (cookie, page bool) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	t, ok := b.frames[HashOf(c.Value)]
-	if !ok || t.scope != scope || !t.until.After(time.Now()) {
+	if t, ok := b.frames[HashOf(c.Value)]; !ok || t.scope != scope || !t.until.After(time.Now()) {
 		return false, false
 	}
 	sent := r.Header.Get(FrameHeader)
-	return true, len(sent) <= 128 && Equal(HashOf(sent), t.page)
+	if sent == "" || len(sent) > 128 {
+		return true, false
+	}
+	t, ok := b.pages[HashOf(sent)]
+	return true, ok && t.scope == scope && t.until.After(time.Now())
 }
 
 // Discard all frame credentials before a request enters a third-party app, including in a Door preview.

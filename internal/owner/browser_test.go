@@ -129,6 +129,41 @@ func TestFrameCredentialsStayAtTheirListener(t *testing.T) {
 	if framed, _ := b.Frame(r, "b"); framed {
 		t.Fatal("frame scope")
 	}
+	// the app in a second window takes its one cookie, and each window's pages still ask with their own secret
+	second, err := b.Ticket("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookie2, page2, err := b.OpenFrame(second, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set("Cookie", AppCookiePrefix+"a="+cookie2)
+	for _, sent := range []string{page, page2} {
+		r.Header.Set(FrameHeader, sent)
+		if framed, asks := b.Frame(r, "a"); !framed || !asks {
+			t.Fatal("a window of the app lost its page when another opened")
+		}
+	}
+	elsewhere, err := b.Ticket("b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cookieB, pageB, err := b.OpenFrame(elsewhere, "b")
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Header.Set(FrameHeader, pageB)
+	if framed, asks := b.Frame(r, "a"); !framed || asks {
+		t.Fatal("another app's page asked for this one")
+	}
+	r.Header.Set("Cookie", AppCookiePrefix+"a="+cookieB)
+	r.Header.Set(FrameHeader, page)
+	if framed, asks := b.Frame(r, "a"); framed || asks {
+		t.Fatal("another app's cookie framed this one")
+	}
+	r.Header.Set("Cookie", AppCookiePrefix+"a="+cookie+"; "+AppCookiePrefix+"b="+cookie+"; "+InstallCookiePrefix+"4100=private; app=ok")
+	r.Header.Set(FrameHeader, page)
 	StripBrowser(r.Header)
 	if r.Header.Get(BrowserHeader) != "" || r.Header.Get(FrameHeader) != "" || r.Header.Get("Cookie") != "app=ok" {
 		t.Fatal("credentials reached an app")
