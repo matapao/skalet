@@ -76,7 +76,7 @@ func TestATurnOnARuntimeNotReadyIsRefusedWithWhy(t *testing.T) {
 	if err := os.WriteFile(account.Programs(), chosen, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{taskRunner: &tasksandbox.Runner{}, turnSlots: make(chan struct{}, 1), Runtimes: runtimes.New(runtimes.Options{Account: account}), o: Options{TaskHome: t.TempDir()}}
+	s := &Server{taskRunner: &tasksandbox.Runner{}, turnSlots: make(chan struct{}, 1), Runtimes: runtimes.New(runtimes.Options{Account: account})}
 	s.owner = &ownerTools{s: s}
 	if got := s.runtimeReady("codex"); got.Ready || !strings.Contains(got.Detail, "standalone runtime executable") {
 		t.Fatal("a runtime that can't run is said to be ready", got)

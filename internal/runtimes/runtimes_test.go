@@ -26,7 +26,8 @@ func write(t *testing.T, file, text string) {
 	}
 }
 
-// fakes are drivers that find the fake runtimes in a home of the test's own, and nowhere else.
+// fakes are drivers that find the fake runtimes in a home of the test's own, and nowhere else, and run them in a
+// sandbox of the test's own.
 func fakes(t *testing.T) (*Runtimes, string) {
 	t.Helper()
 	if runtime.GOOS == "windows" {
@@ -37,7 +38,7 @@ func fakes(t *testing.T) (*Runtimes, string) {
 	if err := paths.Private(string(account)); err != nil {
 		t.Fatal(err)
 	}
-	h := New(Options{Account: account})
+	h := New(Options{Account: account, Sandbox: &sandbox{}})
 	h.home = func() string { return home }
 	h.bins = []string{filepath.Join(home, "no-such-bin")}
 	t.Setenv("PATH", "/usr/bin:/bin")
@@ -82,16 +83,10 @@ func until(t *testing.T, h *Runtimes, d *Driver, state string) Status {
 
 func TestStatusFindsEachRuntimeAndAsksIt(t *testing.T) {
 	h, bin := fakes(t)
-	// Neither a key nor another folder from Skalet's own environment reaches a runtime: the fakes fail if one does.
-	t.Setenv("ANTHROPIC_API_KEY", "sk-not-for-runtimes")
-	t.Setenv("OPENAI_API_KEY", "sk-not-for-runtimes")
-	t.Setenv("CLAUDE_CONFIG_DIR", "/somewhere/else")
-	t.Setenv("CODEX_HOME", "/somewhere/else")
-	t.Setenv("SKALET_DATA", "/somewhere/else")
 	list := h.List(context.Background())
 	claude, codex := list[0], list[1]
 	if claude.Problem != nil || *claude.Program != filepath.Join(bin, "claude") || *claude.Version != "2.1.0 (Claude Code)" ||
-		claude.SignedIn == nil || *claude.SignedIn || claude.Elsewhere {
+		claude.SignedIn == nil || *claude.SignedIn || claude.Elsewhere || !claude.Sandboxed {
 		t.Fatalf("%+v %v", claude, claude.Problem)
 	}
 	if codex.Problem != nil || *codex.Version != "codex-cli 0.200.0" || codex.SignedIn == nil || *codex.SignedIn ||

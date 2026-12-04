@@ -2,30 +2,12 @@ package server
 
 import (
 	"encoding/json"
-	"fmt"
+	"net/http"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 )
-
-// The Go test executable doubles as the standalone vendor fixture.
-func TestMain(m *testing.M) {
-	if filepath.Base(os.Args[0]) == "claude" {
-		switch strings.Join(os.Args[1:], " ") {
-		case "--version":
-			fmt.Println("2.1.0 (Claude Code)")
-		case "auth status --json":
-			fmt.Println(`{"loggedIn":false}`)
-			os.Exit(1)
-		default:
-			os.Exit(2)
-		}
-		return
-	}
-	os.Exit(m.Run())
-}
 
 // askingFor is static-hello, as another app whose manifest asks for runtimes.
 func askingFor(t *testing.T, id string, runtimes ...string) string {
@@ -48,54 +30,54 @@ func askingFor(t *testing.T, id string, runtimes ...string) string {
 	return dir
 }
 
-func TestRuntimesThroughTheLauncher(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the fake runtime is a shell script")
-	}
-	t.Setenv("CLAUDE_CONFIG_DIR", "/the/owners/own")
+// Without the task runner's verified sandbox, the launcher's runtimes say they can't run here and what is missing, and
+// refuse a sign-in or a program shown, with the same; nothing installs them.
+func TestRuntimesThroughTheLauncherWithoutTheSandbox(t *testing.T) {
 	r := start(t)
-	fake := filepath.Join(t.TempDir(), "claude")
-	exe, err := os.Executable()
-	if err != nil {
-		t.Fatal(err)
+	cant := func(name string) string { return name + " can't run here: " + taskIsolationRequired }
+	status, body := send(t, "GET", r.url("/api/runtimes"), "", nil)
+	var listed struct {
+		Runtimes []struct {
+			ID        string  `json:"id"`
+			Name      string  `json:"name"`
+			Problem   *string `json:"problem"`
+			Program   *string `json:"program"`
+			Sandboxed bool    `json:"sandboxed"`
+		} `json:"runtimes"`
 	}
-	bin, err := os.ReadFile(exe) // #nosec G304 -- reads the test executable or its temporary fixture.
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(fake, bin, 0o700); err != nil { // #nosec G703 G306 -- a test's program
-		t.Fatal(err)
-	}
-	program, _ := json.Marshal(map[string]string{"program": fake})
-	status, body := send(t, "PUT", r.url("/api/runtimes/claude-code/program"), string(program), nil)
-	if status.StatusCode != 200 || !strings.Contains(body, `"chosen":true`) || !strings.Contains(body, `"version":"2.1.0 (Claude Code)"`) ||
-		!strings.Contains(body, `"signedIn":false`) {
+	if status.StatusCode != 200 || json.Unmarshal([]byte(body), &listed) != nil || len(listed.Runtimes) != 2 {
 		t.Fatal(status.StatusCode, body)
 	}
+	for _, runtime := range listed.Runtimes {
+		if runtime.Problem == nil || *runtime.Problem != cant(runtime.Name) || runtime.Program != nil || runtime.Sandboxed {
+			t.Fatal(body)
+		}
+	}
+	if status, body := send(t, "GET", r.url("/api/runtimes/codex"), "", nil); status.StatusCode != 200 ||
+		!strings.Contains(body, `"problem":"`+cant("Codex")) {
+		t.Fatal(status.StatusCode, body)
+	}
+	if status, body := send(t, "PUT", r.url("/api/runtimes/claude-code/program"), `{"program":"/usr/local/bin/claude"}`,
+		nil); status.StatusCode != http.StatusServiceUnavailable || !strings.Contains(body, cant("Claude Code")) {
+		t.Fatal("a program shown without the sandbox:", status.StatusCode, body)
+	}
+	if status, body := send(t, "POST", r.url("/api/runtimes/codex/sign-in"), `{"elsewhere":true}`, nil); status.StatusCode !=
+		http.StatusServiceUnavailable || !strings.Contains(body, cant("Codex")) {
+		t.Fatal("a sign-in without the sandbox:", status.StatusCode, body)
+	}
+	// A body its schema refuses, and a runtime Skalet doesn't know, are refused as they were.
 	if status, body := send(t, "PUT", r.url("/api/runtimes/claude-code/program"), `{"program":5}`, nil); status.StatusCode != 400 {
 		t.Fatal("a body its schema refuses:", status.StatusCode, body)
 	}
 	if status, _ := send(t, "GET", r.url("/api/runtimes/gemini"), "", nil); status.StatusCode != 404 {
 		t.Fatal("an unknown runtime:", status.StatusCode)
 	}
-	// An install's body is held to its schema; a body it refuses runs no installer (a valid one would run the maker's
-	// own, which no test does).
-	if status, body := send(t, "POST", r.url("/api/runtimes/claude-code/install"), `{"from":"https://evil.example/x.sh"}`, nil); status.StatusCode != 400 {
-		t.Fatal("an install's body its schema refuses:", status.StatusCode, body)
-	}
-	if status, _ := send(t, "POST", r.url("/api/runtimes/gemini/install"), `{}`, nil); status.StatusCode != 404 {
-		t.Fatal("installing an unknown runtime:", status.StatusCode)
-	}
-	if status, body := send(t, "GET", r.url("/api/runtimes/codex"), "", nil); status.StatusCode != 200 ||
-		!strings.Contains(body, `"maker":"OpenAI"`) || !strings.Contains(body, `"installRun":null`) {
-		t.Fatal(status.StatusCode, body)
-	}
-	if status, body := send(t, "GET", r.url("/api/runtimes"), "", nil); status.StatusCode != 200 ||
-		!strings.Contains(body, `"id":"claude-code"`) || !strings.Contains(body, `"id":"codex"`) {
-		t.Fatal(status.StatusCode, body)
-	}
 	if status, _ := send(t, "POST", r.url("/api/runtimes/claude-code/sign-in"), `{"elsewhere":true}`, nil); status.StatusCode != 400 {
 		t.Fatal("Claude Code signed in from another device:", status.StatusCode)
+	}
+	// No route installs a runtime.
+	if status, _ := send(t, "POST", r.url("/api/runtimes/claude-code/install"), `{}`, nil); status.StatusCode < 400 {
+		t.Fatal("an install was taken:", status.StatusCode)
 	}
 	// The page of the app that asks for Claude Code sees that runtime alone; never Codex.
 	response, view := installApp(t, r, askingFor(t, "asks-for-claude", "claude-code"))

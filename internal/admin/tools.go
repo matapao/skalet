@@ -232,14 +232,9 @@ type runtimeState struct {
 func (s *Server) runtimes(ctx context.Context, _ json.RawMessage) (any, error) {
 	var listed struct {
 		Runtimes []runtimeState `json:"runtimes"`
-		Problem  string         `json:"problem"`
 	}
 	if err := s.fetch(ctx, http.MethodGet, "/api/runtimes", nil, &listed); err != nil {
 		return nil, err
 	}
-	out := map[string]any{"runtimes": listed.Runtimes, "signIn": signInWords}
-	if listed.Problem != "" {
-		out["problem"] = listed.Problem
-	}
-	return out, nil
+	return map[string]any{"runtimes": listed.Runtimes, "signIn": signInWords}, nil
 }

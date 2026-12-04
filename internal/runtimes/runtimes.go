@@ -9,7 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
+	"strings"
 	"sync"
 	"time"
 
@@ -24,14 +24,14 @@ const statusTime = 3 * time.Second
 // Options are what the runtimes' drivers need of Skalet.
 type Options struct {
 	Account paths.Account
-	// Note records what happened, for the launcher's sessions: kind is signed-in, sign-in-failed, installed or
-	// install-failed.
+	// Note records what happened, for the launcher's sessions: kind is signed-in or sign-in-failed.
 	Note func(kind, text string)
-	// Sandbox, where Skalet runs as its own user, is the task runner's (internal/tasksandbox): every program of a
-	// runtime Skalet starts there (its version, its sign-in's status, its sign-in) runs in it, in the runtime's own
-	// folder, and installers, which run outside any sandbox, aren't offered. Without one, Skalet runs them as the
-	// person's own programs.
+	// Sandbox is the task runner's (internal/tasksandbox), once it verified its isolation: every program of a runtime
+	// Skalet starts (its version, its sign-in's status, its sign-in) runs in it, in the runtime's own folder. Without
+	// one, Skalet starts none: each runtime's status says it can't run here, and why (NoSandbox), and no sign-in starts.
 	Sandbox Sandbox
+	// NoSandbox is why there is no Sandbox, as the task runner's check of its isolation said.
+	NoSandbox string
 }
 
 // Sandbox starts a runtime's programs confined to the runtime's own folder.
@@ -42,18 +42,16 @@ type Sandbox interface {
 	Errand(ctx context.Context, runtime, program, folder string, args []string) (*exec.Cmd, error)
 }
 
-// Runtimes are the drivers at work: the statuses checked, the sign-ins and the installs under way.
+// Runtimes are the drivers at work: the statuses checked and the sign-ins under way.
 type Runtimes struct {
-	o         Options
-	bins      []string // systemBins, but in tests
-	home      func() string
-	installer func(*Driver) ([]string, error) // systemCommand, but in tests
+	o    Options
+	bins []string // systemBins, but in tests
+	home func() string
 
 	mu       sync.Mutex
 	checking map[string]*sync.Mutex // one check at a time for each runtime
 	checked  map[string]checked
-	signIns  map[string]*signIn  // the last sign-in of each runtime, under way or ended
-	installs map[string]*install // the last install of each runtime from here, under way or ended
+	signIns  map[string]*signIn // the last sign-in of each runtime, under way or ended
 }
 
 type checked struct {
@@ -63,8 +61,8 @@ type checked struct {
 
 // New makes the drivers ready to work.
 func New(o Options) *Runtimes {
-	h := &Runtimes{o: o, bins: systemBins, installer: systemCommand, checking: map[string]*sync.Mutex{},
-		checked: map[string]checked{}, signIns: map[string]*signIn{}, installs: map[string]*install{}}
+	h := &Runtimes{o: o, bins: systemBins, checking: map[string]*sync.Mutex{}, checked: map[string]checked{},
+		signIns: map[string]*signIn{}}
 	h.home = func() string {
 		home, _ := os.UserHomeDir()
 		return home
@@ -76,21 +74,19 @@ func New(o Options) *Runtimes {
 }
 
 // Status is what the launcher shows of one runtime. It never carries a credential: only where the program is, whether
-// the owner is signed in, the page and code of a sign-in under way, and how its last install from here went.
+// the owner is signed in, and the page and code of a sign-in under way.
 type Status struct {
-	ID          string       `json:"id"`
-	Name        string       `json:"name"`
-	Program     *string      `json:"program"`
-	Chosen      bool         `json:"chosen"` // the owner showed Skalet where it is
-	Version     *string      `json:"version"`
-	SignedIn    *bool        `json:"signedIn"` // null: not known
-	Problem     *string      `json:"problem"`
-	Install     string       `json:"install"`
-	Maker       string       `json:"maker"`       // whose installer installs it: Anthropic's, OpenAI's
-	Installable bool         `json:"installable"` // its maker's installer runs on this system
-	Elsewhere   bool         `json:"elsewhere"`   // it can sign in from another device
-	SignIn      *SignInView  `json:"signIn"`
-	InstallRun  *InstallView `json:"installRun"` // its last install from here, under way or ended
+	ID        string      `json:"id"`
+	Name      string      `json:"name"`
+	Program   *string     `json:"program"`
+	Chosen    bool        `json:"chosen"` // the owner showed Skalet where it is
+	Version   *string     `json:"version"`
+	SignedIn  *bool       `json:"signedIn"` // null: not known
+	Problem   *string     `json:"problem"`
+	Install   string      `json:"install"`
+	Sandboxed bool        `json:"sandboxed"` // its programs run here, in the sandbox; without it, none, and Problem says why
+	Elsewhere bool        `json:"elsewhere"` // it can sign in from another device
+	SignIn    *SignInView `json:"signIn"`
 }
 
 // List is every runtime's status, each checked at most every statusTime.
@@ -121,7 +117,6 @@ func (h *Runtimes) Status(ctx context.Context, d *Driver) Status {
 	lock.Unlock()
 	status := last.status
 	status.SignIn = h.signInView(d)
-	status.InstallRun = h.installView(d)
 	return status
 }
 
@@ -138,14 +133,19 @@ func (h *Runtimes) forget(d *Driver) {
 	delete(h.checked, d.ID)
 }
 
-// check finds a runtime's program, asks its version, and asks it whether the owner is signed in.
+// check finds a runtime's program, asks its version, and asks it whether the owner is signed in, each in the sandbox;
+// without one, it says why the runtime can't run here, and runs nothing.
 func (h *Runtimes) check(ctx context.Context, d *Driver) Status {
-	status := Status{ID: d.ID, Name: d.Name, Install: d.Install, Maker: d.installer.maker,
-		Installable: installable(runtime.GOOS) && h.o.Sandbox == nil, Elsewhere: d.elsewhere != nil}
+	status := Status{ID: d.ID, Name: d.Name, Install: d.Install, Elsewhere: d.elsewhere != nil}
 	problem := func(text string) Status {
 		status.Problem = &text
 		return status
 	}
+	box, err := h.sandbox(d)
+	if err != nil {
+		return problem(err.Error())
+	}
+	status.Sandboxed = true
 	folder, err := h.prepare(d)
 	if err != nil {
 		return problem(err.Error())
@@ -155,24 +155,32 @@ func (h *Runtimes) check(ctx context.Context, d *Driver) Status {
 		return problem(d.Name + " isn't on this device.")
 	}
 	status.Program, status.Chosen = &program, chosen
-	if h.o.Sandbox != nil {
-		if _, err := h.o.Sandbox.Program(program); err != nil {
-			return problem(err.Error() + ".")
-		}
+	if _, err := box.Program(program); err != nil {
+		return problem(err.Error() + ".")
 	}
-	version, err := h.version(ctx, d, program, folder)
+	version, err := versionOf(ctx, box, d, program, folder)
 	if err != nil {
 		return problem(err.Error() + ".")
 	}
 	status.Version = &version
-	out, err := h.errand(ctx, d, program, folder, d.status...)
+	out, err := errand(ctx, box, d, program, folder, d.status...)
 	status.SignedIn = d.signedIn(out, err)
 	return status
 }
 
-// version is the first line of what a program says when asked its version, if it says it is the driver's runtime.
-func (h *Runtimes) version(ctx context.Context, d *Driver, program, folder string) (string, error) {
-	out, err := h.errand(ctx, d, program, folder, "--version")
+// sandbox is the sandbox a runtime's programs run in, or why there is none, which refuses them: Skalet starts no
+// program of a runtime outside it.
+func (h *Runtimes) sandbox(d *Driver) (Sandbox, error) {
+	if h.o.Sandbox == nil {
+		return nil, web.Fail(http.StatusServiceUnavailable, d.Name+" can't run here: "+
+			strings.TrimSuffix(h.o.NoSandbox, ".")+".")
+	}
+	return h.o.Sandbox, nil
+}
+
+// versionOf is the first line of what a program says when asked its version, if it says it is the driver's runtime.
+func versionOf(ctx context.Context, box Sandbox, d *Driver, program, folder string) (string, error) {
+	out, err := errand(ctx, box, d, program, folder, "--version")
 	if err != nil || !d.version.Match(out) {
 		return "", fmt.Errorf("%s isn't %s: it didn't say so when asked its version", program, d.Name)
 	}
@@ -217,6 +225,10 @@ func (h *Runtimes) chosen(d *Driver) string {
 // Choose keeps where the owner showed Skalet a runtime's program, once it says it is that runtime; "" forgets it.
 func (h *Runtimes) Choose(ctx context.Context, d *Driver, program string) (Status, error) {
 	if program != "" {
+		box, err := h.sandbox(d)
+		if err != nil {
+			return Status{}, err
+		}
 		if !filepath.IsAbs(program) || !isFile(program) {
 			return Status{}, web.Fail(http.StatusBadRequest, "That isn't a program: show Skalet "+d.Name+" itself, by its full path.")
 		}
@@ -224,7 +236,7 @@ func (h *Runtimes) Choose(ctx context.Context, d *Driver, program string) (Statu
 		if err != nil {
 			return Status{}, err
 		}
-		if _, err := h.version(ctx, d, program, folder); err != nil {
+		if _, err := versionOf(ctx, box, d, program, folder); err != nil {
 			return Status{}, web.Fail(http.StatusBadRequest, err.Error()+".")
 		}
 	}

@@ -3,10 +3,8 @@ package runtimes
 import (
 	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
-	"strings"
 	"time"
 
 	"skalet.app/skalet/internal/device"
@@ -101,27 +99,12 @@ func firstOf(values ...string) string {
 	return ""
 }
 
-// command is a runtime's program with args, in its folder: in the sandbox where there is one, else an independently
-// installed vendor program, with the environment errandEnv gives it.
-func (h *Runtimes) command(ctx context.Context, d *Driver, program, folder string, args []string) (*exec.Cmd, error) {
-	if h.o.Sandbox != nil {
-		return h.o.Sandbox.Errand(ctx, d.ID, program, folder, args)
-	}
-	real, err := device.VendorProgram(program)
-	if err != nil {
-		return nil, err
-	}
-	// nosemgrep: go.lang.security.audit.dangerous-exec-command.dangerous-exec-command -- the runtime's own program, where its installers put it or the owner showed it
-	cmd := exec.CommandContext(ctx, real, args...) // #nosec G204 -- the runtime's own program, where its installers put it or the owner showed it
-	cmd.Env = errandEnv(d, folder)
-	return cmd, nil
-}
-
-// errand runs a runtime's program for its output, bounded by errandTime; its error says how it ended.
-func (h *Runtimes) errand(ctx context.Context, d *Driver, program, folder string, args ...string) ([]byte, error) {
+// errand runs a runtime's program for its output, in the sandbox, in its folder, bounded by errandTime; its error says
+// how it ended.
+func errand(ctx context.Context, box Sandbox, d *Driver, program, folder string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, errandTime)
 	defer cancel()
-	cmd, err := h.command(ctx, d, program, folder, args)
+	cmd, err := box.Errand(ctx, d.ID, program, folder, args)
 	if err != nil {
 		return nil, err
 	}
@@ -130,29 +113,4 @@ func (h *Runtimes) errand(ctx context.Context, d *Driver, program, folder string
 	// What it started may hold its output open after it ends.
 	cmd.WaitDelay = 2 * time.Second
 	return cmd.Output()
-}
-
-// errandEnv is a runtime's environment for Skalet's errands with it (its version, its status, its sign-in): Skalet's
-// own, without the marks of an agent it runs inside or Skalet's own variables, and without another folder or a
-// credential that would make it some other sign-in than the one in its folder; then that folder.
-func errandEnv(d *Driver, folder string) []string {
-	drop := map[string]bool{"CLAUDECODE": true, "CLAUDE_CODE_ENTRYPOINT": true}
-	for _, other := range Drivers {
-		drop[other.folderVar] = true
-	}
-	for _, name := range d.ownSignIn {
-		drop[name] = true
-	}
-	env := []string{}
-	for _, pair := range os.Environ() {
-		name, _, _ := strings.Cut(pair, "=")
-		if runtime.GOOS == "windows" {
-			name = strings.ToUpper(name)
-		}
-		if drop[name] || strings.HasPrefix(name, "SKALET_") {
-			continue
-		}
-		env = append(env, pair)
-	}
-	return append(env, d.folderVar+"="+folder)
 }

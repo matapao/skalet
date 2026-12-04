@@ -66,21 +66,26 @@ func writeEvent(w io.Writer, name string, value any) {
 	_, _ = io.WriteString(w, "event: "+name+"\ndata: "+string(data)+"\n\n")
 }
 
-const taskServiceRequired = "Claude Code and Codex require the dedicated Skalet service. Open the installed workspace to run tasks."
-
 const taskIsolationRequired = "Native agent tasks need a private filesystem and process tree. This service has no isolated task runner."
 
-func (s *Server) taskRuntimeProblem() string {
-	if s.o.TaskHome == "" {
-		return taskServiceRequired
-	}
-	if s.taskCheck != nil && s.taskCheck.Problem != "" {
+// isolationProblem is why this Skalet has no task runner, as the runner's check of its isolation said, or "" when it
+// has one.
+func (s *Server) isolationProblem() string {
+	switch {
+	case s.taskRunner != nil:
+		return ""
+	case s.taskCheck != nil && s.taskCheck.Problem != "":
 		return s.taskCheck.Backend + " could not verify task isolation. " + s.taskCheck.Problem
 	}
-	if s.o.executeTask == nil && s.taskRunner == nil {
-		return taskIsolationRequired
+	return taskIsolationRequired
+}
+
+// taskRuntimeProblem is why no turn runs here, or "" when one does: in the task runner, or a test's stand-in for it.
+func (s *Server) taskRuntimeProblem() string {
+	if s.o.executeTask != nil {
+		return ""
 	}
-	return ""
+	return s.isolationProblem()
 }
 
 // engineRequest dispatches a turn to the in-process Go engine.

@@ -18,6 +18,7 @@ import (
 	"skalet.app/skalet/internal/held"
 	"skalet.app/skalet/internal/jsonrpc"
 	"skalet.app/skalet/internal/paths"
+	"skalet.app/skalet/internal/runtimes"
 )
 
 const heldTool = "gw___mail__send"
@@ -68,7 +69,7 @@ func newHeldFixture(t *testing.T) heldFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	f.s = &Server{Apps: m, Connectors: store, Held: hold}
+	f.s = &Server{Apps: m, Connectors: store, Held: hold, Runtimes: runtimes.New(runtimes.Options{Account: paths.Account(t.TempDir())})}
 	f.s.owner = &ownerTools{s: f.s}
 	return f
 }

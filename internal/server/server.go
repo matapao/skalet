@@ -50,7 +50,8 @@ type Options struct {
 	// Owner asks the owner's surfaces for the owner's token, whose hash skalet system install left: Skalet doesn't start
 	// without it.
 	Owner *owner.Gate
-	// TaskHome is set only after serve verifies the dedicated service identity against the OS.
+	// TaskHome is the home of Skalet's own user, as serve verified it against the OS: the task runner checks its
+	// isolation there (internal/tasksandbox).
 	TaskHome string
 	// executeTask stands in for the native task runner, as tests give it one: it must supply a separate filesystem and
 	// process tree before forwarding a native operation. With neither, turns are refused (taskIsolationRequired).
@@ -164,16 +165,16 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		s.Activity.Note("skalet", "Skalet", "held", "Calls held for you are unavailable: "+err.Error()+".")
 	}
 	s.owner = &ownerTools{s: s}
-	var sandbox runtimes.Sandbox // the task runner's, where Skalet runs as its own user
-	if o.TaskHome != "" && o.executeTask == nil {
+	if o.executeTask == nil {
 		var report tasksandbox.Report
 		s.taskRunner, report = tasksandbox.Open(ctx, o.TaskHome)
 		s.taskCheck = &report
-		if s.taskRunner != nil {
-			sandbox = s.taskRunner
-		}
 	}
-	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Sandbox: sandbox,
+	var sandbox runtimes.Sandbox // the task runner's, where its isolation is verified
+	if s.taskRunner != nil {
+		sandbox = s.taskRunner
+	}
+	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Sandbox: sandbox, NoSandbox: s.isolationProblem(),
 		Note: func(kind, text string) { s.Activity.Note("runtimes", "Runtimes", kind, text) }})
 	if s.Browsers, err = owner.BrowserStore(s.Data.State("browsers.json"), o.Owner); err != nil {
 		claim.Release()

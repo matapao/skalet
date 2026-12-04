@@ -308,11 +308,14 @@ func TestRuntimesSayTheirStateButNeverASignInUnderWay(t *testing.T) {
 	f := &fakeLauncher{answers: map[string]func(string) (int, string){
 		"GET /api/runtimes": fixed(200, `{"runtimes":[{"id":"claude-code","name":"Claude Code","program":"/bin/claude",
 			"version":"2.1","signedIn":false,"problem":null,"install":"https://x","chosen":false,"elsewhere":false,
-			"signIn":{"page":"https://claude.ai/oauth?code=SECRETPAGE","code":"ABCD-1234"}}]}`),
+			"signIn":{"page":"https://claude.ai/oauth?code=SECRETPAGE","code":"ABCD-1234"}},
+			{"id":"codex","name":"Codex","program":null,"version":null,"signedIn":null,"sandboxed":false,
+			"problem":"Codex can't run here: no isolated task runner.","install":"https://y","signIn":null}]}`),
 	}}
 	body, isError := text(t, session(t, f, call(1, "runtimes", `{}`))["1"])
 	if isError || strings.Contains(body, "SECRETPAGE") || strings.Contains(body, "ABCD-1234") ||
-		!strings.Contains(body, `"signedIn": false`) || !strings.Contains(body, "only in the web launcher") {
+		!strings.Contains(body, `"signedIn": false`) || !strings.Contains(body, "only in the web launcher") ||
+		!strings.Contains(body, "Codex can't run here: no isolated task runner.") {
 		t.Fatalf("runtimes: %s", body)
 	}
 }

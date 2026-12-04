@@ -1639,9 +1639,6 @@ async function renderRuntimes(box) {
         case "cancel":
           await api(base + "/sign-in", void 0, "DELETE");
           break;
-        case "install":
-          await api(base + "/install", {});
-          break;
         default:
           await api(base + "/sign-in", { elsewhere: control.dataset.command === "elsewhere" });
       }

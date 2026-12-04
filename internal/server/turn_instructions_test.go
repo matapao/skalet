@@ -38,7 +38,7 @@ func TestAnAppsTurnCarriesItsInstructions(t *testing.T) {
 	if _, err := m.Install(t.Context(), askingFor(t, "reports", "codex"), false); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Apps: m, o: Options{TaskHome: t.TempDir()}}
+	s := &Server{Apps: m}
 	s.owner = &ownerTools{s: s}
 	var sent []engineTurn
 	s.o.executeTask = func(_ *Server, _ context.Context, _, _ string, body []byte, _ http.Header) (*http.Response, error) {

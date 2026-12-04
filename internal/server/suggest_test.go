@@ -49,7 +49,7 @@ func TestSuggestionsArePerApp(t *testing.T) {
 	}
 	// where the runtime can't run, a sign-in wouldn't help: the suggestion says why instead
 	if got := (&Server{Apps: r.server.Apps, Settings: r.server.Settings, Runtimes: r.server.Runtimes}).suggestions("static-hello"); len(got) != 1 ||
-		got[0].Text != "Static hello works with Claude Code, which can't run here: "+taskServiceRequired {
+		got[0].Text != "Static hello works with Claude Code, which can't run here: "+taskIsolationRequired {
 		t.Fatal("a runtime that can't run here was offered a sign-in, or not said why", got)
 	}
 	if status, _ := send(t, "POST", r.url("/api/settings"), `{"suggestions":{"app":"static-hello","on":false}}`,

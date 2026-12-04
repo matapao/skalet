@@ -6,11 +6,10 @@ import (
 	"skalet.app/skalet/internal/web"
 )
 
-func ReplyList(w http.ResponseWriter, r *http.Request, list []Status, problem string) {
+func replyList(w http.ResponseWriter, r *http.Request, list []Status) {
 	v := struct {
 		Runtimes []Status `json:"runtimes"`
-		Problem  string   `json:"problem,omitempty"`
-	}{list, problem}
+	}{list}
 	if launcherview.Requested(w, r) {
 		launcherview.Render(w, "runtimes", v)
 		return

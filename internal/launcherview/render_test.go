@@ -23,24 +23,23 @@ func rendered(t *testing.T, name string, v any) string {
 }
 
 func TestRuntimeCards(t *testing.T) {
-	base := runtimes.Status{ID: "codex", Name: "Codex", Maker: "OpenAI", Installable: true}
+	base := runtimes.Status{ID: "codex", Name: "Codex", Sandboxed: true, Install: "https://codex.example/"}
 	for _, tc := range []struct {
 		name         string
 		set          func(*runtimes.Status)
 		want, absent string
 	}{
-		{"offer", func(*runtimes.Status) {}, "Install Codex", "data-poll"},
-		{"running", func(s *runtimes.Status) {
-			s.InstallRun = &runtimes.InstallView{State: "running", Said: "Downloading logs"}
-		}, "data-poll", "Downloading logs"},
-		{"failed", func(s *runtimes.Status) {
-			s.InstallRun = &runtimes.InstallView{State: "failed", Said: "diagnostic", Error: new("disk full")}
-		}, "diagnostic", "Install Codex"},
-		{"done", func(s *runtimes.Status) {
-			s.Program = new("/codex")
-			s.InstallRun = &runtimes.InstallView{State: "done"}
-		}, "Installed with OpenAI's own installer.", "Try again"},
-		{"manual", func(s *runtimes.Status) { s.Installable = false }, "How to install", "Install Codex"},
+		{"missing", func(s *runtimes.Status) { s.Problem = new("Codex isn't on this device.") }, "How to install", "data-poll"},
+		{"found", func(s *runtimes.Status) { s.Program = new("/codex") }, "Use another program", "How to install"},
+		// Without the sandbox, it says why it can't run here, and offers nothing to do: no install, no program, no sign-in.
+		{"no sandbox", func(s *runtimes.Status) {
+			s.Sandboxed = false
+			s.Problem = new("Codex can't run here: the sandbox isn't verified.")
+		}, "Codex can't run here: the sandbox isn't verified.", "data-command"},
+		{"no sandbox, no link", func(s *runtimes.Status) {
+			s.Sandboxed = false
+			s.Problem = new("Codex can't run here: the sandbox isn't verified.")
+		}, "the sandbox isn't verified", "How to install"},
 		{"sign in", func(s *runtimes.Status) {
 			s.Program = new("/codex")
 			s.Version = new("1")

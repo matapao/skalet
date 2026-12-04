@@ -30,7 +30,7 @@ func TestAnAgentAsksANodeThatAnswersWithWhatItHolds(t *testing.T) {
 	if _, err := r.server.Apps.Install(t.Context(), askingFor(t, "reports", "codex"), false); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Apps: r.server.Apps, o: Options{TaskHome: t.TempDir()}}
+	s := &Server{Apps: r.server.Apps}
 	s.owner = &ownerTools{s: s}
 	o := s.owner
 	fns, err := o.turnFunctions("reports", functions(labelTask))
@@ -183,7 +183,7 @@ func TestATurnWithNoFolderHasNothingElse(t *testing.T) {
 	if _, err := r.server.Apps.Install(t.Context(), askingFor(t, "reports", "codex"), false); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Apps: r.server.Apps, Activity: r.server.Activity, o: Options{TaskHome: t.TempDir()}}
+	s := &Server{Apps: r.server.Apps, Activity: r.server.Activity}
 	s.owner = &ownerTools{s: s}
 	var forwarded engineTurn
 	s.o.executeTask = func(_ *Server, _ context.Context, _, _ string, body []byte, _ http.Header) (*http.Response, error) {
@@ -229,7 +229,7 @@ func TestAGraphTakesTheAppsOwnNames(t *testing.T) {
 	if _, err := r.server.Apps.Install(t.Context(), askingFor(t, "reports", "codex"), false); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Apps: r.server.Apps, o: Options{TaskHome: t.TempDir()}}
+	s := &Server{Apps: r.server.Apps}
 	s.owner = &ownerTools{s: s}
 	fns, err := s.owner.turnFunctions("reports", functions(labelTask))
 	if err != nil {

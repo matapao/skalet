@@ -24,9 +24,6 @@ func TestMain(m *testing.M) {
 }
 
 func claudeFixture(args []string) int {
-	if os.Getenv("ANTHROPIC_API_KEY")+os.Getenv("CODEX_HOME")+os.Getenv("SKALET_DATA") != "" {
-		return 9
-	}
 	state := filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "signed-in")
 	switch strings.Join(args, " ") {
 	case "--version":
@@ -53,9 +50,6 @@ func claudeFixture(args []string) int {
 }
 
 func codexFixture(args []string) int {
-	if os.Getenv("OPENAI_API_KEY")+os.Getenv("CLAUDE_CONFIG_DIR") != "" {
-		return 9
-	}
 	home := os.Getenv("CODEX_HOME")
 	switch strings.Join(args, " ") {
 	case "--version":

@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"skalet.app/skalet/internal/jsonrpc"
+	"skalet.app/skalet/internal/tasksandbox"
 )
 
 func TestSessionCapabilitiesBelongToOneLiveTurn(t *testing.T) {
@@ -72,7 +73,8 @@ func TestTemporaryViewsStayInTheCallingWindow(t *testing.T) {
 }
 
 func TestUnisolatedAccountsCannotLaunchAManagedHarness(t *testing.T) {
-	for _, s := range []*Server{{}, {o: Options{TaskHome: t.TempDir()}}} {
+	failed := &tasksandbox.Report{Backend: "macOS Seatbelt", Problem: "A sibling task was read."}
+	for _, s := range []*Server{{}, {taskCheck: failed}} {
 		for _, path := range []string{"/turns", "/turns/0123456789abcdef", "/runtimes"} {
 			response, err := s.engineRequest(t.Context(), http.MethodPost, path, nil, nil)
 			if response != nil {
@@ -101,10 +103,9 @@ func TestManagedTurnBindsNamedTaskAndRequestedTools(t *testing.T) {
 		return w
 	}
 	if initial := request(http.MethodGet, ""); initial.Code != 200 || !strings.Contains(initial.Body.String(), `"isolatedRunnerAvailable":false`) ||
-		!strings.Contains(initial.Body.String(), `"ready":{"codex":{"ready":false,"detail":"`+taskServiceRequired) {
+		!strings.Contains(initial.Body.String(), `"ready":{"codex":{"ready":false,"detail":"`+taskIsolationRequired) {
 		t.Fatal(initial.Code, initial.Body.String())
 	}
-	s.o = Options{TaskHome: t.TempDir()}
 	launch := `{"runtime":"codex","folder":"report:42","prompt":"work","tools":["` + heldTool + `"]}`
 	var turns int
 	var turn, token string
@@ -186,7 +187,7 @@ func TestAppTurnEndsWhenItsRequestEnds(t *testing.T) {
 	if _, err := m.Install(t.Context(), askingFor(t, "reports", "codex"), false); err != nil {
 		t.Fatal(err)
 	}
-	s := &Server{Apps: m, o: Options{TaskHome: t.TempDir()}}
+	s := &Server{Apps: m}
 	s.owner = &ownerTools{s: s}
 	started := make(chan [2]string, 1)
 	ended := make(chan struct{})

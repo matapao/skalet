@@ -56,7 +56,7 @@ func TestTaskGatewayBindsOneLiveTurnAndRejectsOtherTraffic(t *testing.T) {
 }
 
 func TestServiceReportsItsOwnBoundaryFailure(t *testing.T) {
-	s := &Server{o: Options{TaskHome: t.TempDir()}, taskCheck: &tasksandbox.Report{Backend: "native", Problem: "generation 3 could read a sibling task"}}
+	s := &Server{taskCheck: &tasksandbox.Report{Backend: "native", Problem: "generation 3 could read a sibling task"}}
 	w := httptest.NewRecorder()
 	s.taskIsolationStatus(w, httptest.NewRequestWithContext(t.Context(), "GET", "/api/task-isolation", nil))
 	if got := w.Body.String(); !strings.Contains(got, `"available":false`) || !strings.Contains(got, "generation 3") {

@@ -45,17 +45,7 @@ func (s *Server) openApps(ctx context.Context) error {
 	for _, path := range []string{"/v1/messages", "/v1/messages/count_tokens", "/v1/responses"} {
 		s.Launcher.HandleTokened("POST "+modelDoorPath+path, s.modelDoor)
 	}
-	if problem := s.taskRuntimeProblem(); problem == "" {
-		runtimes.Routes(s.Launcher.Handle, s.Runtimes)
-	} else {
-		unavailable := func(w http.ResponseWriter, _ *http.Request) {
-			web.ReplyError(w, web.Fail(http.StatusServiceUnavailable, problem))
-		}
-		s.Launcher.Handle("GET /api/runtimes", func(w http.ResponseWriter, r *http.Request) {
-			runtimes.ReplyList(w, r, []runtimes.Status{}, problem)
-		})
-		s.Launcher.Handle("/api/runtimes/", unavailable)
-	}
+	runtimes.Routes(s.Launcher.Handle, s.Runtimes)
 	s.Launcher.Handle("GET /api/sessions", func(w http.ResponseWriter, _ *http.Request) {
 		web.Reply(w, http.StatusOK, map[string]any{"sessions": s.Activity.Sessions()})
 	})

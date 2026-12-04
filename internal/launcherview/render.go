@@ -20,12 +20,6 @@ var views = template.Must(template.New("").Funcs(template.FuncMap{
 		b, err := json.MarshalIndent(v, "", "  ")
 		return string(b), err
 	},
-	"str": func(s *string) string {
-		if s == nil {
-			return ""
-		}
-		return *s
-	},
 	"truth": func(v *bool) bool { return v != nil && *v },
 }).ParseFS(files, "*.gohtml"))
 

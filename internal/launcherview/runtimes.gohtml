@@ -1,32 +1,23 @@
-{{define "runtimes"}}{{if .Problem}}<p>{{.Problem}}</p>{{else}}<ul class="runtimes">{{range .Runtimes}}{{template "runtime" .}}{{end}}</ul>{{end}}{{end}}
+{{define "runtimes"}}<ul class="runtimes">{{range .Runtimes}}{{template "runtime" .}}{{end}}</ul>{{end}}
 
 {{define "runtime"}}
-{{$waiting := and .SignIn (eq .SignIn.State "waiting")}}{{$running := and .InstallRun (eq .InstallRun.State "running")}}
-{{$offer := and (not .Program) .Installable (not $running)}}{{$retry := and $offer .InstallRun (eq .InstallRun.State "failed")}}
-<li id="runtime-{{.ID}}" data-runtime="{{.ID}}" {{if or $waiting $running}}data-poll{{end}}>
+{{$waiting := and .SignIn (eq .SignIn.State "waiting")}}
+<li id="runtime-{{.ID}}" data-runtime="{{.ID}}" {{if $waiting}}data-poll{{end}}>
 <div class="runtime-name"><strong>{{.Name}}</strong>
 {{if truth .SignedIn}}<span class="pill yes">Signed in.</span>
-{{else if $running}}<span class="pill">Installing…</span>
-{{else if and (not .Program) .Installable}}<span class="pill">Not installed.</span>
 {{else if .Problem}}<span class="problem">{{.Problem}}</span>
 {{else}}<span class="pill">{{if .SignedIn}}Not signed in.{{else}}Whether you are signed in is unknown.{{end}}</span>{{end}}</div>
 {{if .Program}}<p class="muted">{{with .Version}}{{.}} · {{end}}{{.Program}}</p>{{end}}
-<div class="row">
-{{if $offer}}<button type="button" class="primary" data-command="install">{{if $retry}}Try again{{else}}Install {{.Name}}{{end}}</button>{{end}}
+{{if .Sandboxed}}<div class="row">
 {{if and .Program .Version (not (truth .SignedIn)) (not $waiting)}}<button class="primary" data-command="sign-in">Sign in</button>
 {{if .Elsewhere}}<button data-command="elsewhere">Sign in from another device</button>{{end}}{{end}}
-{{if and (not .Program) (not $running)}}<a href="{{.Install}}" target="_blank" rel="noopener noreferrer" class="button">{{if $offer}}How to install it yourself{{else}}How to install{{end}}</a>{{end}}</div>
-{{if $running}}<p class="working" role="status"><span class="spinner" aria-hidden="true"></span>Installing…</p>
-{{else if $offer}}{{if $retry}}<p class="problem">{{with .InstallRun.Error}}{{.}}{{else}}The install didn't finish.{{end}}</p>
-{{with .InstallRun.Said}}{{if ne . (or (str $.InstallRun.Error) "The install didn't finish.")}}<details><summary>Details</summary><pre class="said">{{.}}</pre></details>{{end}}{{end}}{{end}}
-<p class="muted">Skalet runs {{.Maker}}'s own installer, as {{.Maker}} publishes it.</p>
-{{else if and .Program .InstallRun (eq .InstallRun.State "done")}}<p class="muted">Installed with {{.Maker}}'s own installer.</p>{{end}}
+{{if not .Program}}<a href="{{.Install}}" target="_blank" rel="noopener noreferrer" class="button">How to install</a>{{end}}</div>{{end}}
 {{with .SignIn}}{{if eq .State "failed"}}<p class="problem">{{with .Error}}{{.}}{{else}}The sign-in didn't finish.{{end}}</p>
 {{else if $waiting}}<div class="sign-in">{{if .URL}}<p>Sign in on <a href="{{.URL}}" target="_blank" rel="noopener noreferrer">its page</a>{{if .Elsewhere}}, from any device{{end}}.</p>{{else}}<p class="muted">Waiting for its page…</p>{{end}}
 {{with .UserCode}}<p>Enter this code there: <code class="one-time">{{.}}</code></p>{{end}}
 {{if .TakesCode}}<form class="row" data-command="code"><label for="code-{{$.ID}}">If the page shows a code, paste it here:</label><input id="code-{{$.ID}}" name="code" type="text" autocomplete="off" spellcheck="false"><button class="primary">Send</button></form>{{end}}
 <button data-command="cancel">Cancel</button></div>{{end}}{{end}}
-{{if not $running}}<details><summary>{{if .Program}}Use another program{{else}}Show Skalet where it is{{end}}</summary>
+{{if .Sandboxed}}<details><summary>{{if .Program}}Use another program{{else}}Show Skalet where it is{{end}}</summary>
 <form class="row" data-command="program"><label for="program-{{.ID}}">Its program:</label><input id="program-{{.ID}}" name="program" type="text" spellcheck="false" placeholder="/full/path/to/{{.ID}}"><button>Use</button></form>
 {{if .Chosen}}<button data-command="reset">Look for it again</button>{{end}}</details>{{end}}</li>
 {{end}}
