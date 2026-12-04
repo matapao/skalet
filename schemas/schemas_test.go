@@ -57,6 +57,10 @@ func TestExamples(t *testing.T) {
 		{"connection-update", `{"revision":"r1","api":{},"url":"https://mail.example"}`, false},
 		{"connection-bearer", `{"revision":"r1","bearer":"key-2"}`, true},
 		{"connection-bearer", `{"revision":"r1","bearer":"two words"}`, false},
+		{"folder-remove", `{"folder":"report:7"}`, true},
+		{"folder-remove", `{"folder":"../report:7"}`, false},
+		{"folder-remove", `{"folder":"report:7","path":"."}`, false},
+		{"folder-remove", `{"folder":null}`, false},
 	}
 	for _, c := range cases {
 		_, err := Parse(c.schema, []byte(c.value))

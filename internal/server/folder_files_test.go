@@ -1,11 +1,14 @@
 package server
 
 import (
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
+	"skalet.app/skalet/internal/held"
 	"skalet.app/skalet/internal/tasksandbox"
 )
 
@@ -62,6 +65,55 @@ func TestAppAsksForItsTaskFilesByTaskOperationAndPathOnly(t *testing.T) {
 	app = "plain"
 	if code := ask(http.MethodPost, write); code != http.StatusForbidden {
 		t.Fatal("an app that names no runtime made a task folder", code)
+	}
+}
+
+// An app's page removes one of its named folders by its name alone, with DELETE on its own front, when its manifest
+// names a runtime: anything else in the request is refused, as is a folder it hasn't, and its held calls stay with
+// what it has. Removing the folder, waiting for a turn ending there and refusing a live one are tasksandbox's (its
+// tests); fronts refuse the request from other origins (front's).
+func TestAppRemovesItsNamedFolderByNameOnly(t *testing.T) {
+	f := newHeldFixture(t)
+	s := f.s
+	api := map[string]http.Handler{}
+	for _, app := range []string{"reports", "plain"} {
+		runtimes := []string{}
+		if app == "reports" {
+			runtimes = []string{"codex"}
+		}
+		a, err := s.Apps.Install(t.Context(), askingFor(t, app, runtimes...), false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		api[app] = s.browserAPI(a)
+	}
+	remove := func(app, query string) (int, string) {
+		w := httptest.NewRecorder()
+		api[app].ServeHTTP(w, httptest.NewRequestWithContext(t.Context(), http.MethodDelete, "/.skalet/host/session?"+query, nil))
+		return w.Code, w.Body.String()
+	}
+	if code, _ := remove("reports", "folder=report:7"); code != http.StatusServiceUnavailable {
+		t.Fatal("a folder removed without a task runner", code)
+	}
+	s.taskRunner = &tasksandbox.Runner{}
+	for _, query := range []string{"", "folder=", "folder=../report:7", "folder=report:7&folder=report:8", "folder=report:7&path=.",
+		"folder=report:7&op=list&path=."} {
+		if code, _ := remove("reports", query); code != http.StatusBadRequest {
+			t.Fatalf("%q: %d", query, code)
+		}
+	}
+	kept, err := s.Held.Hold(held.Call{App: "reports", Folder: "report:7", Tool: heldTool, Arguments: json.RawMessage(`{}`)}, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code, body := remove("reports", "folder=report:7"); code != http.StatusNotFound || !strings.Contains(body, "This app has no folder by that name.") {
+		t.Fatal("a folder the app hasn't", code, body)
+	}
+	if _, ok := s.Held.Get(kept.ID); !ok {
+		t.Fatal("a folder that wasn't removed took its held calls")
+	}
+	if code, _ := remove("plain", "folder=report:7"); code != http.StatusForbidden {
+		t.Fatal("an app that names no runtime removed a folder", code)
 	}
 }
 

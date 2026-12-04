@@ -14,6 +14,7 @@ func (s *Server) browserAPI(a *apps.App) http.Handler {
 	mux.HandleFunc("GET /.skalet/host/browser.js", func(w http.ResponseWriter, r *http.Request) { webui.Serve(w, r, "browser.js") })
 	mux.HandleFunc("GET /.skalet/host/session", func(w http.ResponseWriter, r *http.Request) { s.appSessionFor(w, r, a.ID()) })
 	mux.HandleFunc("POST /.skalet/host/session", func(w http.ResponseWriter, r *http.Request) { s.appSessionFor(w, r, a.ID()) })
+	mux.HandleFunc("DELETE /.skalet/host/session", func(w http.ResponseWriter, r *http.Request) { s.appSessionFor(w, r, a.ID()) })
 	mux.HandleFunc("POST /.skalet/host/session/answer", func(w http.ResponseWriter, r *http.Request) { s.answerFunction(w, r, a.ID()) })
 	mux.HandleFunc("GET /.skalet/host/connectors", func(w http.ResponseWriter, r *http.Request) { s.listAppConnectorTools(w, r, a.ID()) })
 	mux.HandleFunc("POST /.skalet/host/connectors", func(w http.ResponseWriter, r *http.Request) { s.readConnectorCall(w, r, a.ID()) })

@@ -214,6 +214,9 @@ function sessionClient(url) {
     if (!response.ok) throw new Error(await refusal(response, "The session could not start."));
     return response;
   }
+  async function folderRefused(response, fallback) {
+    return Object.assign(new Error(await refusal(response, fallback)), { status: response.status });
+  }
   return {
     async sessionInfo(signal) {
       const response = await call(signal ? { signal } : {});
@@ -226,11 +229,15 @@ function sessionClient(url) {
         ...changes ? { method: "POST", body: body ?? "" } : {},
         ...signal ? { signal } : {}
       });
-      if (!response.ok)
-        throw Object.assign(new Error(await refusal(response, "Skalet could not reach the folder.")), {
-          status: response.status
-        });
+      if (!response.ok) throw await folderRefused(response, "Skalet could not reach the folder.");
       return response;
+    },
+    async removeFolder(folder, signal) {
+      const response = await hostFetch(url + "?" + new URLSearchParams({ folder }).toString(), {
+        method: "DELETE",
+        ...signal ? { signal } : {}
+      });
+      if (!response.ok) throw await folderRefused(response, "Skalet could not remove the folder.");
     },
     async runSession(request, signal, onSession) {
       const { functions, onEvent, ...rest } = request;
@@ -305,7 +312,7 @@ function sessionClient(url) {
 var host = "/.skalet/host";
 var connectors = connectorClient(host + "/connectors");
 var connections = connectionClient(host + "/connections");
-var { sessionInfo, runSession, folderFiles } = sessionClient(host + "/session");
+var { sessionInfo, runSession, folderFiles, removeFolder } = sessionClient(host + "/session");
 var resources = resourceClient(host + "/resources");
 var held = heldClient(host + "/held");
 function revisionOf(response) {
@@ -340,6 +347,7 @@ export {
   held,
   listeners,
   loadState,
+  removeFolder,
   resources,
   runSession,
   saveState,

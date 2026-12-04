@@ -1,12 +1,14 @@
 package server
 
 import (
+	"errors"
 	"net/http"
 	"os"
 
 	"skalet.app/skalet/internal/resource"
 	"skalet.app/skalet/internal/tasksandbox"
 	"skalet.app/skalet/internal/web"
+	"skalet.app/skalet/schemas"
 )
 
 // folderFiles lets an app's page reach its own named folders, for what their runtimes wrote and what the page puts there
@@ -58,4 +60,45 @@ func (s *Server) folderFiles(w http.ResponseWriter, r *http.Request, app string)
 		return
 	}
 	resource.ServeChange(w, root, op, name, r.Body)
+}
+
+// removeFolder removes one of an app's named folders outright, at its page's request: DELETE
+// /.skalet/host/session?folder=NAME (schemas/folder-remove), answered 204. All Skalet keeps for it goes with it: its
+// files, its sessions, which no turn resumes after (tasksandbox.RemoveFolder), and its held calls. A turn ending there
+// is waited for, a few seconds at most; one whose request still goes refuses it, 409, as one that hasn't ended by then.
+// Grants are a turn's own, and go with it.
+func (s *Server) removeFolder(w http.ResponseWriter, r *http.Request, app string) {
+	query := map[string]any{}
+	for name, values := range r.URL.Query() {
+		query[name] = values[0]
+		if len(values) != 1 {
+			query[name] = nil
+		}
+	}
+	if schemas.Check("folder-remove", query) != nil {
+		web.ReplyError(w, web.Fail(http.StatusBadRequest, "Name the folder to remove, once, and nothing else."))
+		return
+	}
+	if s.taskRunner == nil {
+		web.ReplyError(w, web.Fail(http.StatusServiceUnavailable, taskIsolationRequired))
+		return
+	}
+	folder := r.URL.Query().Get("folder")
+	err := s.taskRunner.RemoveFolder(r.Context(), app, folder)
+	switch {
+	case errors.Is(err, tasksandbox.ErrUnknownSession):
+		web.ReplyError(w, web.Fail(http.StatusNotFound, "This app has no folder by that name."))
+		return
+	case errors.Is(err, tasksandbox.ErrWorkspaceBusy):
+		web.ReplyError(w, web.Fail(http.StatusConflict, "A turn is running in this folder: stop it first."))
+		return
+	case err != nil:
+		web.ReplyError(w, web.Fail(http.StatusInternalServerError, "Skalet could not remove the whole folder: remove it again."))
+		return
+	}
+	if s.Held != nil && s.Held.Forget(app, folder) != nil {
+		web.ReplyError(w, web.Fail(http.StatusInternalServerError, "Skalet removed the folder, but not all its held calls."))
+		return
+	}
+	w.WriteHeader(http.StatusNoContent)
 }

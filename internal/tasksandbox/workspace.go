@@ -31,6 +31,7 @@ type Workspace struct {
 	bound, records, scope string
 	lock                  *os.File
 	unboundDir            string
+	free                  func() // lets the folder go, for RemoveFolder (holding)
 }
 
 func uuid() string {
@@ -119,6 +120,11 @@ func (r *Runner) openWorkspace(ctx context.Context, app, runtime, key, session s
 		return nil, ErrWorkspaceBusy
 	}
 	w.lock = lock
+	w.free = r.holding(ctx, w.Folder, runtime != "") // a page making the folder has no runtime, and holds it a moment
+	if key != "" && !names(records, app, key, w.Folder) {
+		w.Close() // RemoveFolder took the name away, with its folder, before the folder's lock was taken here
+		return nil, ErrUnknownSession
+	}
 	if err := w.prepare(ctx, root, owner); err != nil {
 		w.Close()
 		return nil, err
@@ -157,9 +163,20 @@ func (w *Workspace) prepare(ctx context.Context, root string, owner workspaceOwn
 	return nil
 }
 
+// namedRecord is the record that names the folder of app's key.
+func namedRecord(app, key string) string {
+	pair, _ := json.Marshal([]string{app, key})
+	return "named-" + digest(string(pair))
+}
+
+// names says whether app's key names folder now.
+func names(records, app, key, folder string) bool {
+	named, err := os.ReadFile(filepath.Join(records, namedRecord(app, key))) // #nosec G304 -- private service records are addressed by validated UUIDs or hashes.
+	return err == nil && string(named) == folder
+}
+
 func namedFolder(records string, owner workspaceOwner, create bool) (string, error) {
-	pair, _ := json.Marshal([]string{owner.App, owner.Key})
-	name := "named-" + digest(string(pair))
+	name := namedRecord(owner.App, owner.Key)
 	lock, err := lockWorkspace(filepath.Join(records, name+".lock"))
 	if err != nil {
 		return "", ErrWorkspaceBusy // another turn is opening the same named folder
@@ -181,6 +198,34 @@ func namedFolder(records string, owner workspaceOwner, create bool) (string, err
 		return "", err
 	}
 	return folder, nil
+}
+
+// holder is a workspace's hold on its folder: a turn's, while the turn's request (ctx) goes, or a page's, making the
+// folder, a moment. free is closed once the workspace lets the folder go.
+type holder struct {
+	ctx  context.Context
+	turn bool
+	free chan struct{}
+}
+
+// holding records that a workspace holds folder, for RemoveFolder to wait for one that is ending, and answers what lets
+// it go.
+func (r *Runner) holding(ctx context.Context, folder string, turn bool) func() {
+	h := &holder{ctx: ctx, turn: turn, free: make(chan struct{})}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.open == nil {
+		r.open = map[string]*holder{}
+	}
+	r.open[folder] = h
+	return func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.open[folder] == h {
+			delete(r.open, folder)
+		}
+		close(h.free)
+	}
 }
 
 // ownSession ends the record of a session on its runtime's own sign-in.
@@ -213,4 +258,5 @@ func (w *Workspace) Close() {
 	}
 	_ = w.lock.Close()
 	w.lock = nil
+	w.free()
 }

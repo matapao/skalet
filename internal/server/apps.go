@@ -92,7 +92,7 @@ func (s *Server) appChanged(id string, removed bool) {
 	if removed {
 		_ = s.Settings.Forget(id) // its suggestions' choice; a fresh install of it starts on
 		if s.Held != nil {
-			_ = s.Held.Forget(id) // nobody is left to show them to; an update keeps them
+			_ = s.Held.Forget(id, "") // nobody is left to show them to; an update keeps them
 		}
 		if s.Connectors != nil {
 			_ = s.Connectors.Forget(context.Background(), id) // an app's own connections are its alone; a fresh install adds its own

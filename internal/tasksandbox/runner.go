@@ -12,13 +12,18 @@ import (
 	"runtime"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"skalet.app/skalet/internal/device"
 )
 
 // Runner exists only in a service whose native boundary passed its local checks.
-type Runner struct{ home string }
+type Runner struct {
+	home string
+	mu   sync.Mutex
+	open map[string]*holder // the folders its workspaces hold now, by folder (holding)
+}
 
 // Open is called after serve checks the service token, group membership and OS home.
 func Open(ctx context.Context, home string) (*Runner, Report) {

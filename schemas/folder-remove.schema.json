@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/folder-remove.json",
+  "title": "The query of an app's page removing one of its named folders outright (DELETE /.skalet/host/session): the folder, once, and nothing else",
+  "type": "object",
+  "properties": {
+    "folder": {
+      "description": "The folder, by the app's name for it, as its turns name it.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$"
+    }
+  },
+  "required": ["folder"],
+  "additionalProperties": false
+}

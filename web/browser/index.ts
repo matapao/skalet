@@ -9,7 +9,7 @@ import { sessionClient } from './session.ts';
 const host = '/.skalet/host';
 export const connectors = connectorClient(host + '/connectors');
 export const connections = connectionClient(host + '/connections');
-export const { sessionInfo, runSession, folderFiles } = sessionClient(host + '/session');
+export const { sessionInfo, runSession, folderFiles, removeFolder } = sessionClient(host + '/session');
 export const resources = resourceClient(host + '/resources');
 export const held = heldClient(host + '/held');
 

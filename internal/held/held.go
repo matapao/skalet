@@ -104,6 +104,8 @@ type Store struct {
 	calls map[string]*Call
 	// changed is closed, and replaced, at every change: what Wait watches.
 	changed chan struct{}
+	// forgotten are the calls Forget found out, which their outcomes remove.
+	forgotten map[string]bool
 }
 
 // Open reads the held calls in dir. Any attempt still recorded is uncertain from now on, and written so before the
@@ -143,9 +145,14 @@ func (s *Store) write(c *Call) error {
 	if err := files.WriteJSON(filepath.Join(s.dir, c.ID+".json"), c); err != nil {
 		return err
 	}
+	s.wake()
+	return nil
+}
+
+// wake tells Wait something changed. The caller holds s.mu.
+func (s *Store) wake() {
 	close(s.changed)
 	s.changed = make(chan struct{})
-	return nil
 }
 
 // Wait is call id once its decision has an outcome (declined, sent, not sent or uncertain), or as it is when ctx ends
@@ -335,6 +342,15 @@ func (s *Store) Delivered(id, attempt string, o Outcome, result json.RawMessage,
 	default:
 		next.Status, next.EndedAt = Uncertain, nil
 	}
+	if s.forgotten[id] {
+		if err := os.Remove(filepath.Join(s.dir, id+".json")); err != nil {
+			return *held, err
+		}
+		delete(s.forgotten, id)
+		delete(s.calls, id)
+		s.wake()
+		return next, nil
+	}
 	if err := s.write(&next); err != nil {
 		return *held, err
 	}
@@ -369,14 +385,21 @@ func (s *Store) Settle(id string, arrived bool, now time.Time) (Call, error) {
 	return next, nil
 }
 
-// Forget removes every call of app's that is not out: an app that is gone has nobody to show them to. A call still
-// sending stays until its outcome, and goes at the next Forget.
-func (s *Store) Forget(app string) error {
+// Forget removes app's calls, of every folder or of folder alone: an app that is gone, or a folder it removed, has
+// nobody to show them to. A call still sending stays until its outcome, which removes it.
+func (s *Store) Forget(app, folder string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	var failed error
 	for id, c := range s.calls {
-		if c.App != app || c.Status == Sending {
+		if c.App != app || (folder != "" && c.Folder != folder) {
+			continue
+		}
+		if c.Status == Sending {
+			if s.forgotten == nil {
+				s.forgotten = map[string]bool{}
+			}
+			s.forgotten[id] = true
 			continue
 		}
 		if err := os.Remove(filepath.Join(s.dir, id+".json")); err != nil && !errors.Is(err, os.ErrNotExist) {
@@ -385,6 +408,7 @@ func (s *Store) Forget(app string) error {
 		}
 		delete(s.calls, id)
 	}
+	s.wake() // a turn waiting for one hears it is gone
 	return failed
 }
 

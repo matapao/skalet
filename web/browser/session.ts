@@ -119,10 +119,19 @@ type FolderOperation = 'list' | 'read' | 'write' | 'mkdir';
  * Rejects with Skalet's reason when it refused, or found nothing.
  */
 type FolderFiles = (folder: string, op: FolderOperation, path: string, body?: BodyInit, signal?: AbortSignal) => Promise<Response>;
+/**
+ * Removes a named folder outright (`folder` as its turns name it), with all Skalet keeps for it: its files, its
+ * sessions, which no turn resumes after, and its held calls. Nothing is kept. A turn there that is stopping (its
+ * `runSession` aborted) is waited for, five seconds at most; one still going refuses it (409), as one that hasn't
+ * stopped by then. Resolves once the folder is gone; rejects with Skalet's reason and its `status`: 404 for a folder
+ * the app hasn't.
+ */
+type RemoveFolder = (folder: string, signal?: AbortSignal) => Promise<void>;
 type SessionGateway = {
   runSession: RunSession;
   sessionInfo: (signal?: AbortSignal) => Promise<SessionInfo>;
   folderFiles: FolderFiles;
+  removeFolder: RemoveFolder;
 };
 
 /** Called on the app's front. Aborting consumption also cancels the runtime's turn. */
@@ -132,6 +141,10 @@ export function sessionClient(url: string): SessionGateway {
     const response = await hostFetch(url, { ...init, headers });
     if (!response.ok) throw new Error(await refusal(response, 'The session could not start.'));
     return response;
+  }
+  // A folder's request Skalet refused, in its words, with its status.
+  async function folderRefused(response: Response, fallback: string) {
+    return Object.assign(new Error(await refusal(response, fallback)), { status: response.status });
   }
   return {
     async sessionInfo(signal) {
@@ -145,11 +158,15 @@ export function sessionClient(url: string): SessionGateway {
         ...(changes ? { method: 'POST', body: body ?? '' } : {}),
         ...(signal ? { signal } : {}),
       });
-      if (!response.ok)
-        throw Object.assign(new Error(await refusal(response, 'Skalet could not reach the folder.')), {
-          status: response.status,
-        });
+      if (!response.ok) throw await folderRefused(response, 'Skalet could not reach the folder.');
       return response;
+    },
+    async removeFolder(folder, signal) {
+      const response = await hostFetch(url + '?' + new URLSearchParams({ folder }).toString(), {
+        method: 'DELETE',
+        ...(signal ? { signal } : {}),
+      });
+      if (!response.ok) throw await folderRefused(response, 'Skalet could not remove the folder.');
     },
     async runSession(request, signal, onSession) {
       const { functions, onEvent, ...rest } = request;

@@ -14,11 +14,16 @@ import (
 )
 
 // appSessionFor answers an app's page (browser_api.go), when its manifest names a runtime: its runtimes and the tools a
-// turn may ask for, a turn of its own, or its folders' files. Only the engine ever sees provider credentials.
+// turn may ask for, a turn of its own, its folders' files, or a folder's removal. Only the engine ever sees provider
+// credentials.
 func (s *Server) appSessionFor(w http.ResponseWriter, r *http.Request, id string) {
 	a, err := s.Apps.Get(id)
 	if err != nil || len(a.Manifest.Runtimes) == 0 {
 		web.ReplyError(w, web.Fail(http.StatusForbidden, "This app has no managed runtimes."))
+		return
+	}
+	if r.Method == http.MethodDelete {
+		s.removeFolder(w, r, id)
 		return
 	}
 	if r.URL.Query().Has("op") {

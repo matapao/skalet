@@ -202,7 +202,7 @@ func TestAnAppsHeldCalls(t *testing.T) {
 	if _, _, err := s.Decide(out.ID, true, nil, at); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Forget("other"); err != nil {
+	if err := s.Forget("other", ""); err != nil {
 		t.Fatal(err)
 	}
 	if list := s.List("other", ""); len(list) != 1 || list[0].ID != out.ID {
@@ -329,5 +329,51 @@ func TestHeldCallsRefuseWhatTheyCannotKeep(t *testing.T) {
 		if _, _, err := s.Decide(id, true, nil, at); !errors.Is(err, ErrUnknown) {
 			t.Fatal(err)
 		}
+	}
+}
+
+// A folder the app removed takes its calls with it, whatever became of them: one still out goes once its outcome
+// comes, which the person who approved it hears. The app's other folders' calls, and another app's in a folder of the
+// same name, stay.
+func TestARemovedFolderTakesItsCalls(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "held")
+	s := open(t, dir)
+	hold := func(app, folder string) Call {
+		c, err := s.Hold(sample(app, folder), at)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c
+	}
+	hold("notes", "report:7")
+	declined, out := hold("notes", "report:7"), hold("notes", "report:7")
+	if _, _, err := s.Decide(declined.ID, false, nil, at); err != nil {
+		t.Fatal(err)
+	}
+	out, _, err := s.Decide(out.ID, true, nil, at)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hold("notes", "report:8")
+	hold("other", "report:7")
+	if err := s.Forget("notes", "report:7"); err != nil {
+		t.Fatal(err)
+	}
+	if list := s.List("notes", "report:7"); len(list) != 1 || list[0].ID != out.ID {
+		t.Fatal("forgot a call still out, or kept one that wasn't", list)
+	}
+	done, err := s.Delivered(out.ID, out.Attempt, Answered, json.RawMessage(`{"ok":true}`), at)
+	if err != nil || done.Status != Sent {
+		t.Fatal("the approver didn't hear the outcome", done.Status, err)
+	}
+	if _, ok := s.Get(out.ID); ok {
+		t.Fatal("a forgotten call stayed after its outcome")
+	}
+	if _, err := os.Stat(filepath.Join(dir, out.ID+".json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatal("a forgotten call stayed on disk", err)
+	}
+	again := open(t, dir)
+	if len(again.List("notes", "report:7")) != 0 || len(again.List("notes", "report:8")) != 1 || len(again.List("other", "report:7")) != 1 {
+		t.Fatal("the folder's calls stayed, or others went", again.List("", ""))
 	}
 }

@@ -1,6 +1,6 @@
 import assert from '../testing/assert.ts';
 import test from '../testing/runner.ts';
-import { connectors, held, listeners, loadState, resources, runSession, saveState, sessionInfo, folderFiles } from './index.ts';
+import { connectors, held, listeners, loadState, resources, runSession, saveState, sessionInfo, folderFiles, removeFolder } from './index.ts';
 
 test('the browser uses its own listener for state, connectors and sessions, with its frame’s secret', async (t) => {
   const requests: string[] = [];
@@ -110,6 +110,36 @@ test('the page reads and writes its named folders through its own listener, and 
     ],
   );
   assert.ok(sent[3]?.init.body instanceof Blob);
+});
+
+test('the page removes a named folder by its name alone, with its frame’s secret, and hears why Skalet would not', async (t) => {
+  const sent: string[] = [];
+  sessionStorage.setItem('skalet-frame', 'FRAMESECRET');
+  t.after(() => sessionStorage.removeItem('skalet-frame'));
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit = {}) => {
+    sent.push((init.method ?? 'GET') + ' ' + url);
+    const headers = new Headers(init.headers);
+    assert.equal(headers.get('x-skalet-frame'), 'FRAMESECRET');
+    assert.equal(headers.has('authorization'), false);
+    assert.equal(init.redirect, 'error');
+    assert.equal(init.body, undefined);
+    if (url.endsWith('running')) return Response.json({ error: 'A turn is running in this folder: stop it first.' }, { status: 409 });
+    if (url.endsWith('gone')) return Response.json({ error: 'This app has no folder by that name.' }, { status: 404 });
+    if (url.endsWith('broken')) return new Response(null, { status: 500 });
+    return new Response(null, { status: 204 });
+  });
+  const refused = (status: number, reason: RegExp) => (error: unknown) =>
+    error instanceof Error && reason.test(error.message) && Reflect.get(error, 'status') === status;
+  assert.equal(await removeFolder('report:7'), undefined);
+  await assert.rejects(removeFolder('running'), refused(409, /stop it first/));
+  await assert.rejects(removeFolder('gone'), refused(404, /no folder by that name/));
+  await assert.rejects(removeFolder('broken'), refused(500, /could not remove the folder/));
+  assert.deepEqual(sent, [
+    'DELETE /.skalet/host/session?folder=report%3A7',
+    'DELETE /.skalet/host/session?folder=running',
+    'DELETE /.skalet/host/session?folder=gone',
+    'DELETE /.skalet/host/session?folder=broken',
+  ]);
 });
 
 test('a page hears its turn’s session before the turn ends, and sends its own instructions and graph', async (t) => {
