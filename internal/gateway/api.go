@@ -35,7 +35,7 @@ var errNotSent = errors.New("the call never left Skalet")
 
 func notSent(err error) error { return fmt.Errorf("%w: %w", errNotSent, err) }
 
-var apiHTTP = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var apiHTTP = &http.Client{Transport: reach{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // API is the api connector's transport: its catalog is its description's operations, and each call one HTTP request
 // to its API, which it makes from the description alone.

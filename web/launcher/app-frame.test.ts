@@ -1,6 +1,6 @@
 import assert from '../testing/assert.ts';
 import { test } from '../testing/runner.ts';
-import { siblingListeners } from './app-frame.ts';
+import { appFrame, siblingListeners } from './app-frame.ts';
 
 const app = {
   id: 'desk',
@@ -28,4 +28,17 @@ test("opening an app authorizes its other owner listeners that serve, never its 
     ['main'],
   );
   assert.deepEqual(siblingListeners({ ...app, listeners: [app.listeners[0]] }, 'main'), []);
+});
+
+test('an app’s frame lets its page open a tab of its own, such as a provider’s sign-in, and nothing more', () => {
+  const frame = appFrame('http://127.0.0.1:4999', 'http://127.0.0.1:4999/') as HTMLIFrameElement;
+  assert.deepEqual([...frame.sandbox].sort(), [
+    'allow-downloads',
+    'allow-forms',
+    'allow-modals',
+    'allow-popups',
+    'allow-popups-to-escape-sandbox',
+    'allow-same-origin',
+    'allow-scripts',
+  ]);
 });

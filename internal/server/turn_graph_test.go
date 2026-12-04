@@ -16,7 +16,7 @@ func TestAnAppsTurnArrangesItsTools(t *testing.T) {
 	f := newHeldFixture(t)
 	app := f.app.ID()
 	o := f.s.owner
-	grants, err := o.selectTools("report:7", []string{heldTool})
+	grants, err := o.selectTools(app, "report:7", []string{heldTool})
 	if err != nil {
 		t.Fatal(err)
 	}

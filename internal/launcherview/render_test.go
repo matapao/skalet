@@ -76,7 +76,21 @@ func TestAppAndConnectorPanelsEscapeExternalMetadata(t *testing.T) {
 		URL:   "https://connector.example",
 		Tools: []gateway.Tool{{Name: "search", Description: "<em>text</em>", Input: []byte(`{"type":"object"}`)}}}
 	body := rendered(t, "connectors", []gateway.Entry{e})
-	if strings.Contains(body, "<em>") || !strings.Contains(body, "Signed in with token") || !strings.Contains(body, "&lt;em&gt;") {
+	if strings.Contains(body, "<em>") || !strings.Contains(body, "Signed in with token") || !strings.Contains(body, "&lt;em&gt;") ||
+		strings.Contains(body, "Added by") {
+		t.Fatal(body)
+	}
+}
+
+// An app's connection shows whose it is, the owner's own rule for each tool, with the app's where it is stricter, and
+// an off the owner gave it.
+func TestAnAppsConnectionShowsTheOwnersWord(t *testing.T) {
+	e := gateway.Entry{ID: "work-mail", App: "notes", OwnerOff: true, Rules: map[string]string{"read": "off"}, AppRules: map[string]string{"send": "ask"},
+		Tools: []gateway.Tool{{Name: "send", Input: []byte(`{"type":"object"}`)}, {Name: "read", Input: []byte(`{"type":"object"}`)}}}
+	body := rendered(t, "connectors", []gateway.Entry{e})
+	send, read, _ := strings.Cut(body, `data-tool="read"`)
+	if !strings.Contains(body, "Added by notes") || !strings.Contains(body, "Off, by you") || !strings.Contains(send, `<option value="on" selected>`) ||
+		!strings.Contains(send, "notes asks first") || !strings.Contains(read, `<option value="off" selected>`) || strings.Contains(read, "notes") {
 		t.Fatal(body)
 	}
 }

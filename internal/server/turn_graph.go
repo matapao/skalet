@@ -26,7 +26,7 @@ func (o *ownerTools) turnGraph(app string, raw json.RawMessage, grants map[strin
 	}
 	list := o.turnList(app, &turnAccess{app: app, grants: grants, functions: functions})
 	ownNames(app, &g, list)
-	g.ToolPrefix, g.Readable = app+"__", o.s.turnReadable(g)
+	g.ToolPrefix, g.Readable = app+"__", o.s.turnReadable(app, g)
 	c, err := toolgraph.Compile(g, list)
 	if err != nil {
 		return nil, web.Fail(http.StatusBadRequest, err.Error())
@@ -51,7 +51,7 @@ func (o *ownerTools) turnGraph(app string, raw json.RawMessage, grants map[strin
 // turnList is what a turn's agents may call now: Skalet's own tools in its own turns, its grants' tools, and its
 // functions.
 func (o *ownerTools) turnList(app string, access *turnAccess) []map[string]any {
-	list := o.listedTools(access.grants)
+	list := o.listedTools(access.app, access.grants)
 	if app == "" && access.grants == nil {
 		list = append(o.list(), list...)
 	}

@@ -65,6 +65,7 @@ func (l *loopback) close() {
 // loopback port of its own (redirectPort), to a listener there that serves this one sign-in's /callback alone: on
 // 127.0.0.1, or for localhost (redirectHost) on 127.0.0.1 and ::1, either one enough.
 func (s *Store) SignIn(ctx context.Context, id, expected, callback string) (string, error) {
+	ctx = s.reachOf(ctx, id)
 	s.mu.Lock()
 	r, ok := s.records[id]
 	s.mu.Unlock()
@@ -251,6 +252,7 @@ func (s *Store) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer p.release(r.Context())
+	ctx := s.reachOf(r.Context(), p.id)
 	if p.mcp != nil {
 		if err := p.mcp.issuer(values); err != nil {
 			page(w, http.StatusBadRequest, "Skalet did not complete the sign-in: "+err.Error()+". Sign in again from Skalet's Settings.")
@@ -261,7 +263,7 @@ func (s *Store) Callback(w http.ResponseWriter, r *http.Request) {
 		page(w, http.StatusBadRequest, "The sign-in was not completed. Sign in again from Skalet's Settings.")
 		return
 	}
-	if err := s.finish(r.Context(), p, values.Get("code")); err != nil {
+	if err := s.finish(ctx, p, values.Get("code")); err != nil {
 		page(w, http.StatusBadGateway, "Skalet could not complete the sign-in: "+err.Error()+".")
 		return
 	}

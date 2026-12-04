@@ -32,10 +32,12 @@ type Manifest struct {
 	Listeners   map[string]Listener `json:"listeners"`
 	Open        string              `json:"open,omitempty"`
 	Door        bool                `json:"door,omitempty"`
-	Runtimes    []string            `json:"runtimes,omitempty"`
-	Spaces      *Spaces             `json:"spaces,omitempty"`
-	Skills      []string            `json:"skills,omitempty"`
-	BasedOn     *BasedOn            `json:"basedOn,omitempty"`
+	// Connections says the app's pages add and configure connections of its own, its alone to use (gateway/owners.go).
+	Connections bool     `json:"connections,omitempty"`
+	Runtimes    []string `json:"runtimes,omitempty"`
+	Spaces      *Spaces  `json:"spaces,omitempty"`
+	Skills      []string `json:"skills,omitempty"`
+	BasedOn     *BasedOn `json:"basedOn,omitempty"`
 }
 
 // Requires is the lowest Skalet the app runs on.

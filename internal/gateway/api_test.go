@@ -161,7 +161,7 @@ func added(t *testing.T, account paths.Account, description string, values map[s
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	e, err := s.Add(t.Context(), Definition{ID: "ledger", Kind: "api", API: json.RawMessage(description)}, "")
+	e, err := s.Add(t.Context(), "", Definition{ID: "ledger", Kind: "api", API: json.RawMessage(description)}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

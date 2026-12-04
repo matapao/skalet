@@ -34,7 +34,7 @@ func TestATurnsPageHearsEachConnectorCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	row, err := store.Add(t.Context(), gateway.Definition{ID: "mail", Kind: "http", URL: "https://example.invalid/mail"}, "")
+	row, err := store.Add(t.Context(), "", gateway.Definition{ID: "mail", Kind: "http", URL: "https://example.invalid/mail"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -42,7 +42,7 @@ func TestATurnsPageHearsEachConnectorCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.s.Connectors = store
-	grants, err := f.s.owner.selectTools("report:7", []string{heldTool})
+	grants, err := f.s.owner.selectTools(f.app.ID(), "report:7", []string{heldTool})
 	if err != nil {
 		t.Fatal(err)
 	}

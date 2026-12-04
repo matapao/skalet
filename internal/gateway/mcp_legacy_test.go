@@ -175,7 +175,7 @@ func TestAnOlderServerIsInitializedAndAskedOnItsStream(t *testing.T) {
 			}
 			defer s.Close()
 			kind := map[bool]string{false: "http", true: "sse"}[sse]
-			added, err := s.Add(t.Context(), Definition{ID: "notes", Kind: kind, URL: server.URL}, "")
+			added, err := s.Add(t.Context(), "", Definition{ID: "notes", Kind: kind, URL: server.URL}, "")
 			if err != nil {
 				t.Fatal(err)
 			}

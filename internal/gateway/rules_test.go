@@ -21,7 +21,7 @@ func TestTheOwnersRuleForEachTool(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	e, err := s.Add(t.Context(), Definition{ID: "mail", Kind: "http", URL: "https://mail.example/mcp"}, "")
+	e, err := s.Add(t.Context(), "", Definition{ID: "mail", Kind: "http", URL: "https://mail.example/mcp"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

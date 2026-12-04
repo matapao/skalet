@@ -53,7 +53,7 @@ type apiToken struct {
 	Until   time.Time `json:"until"`
 }
 
-var tokenHTTP = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+var tokenHTTP = &http.Client{Transport: reach{}, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 
 // wellFormed is a credential a header can carry: within tokenMax, with no control character.
 func wellFormed(token string) bool {
@@ -360,6 +360,7 @@ func (e refusal) Error() string {
 // revoke tells the provider that a token Skalet held is no longer wanted (RFC 7009), where the description says; one
 // that doesn't answer leaves the token to lapse.
 func (r *saved) revoke(ctx context.Context) {
+	ctx = forApp(ctx, r.App)
 	if r.Kind != "api" {
 		r.revokeMCP(ctx)
 		return

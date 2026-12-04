@@ -1,5 +1,6 @@
 // Browser entry point for an app's pages, on its owner listeners.
 import { hostFetch } from './host.ts';
+import { connectionClient } from './connections.ts';
 import { connectorClient } from './connectors.ts';
 import { heldClient } from './held.ts';
 import { resourceClient } from './resources.ts';
@@ -7,6 +8,7 @@ import { sessionClient } from './session.ts';
 
 const host = '/.skalet/host';
 export const connectors = connectorClient(host + '/connectors');
+export const connections = connectionClient(host + '/connections');
 export const { sessionInfo, runSession, folderFiles } = sessionClient(host + '/session');
 export const resources = resourceClient(host + '/resources');
 export const held = heldClient(host + '/held');

@@ -38,12 +38,18 @@ func connectorName(id, tool string) string {
 	sum := sha256.Sum256([]byte(name))
 	return name[:39] + "_" + hex.EncodeToString(sum[:12])
 }
-func (s *Server) connectorCatalog() []availableTool {
+
+// connectorCatalog is every tool of the enabled connections app may use (all of them for Skalet's own, ""), but those
+// a rule turned off.
+func (s *Server) connectorCatalog(app string) []availableTool {
 	list := []availableTool{}
 	for _, c := range s.Connectors.List(true) {
+		if !c.UsableBy(app) {
+			continue // another app's own
+		}
 		for _, t := range c.Tools {
 			if c.Rule(t.Name) == gateway.RuleOff {
-				continue // the owner offers it to no one
+				continue // the owner, or the app that owns it, offers it to no one
 			}
 			name := connectorName(c.ID, t.Name)
 			spec := map[string]any{"name": name, "description": t.Description, "inputSchema": t.Input}
@@ -64,9 +70,9 @@ func (s *Server) connectorCatalog() []availableTool {
 	}
 	return list
 }
-func (s *Server) connectorTools() []map[string]any {
+func (s *Server) connectorTools(app string) []map[string]any {
 	list := []map[string]any{}
-	for _, tool := range s.connectorCatalog() {
+	for _, tool := range s.connectorCatalog(app) {
 		list = append(list, tool.spec)
 	}
 	return list
@@ -90,7 +96,7 @@ func (s *Server) dispatchConnector(ctx context.Context, app, folder, name string
 	if err != nil {
 		return nil, err
 	}
-	c, t, ok := s.connectorTool(name)
+	c, t, ok := s.connectorTool(app, name)
 	if !ok || c.Rule(t.Name) == gateway.RuleOff {
 		return nil, gateway.ErrUnavailable
 	}
@@ -124,9 +130,12 @@ func (s *Server) connectorCaller(app string) (string, *appdoor.Gate, error) {
 	return app, nil, nil
 }
 
-// connectorTool is the enabled connector and tool that a gateway name stands for.
-func (s *Server) connectorTool(name string) (gateway.Entry, gateway.Tool, bool) {
+// connectorTool is the enabled connector and tool that a gateway name stands for, of those app may use.
+func (s *Server) connectorTool(app, name string) (gateway.Entry, gateway.Tool, bool) {
 	for _, c := range s.Connectors.List(true) {
+		if !c.UsableBy(app) {
+			continue
+		}
 		for _, t := range c.Tools {
 			if connectorName(c.ID, t.Name) == name {
 				return c, t, true
@@ -137,26 +146,28 @@ func (s *Server) connectorTool(name string) (gateway.Entry, gateway.Tool, bool) 
 }
 func (s *Server) connectorRoutes() {
 	s.Launcher.Handle("GET /api/connector-tools", func(w http.ResponseWriter, _ *http.Request) {
-		web.Reply(w, 200, map[string]any{"tools": s.connectorTools()})
+		web.Reply(w, 200, map[string]any{"tools": s.connectorTools("")})
 	})
 	s.Launcher.Handle("POST /api/connector-tools", func(w http.ResponseWriter, r *http.Request) { s.readConnectorCall(w, r, "") })
 	s.Launcher.Handle("GET /api/launcher/settings", s.settingsPanel)
 	s.Launcher.Handle("GET /api/connectors", func(w http.ResponseWriter, r *http.Request) {
 		if launcherview.Requested(w, r) {
-			launcherview.Render(w, "connectors", s.connectorList())
+			launcherview.Render(w, "connectors", s.shownConnections(s.Connectors.List(false)))
 			return
 		}
-		web.Reply(w, 200, map[string]any{"connectors": s.connectorList()})
+		web.Reply(w, 200, map[string]any{"connectors": s.shownConnections(s.Connectors.List(false))})
 	})
-	s.Launcher.Handle("POST /api/connectors", s.addConnector)
-	s.Launcher.Handle("POST /api/connectors/{id}", s.changeConnector)
+	s.Launcher.Handle("POST /api/connectors", func(w http.ResponseWriter, r *http.Request) { s.addConnection(w, r, "") })
+	s.Launcher.Handle("POST /api/connectors/{id}", func(w http.ResponseWriter, r *http.Request) { s.changeConnection(w, r, "") })
 	s.Launcher.Handle("POST /api/connectors/{id}/inputs", s.connectorInputs)
 	s.Launcher.Handle("POST /api/connectors/{id}/sign-in", s.connectorSignIn)
 	s.Launcher.Handle("POST /api/connectors/{id}/client", s.connectorClient)
 	s.Launcher.HandleTokened("GET "+connectorSignedIn, s.Connectors.Callback)
 	s.connectionRoutes()
 }
-func (s *Server) addConnector(w http.ResponseWriter, r *http.Request) {
+
+// addConnection adds a connection of app's, or the owner's ("").
+func (s *Server) addConnection(w http.ResponseWriter, r *http.Request, app string) {
 	var b struct {
 		gateway.Definition
 		Bearer string
@@ -164,14 +175,18 @@ func (s *Server) addConnector(w http.ResponseWriter, r *http.Request) {
 	if !readRequest(w, r, "connector-add", connectorAddMax, &b) {
 		return
 	}
-	result, err := s.Connectors.Add(r.Context(), b.Definition, b.Bearer)
+	result, err := s.Connectors.Add(r.Context(), app, b.Definition, b.Bearer)
 	if err != nil {
-		web.ReplyError(w, web.Fail(400, err.Error()))
+		web.ReplyError(w, web.Fail(connectorStatus(err), err.Error()))
 		return
 	}
 	web.Reply(w, 200, result)
 }
-func (s *Server) changeConnector(w http.ResponseWriter, r *http.Request) {
+
+// changeConnection turns a connection on or off, signs it out or removes it, as the owner or app saw it: the owner
+// changes every one, and an app its own (appConnectionRoutes), which it turns on only while the owner hasn't turned it
+// off.
+func (s *Server) changeConnection(w http.ResponseWriter, r *http.Request, app string) {
 	var b struct{ Revision, Action string }
 	if !readRequest(w, r, "connector-change", shortRequest, &b) {
 		return
@@ -182,8 +197,12 @@ func (s *Server) changeConnector(w http.ResponseWriter, r *http.Request) {
 		err = s.Connectors.SignOut(r.Context(), r.PathValue("id"), b.Revision)
 	case "remove":
 		err = s.Connectors.Remove(r.Context(), r.PathValue("id"), b.Revision)
-	default:
-		err = s.Connectors.Change(r.PathValue("id"), b.Revision, b.Action == "enable", false)
+	case "enable", "disable":
+		if app != "" {
+			err = s.Connectors.SwitchFor(app, r.PathValue("id"), b.Revision, b.Action == "enable")
+		} else {
+			err = s.Connectors.Change(r.PathValue("id"), b.Revision, b.Action == "enable", false)
+		}
 	}
 	if err != nil {
 		web.ReplyError(w, web.Fail(409, err.Error()))
@@ -225,10 +244,9 @@ func (s *Server) connectorSignIn(w http.ResponseWriter, r *http.Request) {
 	web.Reply(w, 200, map[string]string{"url": page})
 }
 
-// connectorList are the connections as the owner sees them: an MCP connection that signs in with the address its
+// shownConnections are connections as their owner sees them: an MCP connection that signs in with the address its
 // provider sends the browser back to, which the owner registers with their own client there.
-func (s *Server) connectorList() []gateway.Entry {
-	list := s.Connectors.List(false)
+func (s *Server) shownConnections(list []gateway.Entry) []gateway.Entry {
 	for _, e := range list {
 		if e.SignIn != nil {
 			e.SignIn.Redirect = gateway.Redirect(web.Loopback(s.launcherPort)+connectorSignedIn, e.SignIn.RedirectHost)
@@ -260,7 +278,7 @@ func connectorStatus(err error) int {
 	switch {
 	case errors.Is(err, gateway.ErrUnavailable):
 		return http.StatusNotFound
-	case errors.Is(err, gateway.ErrChanged):
+	case errors.Is(err, gateway.ErrChanged), errors.Is(err, gateway.ErrTaken), errors.Is(err, gateway.ErrOwnerOff):
 		return http.StatusConflict
 	}
 	return http.StatusBadRequest
@@ -268,15 +286,15 @@ func connectorStatus(err error) int {
 
 // Resolve an enabled endpoint (an API's by its baseUrl, kind api) to its id, its original tool names and revision. Two accounts
 // at the same endpoint require an explicit choice before an app can use either one.
-func (s *Server) listAppConnectorTools(w http.ResponseWriter, r *http.Request) {
+func (s *Server) listAppConnectorTools(w http.ResponseWriter, r *http.Request, app string) {
 	q := r.URL.Query()
 	if !q.Has("endpoint") {
-		web.Reply(w, 200, map[string]any{"tools": s.connectorTools()})
+		web.Reply(w, 200, map[string]any{"tools": s.connectorTools(app)})
 		return
 	}
 	var match *gateway.Entry
 	for _, c := range s.Connectors.List(true) {
-		if c.URL != q.Get("endpoint") || c.Kind != q.Get("kind") {
+		if c.URL != q.Get("endpoint") || c.Kind != q.Get("kind") || !c.UsableBy(app) {
 			continue
 		}
 		if match != nil {

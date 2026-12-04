@@ -92,5 +92,5 @@ func (s *Server) settingsPanel(w http.ResponseWriter, _ *http.Request) {
 		Connectors  []gateway.Entry
 		Status      map[string]any
 		Version     string
-	}{rows, s.connectorList(), status, version.Version})
+	}{rows, s.shownConnections(s.Connectors.List(false)), status, version.Version})
 }

@@ -30,7 +30,7 @@ func TestTheManifestsTheAppsNeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.OpenListener() != "editor" || m.Spaces.Limits.Participants != 16 || m.Run.Static.Root != "web" {
+	if m.OpenListener() != "editor" || m.Spaces.Limits.Participants != 16 || m.Run.Static.Root != "web" || !m.Connections {
 		t.Fatalf("%+v", m)
 	}
 }

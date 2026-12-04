@@ -66,7 +66,7 @@ func newConnectionFixture(t *testing.T) *connectionFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	row, err := store.Add(t.Context(), gateway.Definition{ID: "records", Kind: "http", URL: "https://records.example/mcp"}, "")
+	row, err := store.Add(t.Context(), "", gateway.Definition{ID: "records", Kind: "http", URL: "https://records.example/mcp"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

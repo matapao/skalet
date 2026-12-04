@@ -51,8 +51,13 @@ type Entry struct {
 	Revision  string `json:"revision"`
 	HasSignIn bool   `json:"hasSignIn"`
 	// Rules are the owner's for each tool that isn't simply on: RuleAsk holds every call for the owner, RuleOff offers
-	// the tool to no one.
-	Rules map[string]string `json:"rules,omitempty"`
+	// the tool to no one. AppRules are the owning app's, which only tighten them (Rule).
+	Rules    map[string]string `json:"rules,omitempty"`
+	AppRules map[string]string `json:"appRules,omitempty"`
+	// App is the app that added the connection through its page and owns it (owners.go); "" is the owner's own, added
+	// in Settings. OwnerOff says the owner turned an app's connection off, which only they turn on again.
+	App      string `json:"app,omitempty"`
+	OwnerOff bool   `json:"ownerOff,omitempty"`
 	// Filled names the inputs of an api connector's description that the owner gave a value, and Values are the values
 	// of those that aren't secret. No secret input's value is ever in an Entry.
 	Filled []string          `json:"filled,omitempty"`
@@ -68,12 +73,28 @@ const (
 	RuleOff = "off"
 )
 
-// Rule is the owner's rule for tool.
+// Rule is the rule a call of tool meets: the owner's, or the owning app's where it is stricter, off before ask.
 func (e Entry) Rule(tool string) string {
-	if rule := e.Rules[tool]; rule == RuleAsk || rule == RuleOff {
-		return rule
+	rule := RuleOn
+	for _, given := range []string{e.Rules[tool], e.AppRules[tool]} {
+		if given == RuleOff {
+			return RuleOff
+		}
+		if given == RuleAsk {
+			rule = RuleAsk
+		}
 	}
-	return RuleOn
+	return rule
+}
+
+// OwnerRule is the owner's own rule for tool, which Settings shows them, whatever the owning app's.
+func (e Entry) OwnerRule(tool string) string {
+	return Entry{Rules: e.Rules}.Rule(tool)
+}
+
+// AppRule is the owning app's own rule for tool.
+func (e Entry) AppRule(tool string) string {
+	return Entry{Rules: e.AppRules}.Rule(tool)
 }
 
 type saved struct {
@@ -148,7 +169,7 @@ func Open(account paths.Account, send Transport) (*Store, error) {
 		s.records = map[string]saved{}
 	}
 	for id, r := range s.records {
-		if id != r.ID || validate(r.Definition, r.Bearer) != nil || !r.intact() || !r.kept() {
+		if id != r.ID || validate(r.Definition, r.Bearer) != nil || !r.intact() || !r.kept() || r.App != "" && !validApp.MatchString(r.App) {
 			return nil, errors.New("invalid saved connector")
 		}
 		s.renew(id)
@@ -270,8 +291,14 @@ func (s *Store) SetRule(id, expected, tool, rule string) error {
 	return s.write(id, &r)
 }
 
-// Add discovers the catalog once. The owner can inspect it before enabling it.
-func (s *Store) Add(ctx context.Context, d Definition, bearer string) (Entry, error) {
+// catalogConnections bounds the connections Skalet holds, the owner's and every app's: each is in the sealed file every
+// change writes whole, and its tools in every turn's catalog.
+const catalogConnections = 64
+
+// Add discovers the catalog once, for app's connection (the owner's for ""), adding it or updating app's own of that
+// id. The owner can inspect it before enabling it.
+func (s *Store) Add(ctx context.Context, app string, d Definition, bearer string) (Entry, error) {
+	ctx = forApp(ctx, app)
 	var spec *apiSpec
 	if d.Kind == "api" {
 		var err error
@@ -283,12 +310,15 @@ func (s *Store) Add(ctx context.Context, d Definition, bearer string) (Entry, er
 	if err := validate(d, bearer); err != nil {
 		return Entry{}, err
 	}
+	if app != "" && !appAddress(d.URL) {
+		return Entry{}, errNotPublic
+	}
 	s.mu.Lock()
 	prior := s.scopes[d.ID]
-	full := len(s.records) >= 64 && prior == nil
+	refused := s.admits(app, d.ID)
 	s.mu.Unlock()
-	if full {
-		return Entry{}, errors.New("the connector catalog is full")
+	if refused != nil {
+		return Entry{}, refused
 	}
 	raw, err := s.send(ctx, Request{Action: "discover", Kind: d.Kind, URL: d.URL, Bearer: bearer, API: d.API})
 	var c Catalog
@@ -306,12 +336,15 @@ func (s *Store) Add(ctx context.Context, d Definition, bearer string) (Entry, er
 			return Entry{}, err
 		}
 	}
-	entry := Entry{Definition: d, Catalog: c, Revision: appdoor.ID(), HasSignIn: bearer != "" || spec != nil && spec.signedIn(nil, nil), SignIn: signIn}
+	entry := Entry{Definition: d, Catalog: c, Revision: appdoor.ID(), HasSignIn: bearer != "" || spec != nil && spec.signedIn(nil, nil), SignIn: signIn, App: app}
 	record := saved{Entry: entry, Bearer: bearer, MCP: grant}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.scopes[d.ID] != prior || len(s.records) >= 64 && prior == nil {
+	if s.scopes[d.ID] != prior || s.admits(app, d.ID) != nil {
 		return Entry{}, ErrChanged
+	}
+	if before, ok := s.records[d.ID]; ok && app != "" {
+		record.Rules, record.OwnerOff = before.Rules, before.OwnerOff // the owner's word outlasts the app's update
 	}
 	if err := s.keep(d.ID, &record); err != nil {
 		return Entry{}, err
@@ -349,7 +382,7 @@ func (s *Store) Remove(ctx context.Context, id, expected string) error {
 	return err
 }
 
-// change turns a connector on or off, or removes it, and then answers the record removed.
+// change turns a connector on or off, or removes it, for the owner, and then answers the record removed.
 func (s *Store) change(id, expected string, on, remove bool) (*saved, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -368,6 +401,9 @@ func (s *Store) change(id, expected string, on, remove bool) (*saved, error) {
 		return &r, nil
 	}
 	r.Enabled = on
+	if r.App != "" {
+		r.OwnerOff = !on // the owner's off holds an app's connection off, until they turn it on
+	}
 	r.Revision = appdoor.ID()
 	return nil, s.keep(id, &r)
 }

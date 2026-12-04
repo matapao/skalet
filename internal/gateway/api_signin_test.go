@@ -203,7 +203,7 @@ func TestSignInsAreBounded(t *testing.T) {
 	s, e := added(t, paths.Account(t.TempDir()), description, map[string]string{"client_id": "cid"})
 	for i := range signInsAtOnce {
 		id := "books-" + strconv.Itoa(i)
-		row, err := s.Add(t.Context(), Definition{ID: id, Kind: "api", API: json.RawMessage(description)}, "")
+		row, err := s.Add(t.Context(), "", Definition{ID: id, Kind: "api", API: json.RawMessage(description)}, "")
 		if err == nil {
 			row, err = s.SetInputs(t.Context(), id, row.Revision, map[string]string{"client_id": "cid"})
 		}

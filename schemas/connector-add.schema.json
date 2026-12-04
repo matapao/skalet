@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/connector-add.json",
-  "title": "The owner adds a connector, or replaces one of the same id: an MCP server or JSON endpoint at a fixed address, or a REST API by its description (connector-api, which the gateway holds it to), whose inputs the owner fills in after",
+  "title": "The owner adds a connector (POST /api/connectors), or an app its own connection (POST /.skalet/host/connections), or replaces one of the same id that is theirs: an MCP server or JSON endpoint at a fixed address, or a REST API by its description (connector-api, which the gateway holds it to), whose inputs the owner fills in after",
   "oneOf": [
     {
       "type": "object",

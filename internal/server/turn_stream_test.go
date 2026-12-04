@@ -64,7 +64,7 @@ func TestATurnsAgentHearsItsCallsGoAndWhatItMayCallChange(t *testing.T) {
 	f := newHeldFixture(t)
 	app, h := f.app.ID(), f.s.browserAPI(f.app)
 	o := f.s.owner
-	grants, err := o.selectTools("report:7", []string{heldTool})
+	grants, err := o.selectTools(app, "report:7", []string{heldTool})
 	if err != nil {
 		t.Fatal(err)
 	}

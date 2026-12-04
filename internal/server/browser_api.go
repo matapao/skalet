@@ -15,9 +15,10 @@ func (s *Server) browserAPI(a *apps.App) http.Handler {
 	mux.HandleFunc("GET /.skalet/host/session", func(w http.ResponseWriter, r *http.Request) { s.appSessionFor(w, r, a.ID()) })
 	mux.HandleFunc("POST /.skalet/host/session", func(w http.ResponseWriter, r *http.Request) { s.appSessionFor(w, r, a.ID()) })
 	mux.HandleFunc("POST /.skalet/host/session/answer", func(w http.ResponseWriter, r *http.Request) { s.answerFunction(w, r, a.ID()) })
-	mux.HandleFunc("GET /.skalet/host/connectors", s.listAppConnectorTools)
+	mux.HandleFunc("GET /.skalet/host/connectors", func(w http.ResponseWriter, r *http.Request) { s.listAppConnectorTools(w, r, a.ID()) })
 	mux.HandleFunc("POST /.skalet/host/connectors", func(w http.ResponseWriter, r *http.Request) { s.readConnectorCall(w, r, a.ID()) })
 	s.connectionPageRoutes(mux, a.ID())
+	s.appConnectionRoutes(mux, a)
 	mux.HandleFunc("GET /.skalet/host/state", a.BrowserState)
 	mux.HandleFunc("PUT /.skalet/host/state", a.BrowserState)
 	mux.HandleFunc("GET /.skalet/host/listeners", func(w http.ResponseWriter, _ *http.Request) {

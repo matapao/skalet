@@ -40,7 +40,7 @@ func TestAHeldToolsWaitIsBounded(t *testing.T) {
 func TestAHeldCallThatWaitsAnswersWithTheDecision(t *testing.T) {
 	f := newHeldFixture(t)
 	app, h := f.app.ID(), f.s.browserAPI(f.app)
-	grants, err := f.s.owner.selectTools("report:7", []string{heldTool})
+	grants, err := f.s.owner.selectTools(f.app.ID(), "report:7", []string{heldTool})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -187,7 +187,7 @@ func modernStore(t *testing.T, m *modernMCP) (*Store, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	added, err := s.Add(t.Context(), Definition{ID: "records", Kind: "http", URL: server.URL}, "")
+	added, err := s.Add(t.Context(), "", Definition{ID: "records", Kind: "http", URL: server.URL}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

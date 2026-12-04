@@ -31,15 +31,30 @@ func (s *Server) connectionRoutes() {
 
 // connectionPageRoutes are the same routes for an app's pages, on its own listener.
 func (s *Server) connectionPageRoutes(mux *http.ServeMux, app string) {
-	mux.HandleFunc("GET /.skalet/host/connectors/resources", s.connectionResources)
+	mux.HandleFunc("GET /.skalet/host/connectors/resources", func(w http.ResponseWriter, r *http.Request) { s.connectionResources(w, r, app) })
 	mux.HandleFunc("POST /.skalet/host/connectors/read", func(w http.ResponseWriter, r *http.Request) { s.readConnection(w, r, app) })
-	mux.HandleFunc("GET /.skalet/host/connectors/prompts", s.connectionPrompts)
+	mux.HandleFunc("GET /.skalet/host/connectors/prompts", func(w http.ResponseWriter, r *http.Request) { s.connectionPrompts(w, r, app) })
 	mux.HandleFunc("POST /.skalet/host/connectors/prompt", func(w http.ResponseWriter, r *http.Request) { s.getConnectionPrompt(w, r, app) })
 }
 
+// connectionUsable says whether app may use connection id, answering as for one that isn't there when not: another
+// app's own connection is no other's to use. One Skalet doesn't hold is the gateway's to refuse.
+func (s *Server) connectionUsable(w http.ResponseWriter, app, id string) bool {
+	for _, c := range s.Connectors.List(false) {
+		if c.ID == id && !c.UsableBy(app) {
+			replyConnection(w)(nil, gateway.ErrUnavailable)
+			return false
+		}
+	}
+	return true
+}
+
 // connectionResources lists one enabled connection's resources now, with its templates, as its server gives them.
-func (s *Server) connectionResources(w http.ResponseWriter, r *http.Request) {
+func (s *Server) connectionResources(w http.ResponseWriter, r *http.Request, app string) {
 	q := r.URL.Query()
+	if !s.connectionUsable(w, app, q.Get("connection")) {
+		return
+	}
 	listing, err := s.Connectors.Resources(r.Context(), q.Get("connection"), q.Get("revision"))
 	if err != nil {
 		replyConnection(w)(nil, err)
@@ -49,8 +64,11 @@ func (s *Server) connectionResources(w http.ResponseWriter, r *http.Request) {
 }
 
 // connectionPrompts are one enabled connection's prompts, as its server defined them.
-func (s *Server) connectionPrompts(w http.ResponseWriter, r *http.Request) {
+func (s *Server) connectionPrompts(w http.ResponseWriter, r *http.Request, app string) {
 	q := r.URL.Query()
+	if !s.connectionUsable(w, app, q.Get("connection")) {
+		return
+	}
 	prompts, err := s.Connectors.Prompts(q.Get("connection"), q.Get("revision"))
 	if err != nil {
 		replyConnection(w)(nil, err)
@@ -120,7 +138,7 @@ func (s *Server) readConnection(w http.ResponseWriter, r *http.Request, app stri
 		Connection, URI, Revision string
 		answering
 	}
-	if !readRequest(w, r, "connector-read", connectionRequestMax, &b) {
+	if !readRequest(w, r, "connector-read", connectionRequestMax, &b) || !s.connectionUsable(w, app, b.Connection) {
 		return
 	}
 	caller, door, err := s.connectorCaller(app)
@@ -147,6 +165,9 @@ func (s *Server) getConnectionPrompt(w http.ResponseWriter, r *http.Request, app
 	}
 	if app == "" && b.Connection == "" {
 		b.Connection, b.Name = s.connectionPrompt(b.Name)
+	}
+	if !s.connectionUsable(w, app, b.Connection) {
+		return
 	}
 	caller, door, err := s.connectorCaller(app)
 	if err != nil {

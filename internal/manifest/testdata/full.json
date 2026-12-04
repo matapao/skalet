@@ -4,7 +4,7 @@
   "id": "workshop",
   "name": "Workshop",
   "version": "0.2.0",
-  "description": "A sample app with every part of a manifest: its pages, two listeners, runtimes and spaces.",
+  "description": "A sample app with every part of a manifest: its pages, two listeners, runtimes, connections and spaces.",
   "icon": "icon.svg",
   "homepage": "https://example.com/workshop",
   "requires": { "skalet": ">=0.1.0" },
@@ -15,6 +15,7 @@
   },
   "open": "editor",
   "runtimes": ["claude-code", "codex"],
+  "connections": true,
   "spaces": {
     "builtin": ["shared-state-v1"],
     "binary": true,

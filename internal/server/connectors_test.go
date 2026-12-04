@@ -136,13 +136,13 @@ func TestTheOwnerAddsAnAPIByItsDescription(t *testing.T) {
 		t.Fatal(w.Code)
 	}
 	entry = store.List(true)[0]
-	offered, _ := json.Marshal(s.connectorTools())
+	offered, _ := json.Marshal(s.connectorTools(""))
 	if !strings.Contains(string(offered), `"annotations":{"openWorldHint":true,"readOnlyHint":true}`) {
 		t.Fatal("an operation's tool doesn't say it only reads", string(offered))
 	}
 	resolve := httptest.NewRecorder()
 	query := url.Values{"endpoint": {provider.URL + "/v1"}, "kind": {"api"}}
-	s.listAppConnectorTools(resolve, httptest.NewRequestWithContext(t.Context(), "GET", "/.skalet/host/connectors?"+query.Encode(), nil))
+	s.listAppConnectorTools(resolve, httptest.NewRequestWithContext(t.Context(), "GET", "/.skalet/host/connectors?"+query.Encode(), nil), "")
 	if resolve.Code != 200 || !strings.Contains(resolve.Body.String(), `"gatewayName":"`+connectorName("books", "whoami")+`"`) {
 		t.Fatal("a page doesn't find the API by its base address", resolve.Code, resolve.Body.String())
 	}
@@ -173,14 +173,14 @@ func TestAConnectionsToolIsOfferedAsItsProviderGivesIt(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	row, err := store.Add(t.Context(), gateway.Definition{ID: "search", Kind: "http", URL: "https://example.invalid/search"}, "")
+	row, err := store.Add(t.Context(), "", gateway.Definition{ID: "search", Kind: "http", URL: "https://example.invalid/search"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if err := store.Change(row.ID, row.Revision, true, false); err != nil {
 		t.Fatal(err)
 	}
-	offered, _ := json.Marshal((&Server{Connectors: store}).connectorTools())
+	offered, _ := json.Marshal((&Server{Connectors: store}).connectorTools(""))
 	if !strings.Contains(string(offered), `"outputSchema":{"type":"object","properties":{"hits":{"type":"integer"}}}`) || !strings.Contains(string(offered), `"_meta":{"example.com/hint":"keep"}`) {
 		t.Fatal("a tool lost what its provider gave it", string(offered))
 	}

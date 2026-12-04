@@ -186,7 +186,7 @@ func (o *oauthMCP) added(t *testing.T, account paths.Account) (*Store, Entry) {
 		t.Fatal(err)
 	}
 	t.Cleanup(s.Close)
-	e, err := s.Add(t.Context(), Definition{ID: "files", Kind: "http", URL: o.mcp.URL + "/mcp"}, "")
+	e, err := s.Add(t.Context(), "", Definition{ID: "files", Kind: "http", URL: o.mcp.URL + "/mcp"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}

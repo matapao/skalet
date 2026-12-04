@@ -90,7 +90,7 @@ func TestAnMCPServerWithoutASignInWorksAsBefore(t *testing.T) {
 		t.Fatal("a call carried a credential", calls)
 	}
 	o.set(func(o *oauthMCP) { o.open = false })
-	if _, err := s.Add(t.Context(), Definition{ID: "fixed", Kind: "http", URL: o.mcp.URL + "/mcp"}, "a-bearer-token"); err == nil || !strings.Contains(err.Error(), "refused the bearer token") {
+	if _, err := s.Add(t.Context(), "", Definition{ID: "fixed", Kind: "http", URL: o.mcp.URL + "/mcp"}, "a-bearer-token"); err == nil || !strings.Contains(err.Error(), "refused the bearer token") {
 		t.Fatal("a bearer token the server refused was taken", err)
 	}
 }

@@ -130,7 +130,7 @@ func (s *Store) cross(ctx context.Context, id, app string, door *appdoor.Gate, r
 	r, ok := s.records[id]
 	life := s.scopes[id]
 	s.mu.Unlock()
-	if !ok || life == nil || !r.Enabled || (revision != "" && revision != r.Revision) || !x.known(r) {
+	if !ok || life == nil || !r.Enabled || (revision != "" && revision != r.Revision) || !x.known(r) || !r.UsableBy(app) {
 		return nil, ErrUnavailable
 	}
 	ctx, cancel := context.WithCancel(ctx)

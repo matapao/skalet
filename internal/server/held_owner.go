@@ -2,12 +2,10 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"slices"
 	"time"
 
-	"skalet.app/skalet/internal/gateway"
 	"skalet.app/skalet/internal/held"
 	"skalet.app/skalet/internal/web"
 )
@@ -17,7 +15,7 @@ import (
 func (s *Server) heldOwnerRoutes() {
 	s.Launcher.Handle("POST /api/held/decision", s.ownerDecision)
 	s.Launcher.Handle("POST /api/held/settle", s.ownerSettle)
-	s.Launcher.Handle("POST /api/connectors/{id}/rules", s.connectorRule)
+	s.Launcher.Handle("POST /api/connectors/{id}/rules", func(w http.ResponseWriter, r *http.Request) { s.connectionRule(w, r, "") })
 }
 
 // ownerDecision is the owner's answer to a call their rule held: approved, it goes once, as it was asked for.
@@ -79,21 +77,4 @@ func (s *Server) ownerHeld() (calls []held.Call, waiting int) {
 	}
 	slices.Reverse(calls) // the newest first
 	return calls, waiting
-}
-
-// connectorRule is the owner's rule for one tool of a connector, as they saw it at revision.
-func (s *Server) connectorRule(w http.ResponseWriter, r *http.Request) {
-	var b struct{ Revision, Tool, Rule string }
-	if !readRequest(w, r, "connector-rule", shortRequest, &b) {
-		return
-	}
-	if err := s.Connectors.SetRule(r.PathValue("id"), b.Revision, b.Tool, b.Rule); err != nil {
-		status := http.StatusConflict
-		if errors.Is(err, gateway.ErrUnavailable) {
-			status = http.StatusNotFound
-		}
-		web.ReplyError(w, web.Fail(status, err.Error()))
-		return
-	}
-	w.WriteHeader(http.StatusNoContent)
 }

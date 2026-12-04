@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/connector-rule.json",
-  "title": "The owner's rule for one tool of a connector (POST /api/connectors/{id}/rules): on, ask (every call held for the owner, in Skalet's Door) or off (offered to no one)",
+  "title": "The owner's rule for one tool of a connector (POST /api/connectors/{id}/rules), or an app's for its own connection (POST /.skalet/host/connections/{id}/rules), which only tightens the owner's: on, ask (every call held for the owner, in Skalet's Door) or off (offered to no one)",
   "type": "object",
   "properties": {
     "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },

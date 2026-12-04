@@ -15,6 +15,7 @@ import (
 // dispatch sends a call: an MCP connection that signs in with the token it holds, refreshed and sent once more when
 // the server refuses it, and then as not sent, the owner asked to sign in again.
 func (s *Store) dispatch(ctx context.Context, r saved, req Request) (json.RawMessage, error) {
+	ctx = forApp(ctx, r.App)
 	if r.SignIn == nil {
 		return s.send(ctx, req)
 	}
@@ -128,6 +129,7 @@ const maxClientID = 512
 // ID ("" for none, and Skalet registers its own), its secret (nil keeps the one held for the same ID), and the host
 // the provider sends the browser back to, 127.0.0.1 or localhost. Another client ends the sign-in held, revoked.
 func (s *Store) SetClient(ctx context.Context, id, expected, clientID string, secret *string, host string) (Entry, error) {
+	ctx = s.reachOf(ctx, id)
 	if host != "127.0.0.1" && host != "localhost" || len(clientID) > maxClientID || strings.ContainsFunc(clientID, func(r rune) bool { return r < 32 || r == 127 }) ||
 		secret != nil && !wellFormed(*secret) {
 		return Entry{}, errors.New("a client is its ID, its secret if it has one, and a redirect host of 127.0.0.1 or localhost")

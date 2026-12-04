@@ -105,7 +105,7 @@ func (s *Server) holdConnectorCall(app, folder, name string, args json.RawMessag
 	if s.Held == nil || s.Connectors == nil {
 		return held.Call{}, errors.New("held calls are unavailable")
 	}
-	c, t, ok := s.connectorTool(name)
+	c, t, ok := s.connectorTool(app, name)
 	if !ok || c.Rule(t.Name) == gateway.RuleOff || (revision != "" && revision != c.Revision) {
 		return held.Call{}, gateway.ErrUnavailable
 	}
@@ -116,16 +116,19 @@ func (s *Server) holdConnectorCall(app, folder, name string, args json.RawMessag
 		app = skaletCaller
 	}
 	return s.Held.Hold(held.Call{App: app, Folder: folder, Tool: name, Connector: c.ID, Name: t.Name, Revision: c.Revision,
-		Arguments: args, Key: key, Owner: c.Rule(t.Name) == gateway.RuleAsk}, time.Now())
+		Arguments: args, Key: key, Owner: c.OwnerRule(t.Name) == gateway.RuleAsk}, time.Now())
 }
 
-// toolRule is the owner's rule for a held call's tool now: off when the tool is gone.
-func (s *Server) toolRule(name string) string {
-	c, t, ok := s.connectorTool(name)
+// ownerAsks says whether the owner's own rule asks first, of a tool's rules as toolRule gives them.
+func ownerAsks(_, owners string) bool { return owners == gateway.RuleAsk }
+
+// toolRule is the rule app's held call of a tool meets now, and the owner's own of it: both off when the tool is gone.
+func (s *Server) toolRule(app, name string) (rule, owners string) {
+	c, t, ok := s.connectorTool(app, name)
 	if !ok {
-		return gateway.RuleOff
+		return gateway.RuleOff, gateway.RuleOff
 	}
-	return c.Rule(t.Name)
+	return c.Rule(t.Name), c.OwnerRule(t.Name)
 }
 
 // heldResult is what an agent hears of a call held for the person: that nothing went, and the call's id.
@@ -150,8 +153,8 @@ func (s *Server) releaseHeld(ctx context.Context, c held.Call) held.Call {
 	}
 	// The person approved this very call: the Door, which would ask them again, has nothing more to review.
 	caller, _, err := s.connectorCaller(app)
-	if err == nil && s.toolRule(c.Tool) == gateway.RuleOff {
-		err = gateway.ErrUnavailable // the owner turned it off since: it never leaves
+	if rule, _ := s.toolRule(app, c.Tool); err == nil && rule == gateway.RuleOff {
+		err = gateway.ErrUnavailable // the owner, or the app, turned it off since: it never leaves
 	}
 	if err == nil {
 		var raw json.RawMessage
@@ -205,7 +208,7 @@ func (s *Server) heldRoutes(mux *http.ServeMux, a *apps.App) {
 		if !s.heldRequest(w, r, "held-decision", &b) || !s.heldOf(w, a, b.ID) || !s.appDecides(w, b.ID) {
 			return
 		}
-		if c, _ := s.Held.Get(b.ID); b.Approve && c.Status == held.Pending && s.toolRule(c.Tool) == gateway.RuleAsk {
+		if c, _ := s.Held.Get(b.ID); b.Approve && c.Status == held.Pending && ownerAsks(s.toolRule(c.App, c.Tool)) {
 			c, err := s.Held.Escalate(b.ID)
 			if err != nil {
 				s.replyHeld(w, c, err)

@@ -23,7 +23,7 @@ Use the Go version in `go.mod`. Run `go run ./cmd/skalet-check --coverage --exte
   origin, with its storage.
 - Credentials never go into the data folder, logs or the repo. Runtime folders live in the account folder, each folder
   private (0700), and only the dedicated service’s task engine gets them. An app with a runtime grant calls `runSession` from its page, through its own owner front. The engine gives each turn an expiring MCP capability. Only the sidebar gets owner controls. A runtime's folder never moves: Claude Code keeps its sign-in in the keychain, under its path.
-- Add connector sign-ins at Skalet's gateway. The owner enables a connector once on that host. Calling apps receive its tools and results through isolated sessions. The gateway alone holds its provider credentials.
+- Add connector sign-ins at Skalet's gateway. The owner enables a connector once on that host. Calling apps receive its tools and results through isolated sessions. An app whose manifest asks (`connections`) adds connections of its own, which only it and Skalet use; the owner's rules and off hold over the app's. The gateway alone holds its provider credentials.
 - Skalet never relaxes for where it runs: a container, VM or sandbox gives Skalet and the runtimes' own sandboxes what
   they need, and where it doesn't, Skalet refuses and says what is missing. The Go task runner requires a verified isolation backend. Skalet never runs as root or an
   elevated administrator (`device.Privileged`, before `serve` or `spaces` makes anything): a container gives it a user.

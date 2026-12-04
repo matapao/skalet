@@ -193,7 +193,7 @@ func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string)
 	if body.Folder == "none" {
 		grants = map[string]toolSource{} // a turn with no folder has no tools, Skalet's own as an app's
 	} else if app != "" || names != nil {
-		grants, err = s.owner.selectTools(body.Folder, names)
+		grants, err = s.owner.selectTools(app, body.Folder, names)
 		if err != nil {
 			web.ReplyError(w, err)
 			return

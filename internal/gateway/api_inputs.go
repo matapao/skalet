@@ -89,6 +89,7 @@ func (r *saved) kept() bool {
 // to nothing when empty, held to its pattern; one not named keeps its value. The connector gets a new revision, and a
 // change to an input its auth reads ends the sign-in it had.
 func (s *Store) SetInputs(ctx context.Context, id, expected string, values map[string]string) (Entry, error) {
+	ctx = s.reachOf(ctx, id)
 	s.mu.Lock()
 	r, ok := s.records[id]
 	if !ok || r.Kind != "api" {
@@ -165,6 +166,7 @@ func (s *apiSpec) view(inputs map[string]string) ([]string, map[string]string) {
 // SignOut ends a connection's sign-in (an api connector's, or an MCP server's), as the owner saw it at expected: the
 // token it held goes, revoked where the provider says how, and the connection gets a new revision.
 func (s *Store) SignOut(ctx context.Context, id, expected string) error {
+	ctx = s.reachOf(ctx, id)
 	s.mu.Lock()
 	r, ok := s.records[id]
 	if !ok || r.Kind != "api" && r.SignIn == nil {

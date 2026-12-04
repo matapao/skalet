@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/connector-mcp-client.json",
-  "title": "The owner's own client at an MCP connection's provider (POST /api/connectors/{id}/client), as they saw the connection at revision: its ID (empty for none, when Skalet registers its own), its secret when they typed one, and the host of the address the provider sends the browser back to",
+  "title": "The owner's own client at an MCP connection's provider (POST /api/connectors/{id}/client), or an app's for its own connection (POST /.skalet/host/connections/{id}/client), as they saw the connection at revision: its ID (empty for none, when Skalet registers its own), its secret when they typed one, and the host of the address the provider sends the browser back to",
   "type": "object",
   "properties": {
     "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },

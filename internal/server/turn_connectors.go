@@ -35,7 +35,7 @@ func (o *ownerTools) connectorTurnCall(ctx context.Context, access *turnAccess, 
 	if access.ask != "" {
 		event["ask"] = access.ask // the agent that answers for a node made it
 	}
-	if c, t, ok := s.connectorTool(name); ok {
+	if c, t, ok := s.connectorTool(access.app, name); ok {
 		event["connection"], event["tool"] = c.ID, t.Name
 		if len(t.Meta) > 0 {
 			event["meta"] = t.Meta // the tool's _meta, as its server defines it: an MCP App's ui.resourceUri among it

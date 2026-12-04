@@ -29,16 +29,16 @@ func resourceAddress(name string) (connection, address string, ok bool) {
 	return connection, address, connection != ""
 }
 
-// turnReadable is which of g's exports name an enabled connection's resources that its server lets be read, each with
-// the connection's revision now.
-func (s *Server) turnReadable(g toolgraph.Graph) map[string]string {
+// turnReadable is which of g's exports name an enabled connection's resources that app may use and its server lets be
+// read, each with the connection's revision now.
+func (s *Server) turnReadable(app string, g toolgraph.Graph) map[string]string {
 	readable := map[string]string{}
 	if s.Connectors == nil {
 		return readable
 	}
 	revisions := map[string]string{}
 	for _, e := range s.Connectors.List(true) {
-		if e.Readable {
+		if e.Readable && e.UsableBy(app) {
 			revisions[e.ID] = e.Revision
 		}
 	}

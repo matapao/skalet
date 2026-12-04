@@ -45,6 +45,10 @@
     },
     "open": { "$ref": "#/$defs/listenerName" },
     "door": { "type": "boolean", "description": "Review incoming and outgoing app traffic in the owner’s Door." },
+    "connections": {
+      "type": "boolean",
+      "description": "The app's pages add and configure connections of its own (an account at a provider, through a connector), its alone to use; the owner sees and controls them in Settings."
+    },
     "runtimes": { "type": "array", "items": { "enum": ["claude-code", "codex"] }, "maxItems": 2 },
     "spaces": { "$ref": "#/$defs/spaces" },
     "skills": { "type": "array", "items": { "$ref": "#/$defs/path" }, "minItems": 1, "maxItems": 8 },

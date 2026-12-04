@@ -48,7 +48,7 @@ func newHeldFixture(t *testing.T) heldFixture {
 		t.Fatal(err)
 	}
 	t.Cleanup(store.Close)
-	row, err := store.Add(t.Context(), gateway.Definition{ID: "mail", Kind: "http", URL: "https://example.invalid/mail"}, "")
+	row, err := store.Add(t.Context(), "", gateway.Definition{ID: "mail", Kind: "http", URL: "https://example.invalid/mail"}, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -112,7 +112,7 @@ func TestAnAppsTurnHoldsTheCallsItAsksFor(t *testing.T) {
 	if _, held := ask[heldTool]; err != nil || len(names) != 1 || !held || ask[heldTool] != 0 {
 		t.Fatal(names, ask, err)
 	}
-	grants, err := f.s.owner.selectTools("report:7", names)
+	grants, err := f.s.owner.selectTools(f.app.ID(), "report:7", names)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -137,7 +137,7 @@ func TestAnAppsTurnHoldsTheCallsItAsksFor(t *testing.T) {
 	if len(calls) != 1 || calls[0].Status != held.Pending || calls[0].Connector != "mail" || calls[0].Name != "send" || string(calls[0].Arguments) != `{"to":"sample@example.invalid"}` {
 		t.Fatal("the held call is not the app's, under its task", calls)
 	}
-	plain, err := f.s.owner.selectTools("report:7", names)
+	plain, err := f.s.owner.selectTools(f.app.ID(), "report:7", names)
 	if err != nil {
 		t.Fatal(err)
 	}

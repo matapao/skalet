@@ -23,6 +23,50 @@ async function refusal(response, fallback) {
   return typeof detail === "string" && detail ? detail : fallback;
 }
 
+// web/browser/connections.ts
+function connectionClient(url) {
+  async function send(path, body, signal) {
+    const response = await hostFetch(url + path, {
+      method: "POST",
+      cache: "no-store",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      ...signal ? { signal } : {}
+    });
+    if (!response.ok)
+      throw Object.assign(new Error(await refusal(response, "Skalet could not change the connection.")), { status: response.status });
+    return response;
+  }
+  const at = (id, path = "") => "/" + encodeURIComponent(id) + path;
+  const list = async (signal) => {
+    const response = await hostFetch(url, { cache: "no-store", ...signal ? { signal } : {} });
+    if (!response.ok) throw new Error(await refusal(response, "Skalet could not list this app\u2019s connections."));
+    return (await response.json()).connections;
+  };
+  return {
+    list,
+    add: async (connection, signal) => await (await send("", connection, signal)).json(),
+    change: async (id, revision, action, signal) => void await send(at(id), { revision, action }, signal),
+    inputs: async (id, revision, values, signal) => await (await send(at(id, "/inputs"), { revision, values }, signal)).json(),
+    signIn: async (id, revision, signal) => (await (await send(at(id, "/sign-in"), { revision }, signal)).json()).url,
+    client: async (id, revision, client, signal) => await (await send(at(id, "/client"), { revision, redirectHost: "127.0.0.1", ...client }, signal)).json(),
+    rule: async (id, revision, tool, rule, signal) => void await send(at(id, "/rules"), { revision, tool, rule }, signal),
+    async signedIn(id, options = {}) {
+      for (; ; ) {
+        options.signal?.throwIfAborted();
+        const connection = (await list(options.signal)).find((c) => c.id === id);
+        if (!connection) throw new Error("This app has no connection " + id + ".");
+        if (connection.hasSignIn) return connection;
+        options.signal?.throwIfAborted();
+        await new Promise((resolve, reject) => {
+          const timer = setTimeout(resolve, options.every ?? 2e3);
+          options.signal?.addEventListener("abort", () => (clearTimeout(timer), reject(options.signal?.reason)), { once: true });
+        });
+      }
+    }
+  };
+}
+
 // web/browser/connectors.ts
 function connectorClient(url) {
   const headers = { "content-type": "application/json" };
@@ -254,6 +298,7 @@ function sessionClient(url) {
 // web/browser/index.ts
 var host = "/.skalet/host";
 var connectors = connectorClient(host + "/connectors");
+var connections = connectionClient(host + "/connections");
 var { sessionInfo, runSession, folderFiles } = sessionClient(host + "/session");
 var resources = resourceClient(host + "/resources");
 var held = heldClient(host + "/held");
@@ -283,6 +328,7 @@ async function saveState(value, revision) {
   return revisionOf(response);
 }
 export {
+  connections,
   connectors,
   folderFiles,
   held,

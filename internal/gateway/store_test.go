@@ -57,7 +57,7 @@ func TestConnectorLifecycleAndDoor(t *testing.T) {
 	}
 	defer s.Close()
 	d := Definition{ID: "records", Kind: "http", URL: "https://records.example/mcp"}
-	registered, err := s.Add(t.Context(), d, key)
+	registered, err := s.Add(t.Context(), "", d, key)
 	if err != nil {
 		t.Fatal(err)
 	}

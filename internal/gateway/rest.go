@@ -16,6 +16,7 @@ import (
 const restTools = `[{"description":"Send JSON to the configured endpoint.","inputSchema":{"additionalProperties":true,"type":"object"},"name":"post"}]`
 
 var restHTTP = &http.Client{
+	Transport:     reach{},
 	Timeout:       60 * time.Second,
 	CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 }

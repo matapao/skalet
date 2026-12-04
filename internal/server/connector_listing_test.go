@@ -24,7 +24,7 @@ func TestResolvingAnAppConnectorRequiresOneEnabledEndpointAndTransport(t *testin
 	s := &Server{Connectors: store}
 	add := func(id string) gateway.Entry {
 		t.Helper()
-		row, err := store.Add(t.Context(), gateway.Definition{ID: id, Kind: "http", URL: endpoint}, "private-fixture")
+		row, err := store.Add(t.Context(), "", gateway.Definition{ID: id, Kind: "http", URL: endpoint}, "private-fixture")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -40,7 +40,7 @@ func TestResolvingAnAppConnectorRequiresOneEnabledEndpointAndTransport(t *testin
 		t.Helper()
 		w := httptest.NewRecorder()
 		query := url.Values{"kind": {kind}, "endpoint": {endpoint}}
-		s.listAppConnectorTools(w, httptest.NewRequestWithContext(t.Context(), "GET", "/.skalet/host/connectors?"+query.Encode(), nil))
+		s.listAppConnectorTools(w, httptest.NewRequestWithContext(t.Context(), "GET", "/.skalet/host/connectors?"+query.Encode(), nil), "")
 		if w.Code != want || strings.Contains(w.Body.String(), "private-fixture") {
 			t.Fatal("unexpected listing", w.Code)
 		}

@@ -27,7 +27,7 @@ func (s *Server) appSessionFor(w http.ResponseWriter, r *http.Request, id string
 	}
 	if r.Method == http.MethodGet {
 		names := []string{}
-		for _, tool := range s.owner.catalog() {
+		for _, tool := range s.owner.catalog(id) {
 			names = append(names, tool.name)
 		}
 		problem := s.taskRuntimeProblem()
@@ -101,22 +101,22 @@ type availableTool struct {
 }
 
 // catalog is every tool the owner offers turns: the connectors' tools the owner hasn't turned off.
-func (o *ownerTools) catalog() []availableTool {
+func (o *ownerTools) catalog(app string) []availableTool {
 	if o.s.Connectors == nil {
 		return nil
 	}
-	return o.s.connectorCatalog()
+	return o.s.connectorCatalog(app)
 }
 
 // A turn may narrow the current owner-enabled catalog, each tool granted with the turn's folder. Omission grants no
 // external tools.
-func (o *ownerTools) selectTools(folder string, names []string) (map[string]toolSource, error) {
+func (o *ownerTools) selectTools(app, folder string, names []string) (map[string]toolSource, error) {
 	selected := make(map[string]toolSource, len(names))
 	if len(names) == 0 {
 		return selected, nil
 	}
 	catalog := make(map[string]toolSource)
-	for _, tool := range o.catalog() {
+	for _, tool := range o.catalog(app) {
 		catalog[tool.name] = tool.source
 	}
 	for _, name := range names {
@@ -134,9 +134,9 @@ func (o *ownerTools) selectTools(folder string, names []string) (map[string]tool
 }
 
 // listedTools is the catalog's tools, or with grants only those granted, as they were when granted.
-func (o *ownerTools) listedTools(grants map[string]toolSource) []map[string]any {
+func (o *ownerTools) listedTools(app string, grants map[string]toolSource) []map[string]any {
 	list := []map[string]any{}
-	for _, tool := range o.catalog() {
+	for _, tool := range o.catalog(app) {
 		if grants != nil {
 			source, ok := grants[tool.name]
 			source.folder, source.hold, source.wait = "", false, 0 // a grant carries its turn's folder and mode; the tool is the same

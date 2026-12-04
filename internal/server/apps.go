@@ -94,6 +94,9 @@ func (s *Server) appChanged(id string, removed bool) {
 		if s.Held != nil {
 			_ = s.Held.Forget(id) // nobody is left to show them to; an update keeps them
 		}
+		if s.Connectors != nil {
+			_ = s.Connectors.Forget(context.Background(), id) // an app's own connections are its alone; a fresh install adds its own
+		}
 	}
 	if s.Spaces == nil {
 		return

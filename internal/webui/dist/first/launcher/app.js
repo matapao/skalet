@@ -577,7 +577,9 @@ function appFrame(origin, address) {
     name,
     title: app?.name ?? "App",
     class: "workspace-frame",
-    sandbox: "allow-scripts allow-forms allow-same-origin allow-downloads allow-modals",
+    // A page opens tabs of its own, a provider's sign-in for its connection among them: unsandboxed, as a sign-in page
+    // needs to be. The browser lets it do so only in answer to the person's click.
+    sandbox: "allow-scripts allow-forms allow-same-origin allow-downloads allow-modals allow-popups allow-popups-to-escape-sandbox",
     referrerpolicy: "no-referrer"
   });
   if (!app || !listener) return frame;
