@@ -268,7 +268,7 @@ func TestALaunchIsTheSystemSandboxOnly(t *testing.T) {
 			t.Fatalf("%v %v", cmd, err)
 		}
 		args := strings.Join(cmd.Args, "\x00")
-		for _, want := range []string{"TASK=" + dir, "PROGRAM=" + good.program, "GATEWAY=localhost:4100", "-p\x00" + seatbelt + taskRules,
+		for _, want := range []string{"TASK=" + dir, "PROGRAM=" + good.program, "PACKAGE=" + good.program, "GATEWAY=localhost:4100", "-p\x00" + seatbelt + taskRules,
 			"--\x00" + good.program + "\x00a"} {
 			if !strings.Contains(args, want) {
 				t.Errorf("sandbox-exec's arguments lack %q", want)

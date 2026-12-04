@@ -73,7 +73,8 @@ func (r *Runner) folder(id string) (string, error) {
 }
 
 // Program accepts standalone native installations only. A user home, task, shim or
-// entire package tree is never mounted to make an executable work.
+// entire package tree is never mounted to make an executable work. Codex's installer keeps its program in a package of
+// its own under its home folder (.codex/packages/standalone/releases/<version>), its link in .local/bin.
 func (r *Runner) Program(candidate string) (string, error) {
 	invalid := errors.New("a standalone runtime executable in the Skalet service or system installation is required")
 	if !filepath.IsAbs(candidate) {
@@ -83,7 +84,7 @@ func (r *Runner) Program(candidate string) (string, error) {
 	if err != nil {
 		return "", invalid
 	}
-	roots := []string{filepath.Join(r.home, ".local"), "/usr/local", "/opt/homebrew"}
+	roots := []string{filepath.Join(r.home, ".local"), filepath.Join(r.home, codexReleases), "/usr/local", "/opt/homebrew"}
 	if runtime.GOOS == "windows" {
 		roots = []string{filepath.Join(r.home, "AppData", "Local", "Programs"), filepath.Join(r.home, ".local"), os.Getenv("ProgramFiles")}
 	}
@@ -95,6 +96,20 @@ func (r *Runner) Program(candidate string) (string, error) {
 		return device.VendorProgram(candidate)
 	}
 	return "", invalid
+}
+
+// codexReleases is where Codex's installer keeps each release of its package, under the service's home.
+var codexReleases = filepath.Join(".codex", "packages", "standalone", "releases")
+
+// packageOf is what a runtime's sandbox reads and runs of program (PACKAGE): the release of the package Codex's
+// installer keeps, which the program runs its own tools from, or else the program alone.
+func packageOf(program string) string {
+	for dir := filepath.Dir(program); dir != filepath.Dir(dir); dir = filepath.Dir(dir) {
+		if strings.HasSuffix(filepath.Dir(dir), string(filepath.Separator)+codexReleases) {
+			return dir
+		}
+	}
+	return program
 }
 
 // Limits of a turn's input, held by the service to an app's request and by Run to what it starts.
@@ -290,7 +305,7 @@ func errand(ctx context.Context, variable, program, folder string, args []string
 		return nil, errors.New("a runtime's errands run in its sandbox on macOS only")
 	}
 	// #nosec G204 G702 -- only the system's sandbox is started, with separate arguments.
-	cmd := exec.CommandContext(ctx, "/usr/bin/sandbox-exec", append([]string{"-D", "PROGRAM=" + program, "-D", "RUNTIME=" + folder,
+	cmd := exec.CommandContext(ctx, "/usr/bin/sandbox-exec", append([]string{"-D", "PROGRAM=" + program, "-D", "PACKAGE=" + packageOf(program), "-D", "RUNTIME=" + folder,
 		"-p", seatbelt + ownRules + callbackRules, "--", program}, args...)...)
 	cmd.Dir = folder
 	cmd.Env = []string{"HOME=" + folder, "TMPDIR=" + folder, "PATH=/usr/bin:/bin", variable + "=" + folder,

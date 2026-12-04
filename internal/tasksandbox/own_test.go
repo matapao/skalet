@@ -148,7 +148,7 @@ func TestAnErrandRunsTheRuntimeInItsOwnFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"/usr/bin/sandbox-exec", "-D", "PROGRAM=" + program, "-D", "RUNTIME=" + own,
+	want := []string{"/usr/bin/sandbox-exec", "-D", "PROGRAM=" + program, "-D", "PACKAGE=" + program, "-D", "RUNTIME=" + own,
 		"-p", seatbelt + ownRules + callbackRules, "--", program, "auth", "status", "--json"}
 	if !slices.Equal(cmd.Args, want) || cmd.Dir != own || !slices.Contains(cmd.Env, "CLAUDE_CONFIG_DIR="+own) ||
 		!slices.Contains(cmd.Env, "HOME="+own) || strings.Contains(strings.Join(cmd.Env, "\n"), "service-secret-fixture") {

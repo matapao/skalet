@@ -100,7 +100,8 @@ func TestManagedTurnBindsNamedTaskAndRequestedTools(t *testing.T) {
 		s.appSessionFor(w, req, "reports")
 		return w
 	}
-	if initial := request(http.MethodGet, ""); initial.Code != 200 || !strings.Contains(initial.Body.String(), `"isolatedRunnerAvailable":false`) {
+	if initial := request(http.MethodGet, ""); initial.Code != 200 || !strings.Contains(initial.Body.String(), `"isolatedRunnerAvailable":false`) ||
+		!strings.Contains(initial.Body.String(), `"ready":{"codex":{"ready":false,"detail":"`+taskServiceRequired) {
 		t.Fatal(initial.Code, initial.Body.String())
 	}
 	s.o = Options{TaskHome: t.TempDir()}
@@ -146,7 +147,8 @@ func TestManagedTurnBindsNamedTaskAndRequestedTools(t *testing.T) {
 		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("event: done\ndata: {\"ok\":true,\"text\":\"done\"}\n\n"))}, nil
 	}
 	preflight := request(http.MethodGet, "")
-	if preflight.Code != 200 || !strings.Contains(preflight.Body.String(), heldTool) || !strings.Contains(preflight.Body.String(), `"runtimes":["codex"]`) || !strings.Contains(preflight.Body.String(), `"isolatedRunnerAvailable":true`) {
+	if preflight.Code != 200 || !strings.Contains(preflight.Body.String(), heldTool) || !strings.Contains(preflight.Body.String(), `"runtimes":["codex"]`) || !strings.Contains(preflight.Body.String(), `"isolatedRunnerAvailable":true`) ||
+		!strings.Contains(preflight.Body.String(), `"ready":{"codex":{"ready":true}}`) {
 		t.Fatal(preflight.Code, preflight.Body.String())
 	}
 	unknown := strings.Replace(launch, "send", "unknown", 1)

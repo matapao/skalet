@@ -105,6 +105,8 @@ type SessionInfo = {
   isolatedRunnerAvailable: boolean;
   problem: string;
   runtimes: RuntimeId[];
+  /** Whether each of them can run a turn here, and why not: a turn on one that can't is refused with the same. */
+  ready: Partial<Record<RuntimeId, { ready: boolean; detail?: string }>>;
   tools: string[];
   /** Where Skalet keeps apps' folders now, to show: it may move, and nothing finds a folder by it. */
   folders?: string;

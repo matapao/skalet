@@ -56,8 +56,9 @@ var ClaudeCode = &Driver{ID: "claude-code", Program: "claude", Name: "Claude Cod
 // Codex is OpenAI's runtime, signed in with a ChatGPT account.
 var Codex = &Driver{ID: "codex", Program: "codex", Name: "Codex",
 	Install: "https://github.com/openai/codex",
-	// OpenAI's documented install (its README): into the home's .local/bin, and on Windows into LOCALAPPDATA's
-	// Programs\OpenAI\Codex\bin, each where find looks first.
+	// OpenAI's documented install (its README): a link in the home's .local/bin to the release of its package it keeps in
+	// .codex/packages/standalone, and on Windows into LOCALAPPDATA's Programs\OpenAI\Codex\bin, each where find looks
+	// first.
 	installer: installer{maker: "OpenAI", unix: "curl -fsSL https://chatgpt.com/codex/install.sh | sh", shell: "/bin/sh",
 		windows: "irm https://chatgpt.com/codex/install.ps1 | iex"},
 	version: regexp.MustCompile(`(?im)^codex(-cli)?\s+\d`),

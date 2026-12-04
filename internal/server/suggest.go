@@ -1,6 +1,8 @@
 package server
 
 import (
+	"strings"
+
 	"skalet.app/skalet/internal/runtimes"
 )
 
@@ -49,9 +51,14 @@ func (s *Server) suggestions(app string) []Suggestion {
 		}
 		if app != "" {
 			for _, id := range a.Manifest.Runtimes {
-				// As last checked, without running the runtime's program now.
+				// As last checked, without running the runtime's program now: a sign-in helps only a program that runs.
 				d, signedIn := runtimes.Find(id), s.Runtimes.Known(id)
-				if d != nil && (signedIn == nil || !*signedIn) {
+				switch ready := s.runtimeReady(id); {
+				case d == nil:
+				case !ready.Ready:
+					list = append(list, Suggestion{ID: "runtime:" + a.ID() + ":" + id, Text: name + " works with " + d.Name +
+						", which can't run here: " + strings.TrimSuffix(ready.Detail, ".") + "."})
+				case signedIn == nil || !*signedIn:
 					list = append(list, Suggestion{ID: "runtime:" + a.ID() + ":" + id, Text: name + " works with " + d.Name +
 						": sign in to it once in Settings, and every app that asks for it can use it."})
 				}

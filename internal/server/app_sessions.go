@@ -31,7 +31,11 @@ func (s *Server) appSessionFor(w http.ResponseWriter, r *http.Request, id string
 			names = append(names, tool.name)
 		}
 		problem := s.taskRuntimeProblem()
-		info := map[string]any{"isolatedRunnerAvailable": problem == "", "problem": problem, "runtimes": a.Manifest.Runtimes, "tools": names}
+		ready := map[string]readiness{}
+		for _, id := range a.Manifest.Runtimes {
+			ready[id] = s.runtimeReady(id)
+		}
+		info := map[string]any{"isolatedRunnerAvailable": problem == "", "problem": problem, "runtimes": a.Manifest.Runtimes, "ready": ready, "tools": names}
 		if s.taskRunner != nil {
 			info["folders"] = s.taskRunner.Folders()
 		}

@@ -61,7 +61,7 @@ func (l launch) environment() []string {
 
 func (l launch) macArgs() []string {
 	profile, reading, _ := l.reading()
-	args := append([]string{"-D", "TASK=" + l.task, "-D", "PROGRAM=" + l.program,
+	args := append([]string{"-D", "TASK=" + l.task, "-D", "PROGRAM=" + l.program, "-D", "PACKAGE=" + packageOf(l.program),
 		"-D", "GATEWAY=localhost:" + strconv.Itoa(l.port)}, reading...)
 	args = append(args, "-p", profile, "--", l.program)
 	return append(args, l.args...)

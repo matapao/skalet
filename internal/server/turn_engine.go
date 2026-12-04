@@ -39,6 +39,23 @@ func efforts(id string) []string {
 	return []string{"low", "medium", "high", "xhigh", "max"}
 }
 
+// readiness is whether a runtime can run a turn here, as the launcher, an app's page and the suggestions see it: ready,
+// or why not, Skalet's isolation first, then the runtime's program.
+type readiness struct {
+	Ready  bool   `json:"ready"`
+	Detail string `json:"detail,omitempty"`
+}
+
+func (s *Server) runtimeReady(id string) readiness {
+	detail := s.taskRuntimeProblem()
+	if detail == "" && s.taskRunner != nil {
+		if _, err := s.taskRunner.Program(s.Runtimes.Program(id)); err != nil {
+			detail = err.Error()
+		}
+	}
+	return readiness{Ready: detail == "", Detail: detail}
+}
+
 func (s *Server) nativeEngineRequest(ctx context.Context, method, path string, body []byte, headers http.Header) (*http.Response, error) {
 	if s.taskRunner == nil {
 		return nil, web.Fail(503, taskIsolationRequired)
@@ -46,10 +63,10 @@ func (s *Server) nativeEngineRequest(ctx context.Context, method, path string, b
 	if path == "/runtimes" && method == http.MethodGet {
 		views := []map[string]any{}
 		for _, d := range runtimes.Drivers {
-			_, err := s.taskRunner.Program(s.Runtimes.Program(d.ID))
-			view := map[string]any{"id": d.ID, "name": d.Name, "ready": err == nil, "model": choices(), "effort": choices(efforts(d.ID)...)}
-			if err != nil {
-				view["detail"] = err.Error()
+			ready := s.runtimeReady(d.ID)
+			view := map[string]any{"id": d.ID, "name": d.Name, "ready": ready.Ready, "model": choices(), "effort": choices(efforts(d.ID)...)}
+			if !ready.Ready {
+				view["detail"] = ready.Detail
 			}
 			views = append(views, view)
 		}
@@ -91,6 +108,11 @@ func (s *Server) nativeEngineRequest(ctx context.Context, method, path string, b
 			<-s.turnSlots
 		}
 	}
+	program, err := s.taskRunner.Program(s.Runtimes.Program(t.Runtime))
+	if err != nil {
+		free()
+		return nil, web.Fail(http.StatusServiceUnavailable, runtimes.Find(t.Runtime).Name+" isn't ready: "+err.Error()+".")
+	}
 	if !access.native.CompareAndSwap(false, true) {
 		free()
 		return nil, web.Fail(http.StatusConflict, "This turn has already started.")
@@ -102,17 +124,13 @@ func (s *Server) nativeEngineRequest(ctx context.Context, method, path string, b
 		stop := access.afterTurn(cancel)
 		defer cancel()
 		defer stop()
-		text, err := s.runEngineTurn(run, t, token, access, writer)
+		text, err := s.runEngineTurn(run, t, token, access, program, writer)
 		writeEvent(writer, "done", turnEnd(text, err, run.Err() != nil))
 	}()
 	return &http.Response{StatusCode: 200, Body: reader}, nil
 }
 
-func (s *Server) runEngineTurn(ctx context.Context, t engineTurn, token string, access *turnAccess, w io.Writer) (string, error) {
-	program, err := s.taskRunner.Program(s.Runtimes.Program(t.Runtime))
-	if err != nil {
-		return "", err
-	}
+func (s *Server) runEngineTurn(ctx context.Context, t engineTurn, token string, access *turnAccess, program string, w io.Writer) (string, error) {
 	if reads := s.owner.readsOf(access); reads != "" || t.Folder == "none" {
 		return s.runScratch(ctx, t, token, access, program, reads, w)
 	}
