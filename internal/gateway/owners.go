@@ -1,6 +1,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"maps"
@@ -17,8 +18,8 @@ import (
 // connection the owner turned off stays off until they turn it on.
 
 // appConnections bounds one app's connections, so one app leaves room in the catalog (catalogConnections) for the
-// owner's and other apps': as many accounts with providers as a person keeps through one app.
-const appConnections = 16
+// owner's and other apps': as many accounts with providers as an app that arranges a whole office keeps.
+const appConnections = 32
 
 var (
 	ErrTaken    = errors.New("another connection has this id: choose another")
@@ -88,33 +89,44 @@ func (s *Store) SwitchFor(app, id, expected string, on bool) error {
 	return s.keep(id, &r)
 }
 
-// SetAppRule is app's own rule for a tool of its connection, as app saw it at expected, which only tightens the
-// owner's. Like the owner's, it changes no revision and stops no call.
-func (s *Store) SetAppRule(app, id, expected, tool, rule string) error {
-	if rule != RuleOn && rule != RuleAsk && rule != RuleOff {
+// SetAppRules are app's own rules for tools of its connection, as app saw it at expected, each only tightening the
+// owner's: rules names tools, and def, when given, is the app's rule for every tool it names none for, those its server
+// adds later too. Like the owner's, they change no revision and stop no call.
+func (s *Store) SetAppRules(app, id, expected string, rules map[string]string, def string) error {
+	valid := func(rule string) bool { return rule == RuleOn || rule == RuleAsk || rule == RuleOff }
+	if def != "" && !valid(def) || slices.ContainsFunc(slices.Collect(maps.Values(rules)), func(rule string) bool { return !valid(rule) }) {
 		return errors.New("a tool's rule is on, ask or off")
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	r, ok := s.records[id]
-	if !ok || r.App != app || app == "" || !slices.ContainsFunc(r.Tools, func(t Tool) bool { return t.Name == tool }) {
+	if !ok || r.App != app || app == "" {
 		return ErrUnavailable
+	}
+	for tool := range rules {
+		if !slices.ContainsFunc(r.Tools, func(t Tool) bool { return t.Name == tool }) {
+			return ErrUnavailable
+		}
 	}
 	if r.Revision != expected {
 		return ErrChanged
 	}
-	rules := maps.Clone(r.AppRules)
-	if rules == nil {
-		rules = map[string]string{}
+	if def != "" {
+		r.AppDefault = def
 	}
-	delete(rules, tool)
-	if rule != RuleOn {
-		rules[tool] = rule
+	if r.AppDefault == RuleOn {
+		r.AppDefault = ""
 	}
-	if len(rules) == 0 {
-		rules = nil
+	next := maps.Clone(r.AppRules)
+	if next == nil {
+		next = map[string]string{}
 	}
-	r.AppRules = rules
+	maps.Copy(next, rules)
+	maps.DeleteFunc(next, func(_, rule string) bool { return rule == cmp.Or(r.AppDefault, RuleOn) })
+	if len(next) == 0 {
+		next = nil
+	}
+	r.AppRules = next
 	return s.write(id, &r)
 }
 

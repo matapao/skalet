@@ -91,7 +91,7 @@ func TestAnAppKeepsItsOwnConnections(t *testing.T) {
 		t.Fatal("an app couldn't turn on its own:", code, body)
 	}
 	mine = f.connection(t, "work-mail")
-	if code, body := connections(t, page, "POST", "/work-mail/rules", `{"revision":"`+mine.Revision+`","tool":"send","rule":"ask"}`); code != 204 {
+	if code, body := connections(t, page, "POST", "/work-mail/rules", `{"revision":"`+mine.Revision+`","rules":{"send":"ask"}}`); code != 204 {
 		t.Fatal("an app couldn't set its own rule:", code, body)
 	}
 	if got := f.connection(t, "work-mail"); got.Rule("send") != gateway.RuleAsk || got.OwnerRule("send") != gateway.RuleOn {
@@ -128,5 +128,73 @@ func TestAnAppKeepsItsOwnConnections(t *testing.T) {
 	f.s.appChanged("notes", true)
 	if len(f.s.Connectors.Owned("notes")) != 0 || !f.connection(t, "mail").Enabled {
 		t.Fatal("a removed app's connections stayed, or the owner's went")
+	}
+}
+
+// An app changes its own connections in place: rules for many tools at once and a default for the rest, an api
+// connection's new description, a new bearer token. Each tool it lists comes with the name a turn is granted it by.
+func TestAnAppChangesItsOwnConnectionsInPlace(t *testing.T) {
+	f := newHeldFixture(t)
+	page := f.s.browserAPI(connectionsApp(t, f))
+	if code, body := connections(t, page, "POST", "", `{"id":"work-mail","kind":"http","url":"https://example.invalid/mail","bearer":"token-1"}`); code != 200 ||
+		!strings.Contains(body, `"hasBearer":true`) || strings.Contains(body, "token-1") {
+		t.Fatal("an app's connection with a bearer token:", code, body)
+	}
+	var listed struct {
+		Connections []struct {
+			ID    string
+			Tools []struct{ Name, GatewayName string }
+		}
+	}
+	if code, body := connections(t, page, "GET", "", ""); code != 200 || json.Unmarshal([]byte(body), &listed) != nil || len(listed.Connections) != 1 ||
+		len(listed.Connections[0].Tools) != 1 || listed.Connections[0].Tools[0].GatewayName != connectorName("work-mail", "send") {
+		t.Fatal("a tool isn't listed with the name a turn is granted it by:", code, body)
+	}
+	mine := f.connection(t, "work-mail")
+	for body, want := range map[string]int{
+		`{"revision":"` + mine.Revision + `","rules":{"archive":"off"}}`:  http.StatusNotFound,
+		`{"revision":"stale","default":"off"}`:                            http.StatusConflict,
+		`{"revision":"` + mine.Revision + `","rules":{"send":"maybe"}}`:   http.StatusBadRequest,
+		`{"revision":"` + mine.Revision + `","tool":"send","rule":"ask"}`: http.StatusBadRequest,
+	} {
+		if code, _ := connections(t, page, "POST", "/work-mail/rules", body); code != want {
+			t.Fatal("rules", body, "answered", code, "not", want)
+		}
+	}
+	if code, body := connections(t, page, "POST", "/work-mail/rules", `{"revision":"`+mine.Revision+`","rules":{"send":"ask"},"default":"off"}`); code != 204 {
+		t.Fatal("an app couldn't set its rules:", code, body)
+	}
+	if got := f.connection(t, "work-mail"); got.Rule("send") != gateway.RuleAsk || got.Rule("later") != gateway.RuleOff || got.AppDefault != gateway.RuleOff {
+		t.Fatal("an app's rules weren't kept", got.AppRules, got.AppDefault)
+	}
+	if code, _ := connections(t, page, "POST", "/mail/bearer", `{"revision":"`+f.entry.Revision+`","bearer":"token-2"}`); code != http.StatusNotFound {
+		t.Fatal("an app gave the owner's connection a bearer token:", code)
+	}
+	code, body := connections(t, page, "POST", "/work-mail/bearer", `{"revision":"`+mine.Revision+`","bearer":"token-2"}`)
+	if code != 200 || !strings.Contains(body, `"hasBearer":true`) || !strings.Contains(body, `"gatewayName"`) || strings.Contains(body, "token-2") ||
+		f.connection(t, "work-mail").Revision == mine.Revision || f.connection(t, "work-mail").Rule("send") != gateway.RuleAsk {
+		t.Fatal("an app's new bearer token:", code, body)
+	}
+	if code, _ := connections(t, page, "POST", "/work-mail/bearer", `{"revision":"`+mine.Revision+`","bearer":"token-3"}`); code != http.StatusConflict {
+		t.Fatal("a bearer token for a revision seen before:", code)
+	}
+	description := func(operation string) string {
+		return `{"name":"Books","api":{"baseUrl":"https://books.example/v1","operations":[{"name":"` + operation + `","method":"GET","path":"/me"}]},
+		"inputs":[{"name":"key","label":"Key","secret":true}],"auth":{"header":"X-Key","value":"{key}"}}`
+	}
+	if code, body := connections(t, page, "POST", "", `{"id":"books","kind":"api","api":`+description("whoami")+`}`); code != 200 {
+		t.Fatal("an app's api connection:", code, body)
+	}
+	books := f.connection(t, "books")
+	if code, _ := connections(t, page, "POST", "/books/inputs", `{"revision":"`+books.Revision+`","values":{"key":"k-1"}}`); code != 200 {
+		t.Fatal("an app's inputs:", code)
+	}
+	books = f.connection(t, "books")
+	if code, body := connections(t, page, "POST", "/books/update", `{"revision":"`+books.Revision+`","api":`+description("whoareyou")+`}`); code != 200 ||
+		!strings.Contains(body, `"filled":["key"]`) || f.connection(t, "books").Revision == books.Revision {
+		t.Fatal("an app couldn't update its api connection, keeping its inputs:", code, body)
+	}
+	if code, _ := connections(t, page, "POST", "/work-mail/update", `{"revision":"`+f.connection(t, "work-mail").Revision+`","api":`+description("whoami")+`}`); code != http.StatusNotFound {
+		t.Fatal("an update gave an MCP connection a description:", code)
 	}
 }

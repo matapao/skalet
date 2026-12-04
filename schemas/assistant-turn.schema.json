@@ -130,6 +130,10 @@
         }
       }
     },
+    "skipUnavailable": {
+      "description": "Grant the tools named that are there now and name the rest on the turn's first event (turn, its unavailable), where a tool that isn't there would refuse the turn: a page's view of the catalog may be a moment old.",
+      "type": "boolean"
+    },
     "folder": {
       "description": "The app's name for where the turn works: its sessions resume there, one turn at a time, and its held calls and grants are keyed by it. Skalet places it; the app names it. none: a turn with no folder of its own, in a new scratch folder removed after, with no tools or session.",
       "type": "string",

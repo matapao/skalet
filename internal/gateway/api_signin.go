@@ -136,11 +136,13 @@ func (s *Store) await(p *signIn) error {
 		return errors.New("too many sign-ins are waiting: finish one, or wait ten minutes")
 	}
 	s.signIns = append(s.signIns, p)
+	delete(s.signInEnds, p.id) // what came of the last one is past
 	p.timer = time.AfterFunc(signInTime, func() {
 		s.mu.Lock()
 		defer s.mu.Unlock()
 		if i := slices.Index(s.signIns, p); i >= 0 {
 			s.signIns = slices.Delete(s.signIns, i, i+1)
+			s.signInEnds[p.id] = "The sign-in wasn't finished within ten minutes: begin it again."
 			p.close()
 		}
 	})
@@ -223,6 +225,7 @@ func (s *Store) claim(state string) *signIn {
 	for i, p := range s.signIns {
 		if owner.Equal(p.state, state) {
 			s.signIns = slices.Delete(s.signIns, i, i+1)
+			s.finishing[p.id] = true
 			p.timer.Stop()
 			return p
 		}
@@ -252,22 +255,28 @@ func (s *Store) Callback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer p.release(r.Context())
+	ended := "The sign-in was not completed."
+	defer func() { s.signInEnded(p.id, ended) }()
 	ctx := s.reachOf(r.Context(), p.id)
 	if p.mcp != nil {
 		if err := p.mcp.issuer(values); err != nil {
-			page(w, http.StatusBadRequest, "Skalet did not complete the sign-in: "+err.Error()+". Sign in again from Skalet's Settings.")
+			ended = "Skalet did not complete the sign-in: " + err.Error() + "."
+			page(w, http.StatusBadRequest, ended+" Sign in again.")
 			return
 		}
 	}
 	if values.Get("error") != "" || values.Get("code") == "" {
-		page(w, http.StatusBadRequest, "The sign-in was not completed. Sign in again from Skalet's Settings.")
+		ended = providerRefusal(values.Get("error"))
+		page(w, http.StatusBadRequest, ended+" Sign in again.")
 		return
 	}
 	if err := s.finish(ctx, p, values.Get("code")); err != nil {
-		page(w, http.StatusBadGateway, "Skalet could not complete the sign-in: "+err.Error()+".")
+		ended = "Skalet could not complete the sign-in: " + err.Error() + "."
+		page(w, http.StatusBadGateway, ended)
 		return
 	}
-	page(w, http.StatusOK, "Signed in. You can close this tab and go back to Skalet.")
+	ended = ""
+	page(w, http.StatusOK, "Signed in. You can close this tab.")
 }
 
 // finish exchanges a sign-in's code for its token, kept sealed: the connector gets a new revision, and a token it held

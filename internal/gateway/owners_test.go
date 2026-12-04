@@ -78,13 +78,13 @@ func TestTheOwnersWordIsAnAppsFloor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetAppRule("notes", "work-mail", e.Revision, "send", RuleAsk); err != nil {
+	if err := s.SetAppRules("notes", "work-mail", e.Revision, map[string]string{"send": RuleAsk}, ""); err != nil {
 		t.Fatal(err)
 	}
 	if err := s.SetRule("work-mail", e.Revision, "read", RuleOff); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetAppRule("notes", "work-mail", e.Revision, "read", RuleOn); err != nil {
+	if err := s.SetAppRules("notes", "work-mail", e.Revision, map[string]string{"read": RuleOn}, ""); err != nil {
 		t.Fatal(err)
 	}
 	got := s.Owned("notes")[0]
@@ -92,7 +92,7 @@ func TestTheOwnersWordIsAnAppsFloor(t *testing.T) {
 		t.Fatal("an app's rule loosened the owner's, or didn't tighten it", got.Rules, got.AppRules)
 	}
 	for _, refused := range []struct{ app, id, tool string }{{"ledger", "work-mail", "send"}, {"", "work-mail", "send"}, {"notes", "work-mail", "delete"}} {
-		if err := s.SetAppRule(refused.app, refused.id, got.Revision, refused.tool, RuleOff); !errors.Is(err, ErrUnavailable) {
+		if err := s.SetAppRules(refused.app, refused.id, got.Revision, map[string]string{refused.tool: RuleOff}, ""); !errors.Is(err, ErrUnavailable) {
 			t.Fatal("an app's rule set by", refused, err)
 		}
 	}

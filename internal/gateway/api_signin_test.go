@@ -118,13 +118,33 @@ func TestABrowserSignInExchangesItsCodeOnceWithItsVerifier(t *testing.T) {
 	if got := p.revocations(); len(got) != 1 || got[0] != "refresh_token refresh-one " {
 		t.Fatal("signing out didn't revoke", got)
 	}
-	// a sign-in the owner declined at the provider ends there
+	// a sign-in the owner declined at the provider ends there, and its page hears why
 	q = begin(t, s, s.List(false)[0].Revision, authorized)
-	if w := back(t, s, "state="+q.Get("state")+"&error=access_denied"); w.Code != 400 || !strings.Contains(w.Body.String(), "not completed") {
+	if e := s.List(false)[0]; !e.SigningIn || e.SignInError != "" {
+		t.Fatal("a sign-in that waits isn't said to", e.SigningIn, e.SignInError)
+	}
+	if w := back(t, s, "state="+q.Get("state")+"&error=access_denied"); w.Code != 400 || !strings.Contains(w.Body.String(), "access_denied") {
 		t.Fatal(w.Code, w.Body.String())
+	}
+	if e := s.List(false)[0]; e.SigningIn || e.SignInError != "The provider ended the sign-in: access_denied." {
+		t.Fatal("a declined sign-in's end isn't said", e.SigningIn, e.SignInError)
 	}
 	if w := back(t, s, "state="+q.Get("state")+"&code=code-1"); w.Code != 400 || p.tokens.Load() != 1 {
 		t.Fatal("a declined sign-in went on")
+	}
+	q = begin(t, s, s.List(false)[0].Revision, authorized)
+	if e := s.List(false)[0]; !e.SigningIn || e.SignInError != "" {
+		t.Fatal("a new sign-in kept the last one's end", e.SignInError)
+	}
+	if w := back(t, s, "state="+q.Get("state")+"&error="+url.QueryEscape("Not A Code")); w.Code != 400 || s.List(false)[0].SignInError != "The sign-in was not completed." {
+		t.Fatal("a provider's error not in its form was named", w.Body.String(), s.List(false)[0].SignInError)
+	}
+	q = begin(t, s, s.List(false)[0].Revision, authorized)
+	if w := back(t, s, "state="+q.Get("state")+"&code=code-1"); w.Code != 200 {
+		t.Fatal(w.Body.String())
+	}
+	if e := s.List(false)[0]; e.SigningIn || e.SignInError != "" || !e.HasSignIn {
+		t.Fatal("a sign-in that ended with a token isn't said to", e.SigningIn, e.SignInError)
 	}
 }
 

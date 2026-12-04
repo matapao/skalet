@@ -109,28 +109,39 @@ func (o *ownerTools) catalog(app string) []availableTool {
 }
 
 // A turn may narrow the current owner-enabled catalog, each tool granted with the turn's folder. Omission grants no
-// external tools.
+// external tools, and a tool that isn't there refuses the turn.
 func (o *ownerTools) selectTools(app, folder string, names []string) (map[string]toolSource, error) {
+	selected, unavailable, err := o.grantTools(app, folder, names)
+	if err == nil && len(unavailable) > 0 {
+		return nil, web.Fail(http.StatusForbidden, "A requested tool is unavailable or has not been enabled.")
+	}
+	return selected, err
+}
+
+// grantTools grants those of names the catalog has now, each with the turn's folder, and answers the others: a page's
+// view of the catalog may be a moment old.
+func (o *ownerTools) grantTools(app, folder string, names []string) (map[string]toolSource, []string, error) {
 	selected := make(map[string]toolSource, len(names))
-	if len(names) == 0 {
-		return selected, nil
-	}
 	catalog := make(map[string]toolSource)
-	for _, tool := range o.catalog(app) {
-		catalog[tool.name] = tool.source
+	if len(names) > 0 {
+		for _, tool := range o.catalog(app) {
+			catalog[tool.name] = tool.source
+		}
 	}
+	var unavailable []string
 	for _, name := range names {
-		if _, duplicate := selected[name]; duplicate {
-			return nil, web.Fail(http.StatusBadRequest, "A tool was requested twice.")
+		if _, duplicate := selected[name]; duplicate || slices.Contains(unavailable, name) {
+			return nil, nil, web.Fail(http.StatusBadRequest, "A tool was requested twice.")
 		}
 		source, ok := catalog[name]
 		if !ok {
-			return nil, web.Fail(http.StatusForbidden, "A requested tool is unavailable or has not been enabled.")
+			unavailable = append(unavailable, name)
+			continue
 		}
 		source.folder = folder // a connector call the owner holds keeps it
 		selected[name] = source
 	}
-	return selected, nil
+	return selected, unavailable, nil
 }
 
 // listedTools is the catalog's tools, or with grants only those granted, as they were when granted.

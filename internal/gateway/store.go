@@ -2,6 +2,7 @@
 package gateway
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -58,6 +59,15 @@ type Entry struct {
 	// in Settings. OwnerOff says the owner turned an app's connection off, which only they turn on again.
 	App      string `json:"app,omitempty"`
 	OwnerOff bool   `json:"ownerOff,omitempty"`
+	// AppDefault is the owning app's rule for each tool it named none for, those its server adds later too: on when
+	// empty.
+	AppDefault string `json:"appDefault,omitempty"`
+	// HasBearer says the connection calls with a bearer token given it, not a sign-in's token.
+	HasBearer bool `json:"hasBearer,omitempty"`
+	// SigningIn says a sign-in in the browser waits for its provider, and SignInError why the last one ended without a
+	// token. List gives them, as Skalet knows them while it runs; they are never written.
+	SigningIn   bool   `json:"signingIn,omitempty"`
+	SignInError string `json:"signInError,omitempty"`
 	// Filled names the inputs of an api connector's description that the owner gave a value, and Values are the values
 	// of those that aren't secret. No secret input's value is ever in an Entry.
 	Filled []string          `json:"filled,omitempty"`
@@ -75,26 +85,27 @@ const (
 
 // Rule is the rule a call of tool meets: the owner's, or the owning app's where it is stricter, off before ask.
 func (e Entry) Rule(tool string) string {
-	rule := RuleOn
-	for _, given := range []string{e.Rules[tool], e.AppRules[tool]} {
-		if given == RuleOff {
-			return RuleOff
-		}
-		if given == RuleAsk {
-			rule = RuleAsk
-		}
+	owner, app := e.OwnerRule(tool), e.AppRule(tool)
+	switch {
+	case owner == RuleOff || app == RuleOff:
+		return RuleOff
+	case owner == RuleAsk || app == RuleAsk:
+		return RuleAsk
 	}
-	return rule
+	return RuleOn
 }
 
 // OwnerRule is the owner's own rule for tool, which Settings shows them, whatever the owning app's.
 func (e Entry) OwnerRule(tool string) string {
-	return Entry{Rules: e.Rules}.Rule(tool)
+	return cmp.Or(e.Rules[tool], RuleOn)
 }
 
-// AppRule is the owning app's own rule for tool.
+// AppRule is the owning app's own rule for tool: the one it gave the tool, or its default.
 func (e Entry) AppRule(tool string) string {
-	return Entry{Rules: e.AppRules}.Rule(tool)
+	if rule, ok := e.AppRules[tool]; ok {
+		return rule
+	}
+	return cmp.Or(e.AppDefault, RuleOn)
 }
 
 type saved struct {
@@ -142,6 +153,10 @@ type Store struct {
 	buckets map[string]*bucket
 	signers map[string]*sync.Mutex
 	signIns []*signIn
+	// finishing are the connections whose provider sent the browser back, their token on its way, and signInEnds why
+	// each one's last sign-in ended without a token (signin_state.go).
+	finishing  map[string]bool
+	signInEnds map[string]string
 }
 
 func Open(account paths.Account, send Transport) (*Store, error) {
@@ -150,7 +165,7 @@ func Open(account paths.Account, send Transport) (*Store, error) {
 		return nil, err
 	}
 	s := &Store{path: filepath.Join(dir, "connections"), records: map[string]saved{}, scopes: map[string]context.Context{}, cancels: map[string]context.CancelFunc{}, send: send,
-		buckets: map[string]*bucket{}, signers: map[string]*sync.Mutex{}}
+		buckets: map[string]*bucket{}, signers: map[string]*sync.Mutex{}, finishing: map[string]bool{}, signInEnds: map[string]string{}}
 	raw, err := os.ReadFile(s.path) // #nosec G304 -- the gateway's own account-private file
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -172,6 +187,8 @@ func Open(account paths.Account, send Transport) (*Store, error) {
 		if id != r.ID || validate(r.Definition, r.Bearer) != nil || !r.intact() || !r.kept() || r.App != "" && !validApp.MatchString(r.App) {
 			return nil, errors.New("invalid saved connector")
 		}
+		r.HasBearer = r.Bearer != "" // written since, as write keeps it
+		s.records[id] = r
 		s.renew(id)
 	}
 	return s, nil
@@ -244,6 +261,7 @@ func (s *Store) write(id string, record *saved) error {
 	if record == nil {
 		delete(next, id)
 	} else {
+		record.HasBearer, record.SigningIn, record.SignInError = record.Bearer != "", false, ""
 		next[id] = *record
 	}
 	raw, err := json.Marshal(next)
@@ -292,8 +310,10 @@ func (s *Store) SetRule(id, expected, tool, rule string) error {
 }
 
 // catalogConnections bounds the connections Skalet holds, the owner's and every app's: each is in the sealed file every
-// change writes whole, and its tools in every turn's catalog.
-const catalogConnections = 64
+// change writes whole, and its tools in every turn's catalog. Room for an office of apps, each with its own; at their
+// very largest (an api description and a catalog of 256 KiB each) the file is some 64 MiB, at their usual few KiB well
+// under one.
+const catalogConnections = 128
 
 // Add discovers the catalog once, for app's connection (the owner's for ""), adding it or updating app's own of that
 // id. The owner can inspect it before enabling it.
@@ -362,6 +382,7 @@ func (s *Store) List(enabled bool) []Entry {
 				view := *r.SignIn
 				r.SignIn = &view // the caller's to fill in
 			}
+			r.SigningIn, r.SignInError = s.signingIn(id)
 			out = append(out, r.Entry)
 		}
 	}
@@ -395,6 +416,8 @@ func (s *Store) change(id, expected string, on, remove bool) (*saved, error) {
 	}
 	if remove {
 		s.endSignIns(id)
+		delete(s.finishing, id)
+		delete(s.signInEnds, id)
 		if err := s.keep(id, nil); err != nil {
 			return nil, err
 		}

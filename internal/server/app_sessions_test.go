@@ -149,25 +149,29 @@ func TestManagedTurnBindsNamedTaskAndRequestedTools(t *testing.T) {
 	if preflight.Code != 200 || !strings.Contains(preflight.Body.String(), heldTool) || !strings.Contains(preflight.Body.String(), `"runtimes":["codex"]`) || !strings.Contains(preflight.Body.String(), `"isolatedRunnerAvailable":true`) {
 		t.Fatal(preflight.Code, preflight.Body.String())
 	}
+	unknown := strings.Replace(launch, "send", "unknown", 1)
 	for _, check := range []struct {
 		body string
 		want int
+		says string
 	}{
-		{strings.Replace(launch, "send", "unknown", 1), 403},
-		{strings.Replace(launch, `"`+heldTool+`"`, `"`+heldTool+`","`+heldTool+`"`, 1), 400},
-		{strings.Replace(launch, "report:42", "../outside", 1), 400},
-		{launch, 200},
-		{`{"runtime":"codex","folder":"report:42","prompt":"work"}`, 200},
+		{unknown, 403, ""},
+		{strings.Replace(launch, `"`+heldTool+`"`, `"`+heldTool+`","`+heldTool+`"`, 1), 400, ""},
+		{strings.Replace(launch, "report:42", "../outside", 1), 400, ""},
+		{strings.Replace(unknown, `"prompt"`, `"skipUnavailable":"yes","prompt"`, 1), 400, ""},
+		{launch, 200, `{"turn":"`},
+		{strings.Replace(unknown, `"prompt"`, `"skipUnavailable":true,"prompt"`, 1), 200, `"unavailable":["` + connectorName("mail", "unknown") + `"]`},
+		{`{"runtime":"codex","folder":"report:42","prompt":"work"}`, 200, `{"turn":"`},
 	} {
 		w := request(http.MethodPost, check.body)
-		if w.Code != check.want {
+		if w.Code != check.want || !strings.Contains(w.Body.String(), check.says) || check.want == 200 && check.body == launch && strings.Contains(w.Body.String(), `"unavailable":[`) {
 			t.Fatal(w.Code, w.Body.String())
 		}
 		if _, ok := s.owner.authorized(turn, token); ok {
 			t.Fatal("turn capability outlived its request")
 		}
 	}
-	if turns != 2 {
+	if turns != 3 {
 		t.Fatal("unexpected number of launches", turns)
 	}
 }

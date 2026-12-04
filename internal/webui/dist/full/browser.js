@@ -50,13 +50,19 @@ function connectionClient(url) {
     inputs: async (id, revision, values, signal) => await (await send(at(id, "/inputs"), { revision, values }, signal)).json(),
     signIn: async (id, revision, signal) => (await (await send(at(id, "/sign-in"), { revision }, signal)).json()).url,
     client: async (id, revision, client, signal) => await (await send(at(id, "/client"), { revision, redirectHost: "127.0.0.1", ...client }, signal)).json(),
-    rule: async (id, revision, tool, rule, signal) => void await send(at(id, "/rules"), { revision, tool, rule }, signal),
+    rules: async (id, revision, change, signal) => void await send(at(id, "/rules"), { revision, ...change }, signal),
+    rule: async (id, revision, tool, rule, signal) => void await send(at(id, "/rules"), { revision, rules: { [tool]: rule } }, signal),
+    update: async (id, revision, api, signal) => await (await send(at(id, "/update"), { revision, api }, signal)).json(),
+    bearer: async (id, revision, bearer, signal) => await (await send(at(id, "/bearer"), { revision, bearer }, signal)).json(),
     async signedIn(id, options = {}) {
       for (; ; ) {
         options.signal?.throwIfAborted();
         const connection = (await list(options.signal)).find((c) => c.id === id);
         if (!connection) throw new Error("This app has no connection " + id + ".");
-        if (connection.hasSignIn) return connection;
+        if (!connection.signingIn) {
+          if (connection.hasSignIn && !connection.signInError) return connection;
+          throw new Error(connection.signInError ?? "The sign-in ended without a token: begin it again.");
+        }
         options.signal?.throwIfAborted();
         await new Promise((resolve, reject) => {
           const timer = setTimeout(resolve, options.every ?? 2e3);

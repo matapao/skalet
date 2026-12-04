@@ -49,6 +49,14 @@ func TestExamples(t *testing.T) {
 		{"start", `{"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12,"data":"/d"}`, true},
 		{"start", `{"existing":true,"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12}`, true},
 		{"start", `{"skalet":"0.1.0","launcher":"http://0.0.0.0:4100","pid":12,"data":"/d"}`, false},
+		{"connection-rules", `{"revision":"r1","rules":{"send":"off","read":"on"},"default":"off"}`, true},
+		{"connection-rules", `{"revision":"r1","default":"ask"}`, true},
+		{"connection-rules", `{"revision":"r1","rules":{"send":"maybe"}}`, false},
+		{"connection-rules", `{"revision":"r1","rules":{"no such":"off"}}`, false},
+		{"connection-update", `{"revision":"r1","api":{"name":"Mail"}}`, true},
+		{"connection-update", `{"revision":"r1","api":{},"url":"https://mail.example"}`, false},
+		{"connection-bearer", `{"revision":"r1","bearer":"key-2"}`, true},
+		{"connection-bearer", `{"revision":"r1","bearer":"two words"}`, false},
 	}
 	for _, c := range cases {
 		_, err := Parse(c.schema, []byte(c.value))

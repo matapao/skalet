@@ -59,11 +59,18 @@ An app whose manifest says `"connections": true` adds instances of connectors fr
 wants, and shows them as it likes: `connections` from `/.skalet/host/browser.js` lists its own (`list()`), adds one
 (`add({id, kind, url})`, or `{id, kind: "api", api}`), turns it on or off, signs it out or removes it
 (`change(id, revision, action)`), fills an API's inputs (`inputs`), sets its own client at an MCP server's provider
-(`client`), and sets its rule for a tool (`rule(id, revision, tool, "on" | "ask" | "off")`). `signIn(id, revision)`
-answers the provider's page, which the page opens in a tab of its own (`window.open`, in the click that asked); the
-provider sends the person back to Skalet, and `signedIn(id)` resolves once the connection holds the sign-in.
+(`client`), sets its rules for tools (`rules(id, revision, {rules: {tool: "on" | "ask" | "off"}, default})`, a
+`default` for every tool it names none for, those its server adds later too; `rule(id, revision, tool, rule)` for one),
+gives an api connection a new description at the same address (`update(id, revision, api)`: inputs that still fit, a
+sign-in described alike and the rules of tools it still has are kept) and an MCP server or JSON endpoint a new bearer
+token (`bearer(id, revision, token)`, which its server must take). `signIn(id, revision)` answers the provider's page,
+which the page opens in a tab of its own (`window.open`, in the click that asked); the provider sends the person back
+to Skalet, and `signedIn(id)` resolves once the connection holds the sign-in, or throws with why it ended without one.
 
-- A connection's id is the app's to choose, and no other connection's. An app has at most 16.
+- A connection lists `hasSignIn` (a sign-in's or bearer token is held), `hasBearer`, `signingIn` (a sign-in waits for
+  its provider) and `signInError` (why the last one ended without a token), the owner's `rules` and the app's
+  `appRules` and `appDefault`, and each tool with its `gatewayName`, the name a turn's `tools` grant it by.
+- A connection's id is the app's to choose, and no other connection's. An app has at most 32, and Skalet 128 in all.
 - Only the app and Skalet's own turns use its connections, as connector tools like the owner's, which every app uses.
 - The owner sees and controls every connection in Settings, and their word is a floor: an app's rule only tightens the
   owner's, and a connection the owner turned off stays off until they turn it on.

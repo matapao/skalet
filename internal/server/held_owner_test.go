@@ -32,7 +32,7 @@ func asOwner(t *testing.T, h http.HandlerFunc, target, body string) (int, map[st
 
 func (f heldFixture) rule(t *testing.T, rule string) {
 	t.Helper()
-	if code, _ := asOwner(t, func(w http.ResponseWriter, r *http.Request) { f.s.connectionRule(w, r, "") }, "/api/connectors/mail/rules", `{"revision":"`+f.entry.Revision+`","tool":"send","rule":"`+rule+`"}`); code != 204 {
+	if code, _ := asOwner(t, f.s.connectionRule, "/api/connectors/mail/rules", `{"revision":"`+f.entry.Revision+`","tool":"send","rule":"`+rule+`"}`); code != 204 {
 		t.Fatal("the owner's rule was not set", rule, code)
 	}
 }

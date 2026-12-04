@@ -15,7 +15,7 @@ import (
 func (s *Server) heldOwnerRoutes() {
 	s.Launcher.Handle("POST /api/held/decision", s.ownerDecision)
 	s.Launcher.Handle("POST /api/held/settle", s.ownerSettle)
-	s.Launcher.Handle("POST /api/connectors/{id}/rules", func(w http.ResponseWriter, r *http.Request) { s.connectionRule(w, r, "") })
+	s.Launcher.Handle("POST /api/connectors/{id}/rules", s.connectionRule)
 }
 
 // ownerDecision is the owner's answer to a call their rule held: approved, it goes once, as it was asked for.

@@ -64,7 +64,10 @@ func holding(grants map[string]toolSource, ask map[string]time.Duration, folder 
 		return // Skalet's own turn, which turnTools lets hold nothing
 	}
 	for name, wait := range ask {
-		source := grants[name]
+		source, ok := grants[name]
+		if !ok {
+			continue // not granted, as the turn left it out
+		}
 		source.hold, source.folder, source.wait = true, folder, wait
 		grants[name] = source
 	}

@@ -159,6 +159,9 @@ func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string)
 		Tools     []json.RawMessage `json:"tools"`
 		Functions []json.RawMessage `json:"functions"`
 		Graph     json.RawMessage   `json:"graph"`
+		// SkipUnavailable grants the tools there now and names the rest on the turn's first event, where a tool that
+		// isn't there would refuse the turn.
+		SkipUnavailable bool `json:"skipUnavailable"`
 	}
 	if err := json.Unmarshal(data, &body); err != nil {
 		web.ReplyError(w, web.Fail(http.StatusBadRequest, "Invalid request."))
@@ -190,14 +193,20 @@ func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string)
 		return
 	}
 	var grants map[string]toolSource // nil: Skalet's own turn, which may call every tool
-	if body.Folder == "none" {
+	var unavailable []string
+	switch {
+	case body.Folder == "none":
 		grants = map[string]toolSource{} // a turn with no folder has no tools, Skalet's own as an app's
-	} else if app != "" || names != nil {
+	case app == "" && names == nil:
+		// Skalet's own turn, naming none: every tool
+	case body.SkipUnavailable:
+		grants, unavailable, err = s.owner.grantTools(app, body.Folder, names)
+	default:
 		grants, err = s.owner.selectTools(app, body.Folder, names)
-		if err != nil {
-			web.ReplyError(w, err)
-			return
-		}
+	}
+	if err != nil {
+		web.ReplyError(w, err)
+		return
 	}
 	holding(grants, ask, body.Folder)
 	functions, err := s.owner.turnFunctions(app, body.Functions)
@@ -256,7 +265,11 @@ func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string)
 			flusher.Flush()
 		}
 	}
-	writeEvent(w, "turn", map[string]string{"turn": turn})
+	started := map[string]any{"turn": turn}
+	if len(unavailable) > 0 {
+		started["unavailable"] = unavailable
+	}
+	writeEvent(w, "turn", started)
 	flush()
 	events := make(chan sse, 16)
 	reading, stop := context.WithCancel(r.Context())

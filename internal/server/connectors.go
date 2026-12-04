@@ -155,7 +155,7 @@ func (s *Server) connectorRoutes() {
 			launcherview.Render(w, "connectors", s.shownConnections(s.Connectors.List(false)))
 			return
 		}
-		web.Reply(w, 200, map[string]any{"connectors": s.shownConnections(s.Connectors.List(false))})
+		web.Reply(w, 200, map[string]any{"connectors": connectionViews(s.shownConnections(s.Connectors.List(false)))})
 	})
 	s.Launcher.Handle("POST /api/connectors", func(w http.ResponseWriter, r *http.Request) { s.addConnection(w, r, "") })
 	s.Launcher.Handle("POST /api/connectors/{id}", func(w http.ResponseWriter, r *http.Request) { s.changeConnection(w, r, "") })
@@ -180,7 +180,7 @@ func (s *Server) addConnection(w http.ResponseWriter, r *http.Request, app strin
 		web.ReplyError(w, web.Fail(connectorStatus(err), err.Error()))
 		return
 	}
-	web.Reply(w, 200, result)
+	web.Reply(w, 200, viewOf(result))
 }
 
 // changeConnection turns a connection on or off, signs it out or removes it, as the owner or app saw it: the owner
@@ -225,7 +225,7 @@ func (s *Server) connectorInputs(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, web.Fail(connectorStatus(err), err.Error()))
 		return
 	}
-	web.Reply(w, 200, entry)
+	web.Reply(w, 200, viewOf(entry))
 }
 
 // connectorSignIn begins the owner's sign-in to a connection in the browser, an api connector's or an MCP server's: the
@@ -269,7 +269,7 @@ func (s *Server) connectorClient(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, web.Fail(connectorStatus(err), err.Error()))
 		return
 	}
-	web.Reply(w, 200, entry)
+	web.Reply(w, 200, viewOf(entry))
 }
 
 // connectorStatus is the status of a connector change the gateway refused: gone, changed since the owner saw it, or

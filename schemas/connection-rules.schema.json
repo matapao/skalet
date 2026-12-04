@@ -1,0 +1,18 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connection-rules.json",
+  "title": "An app's rules for tools of its own connection (POST /.skalet/host/connections/{id}/rules), as it saw the connection at revision, each only tightening the owner's: rules by tool name, and default, the rule for every tool it names none for, those its server adds later too",
+  "type": "object",
+  "properties": {
+    "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },
+    "rules": {
+      "type": "object",
+      "maxProperties": 128,
+      "propertyNames": { "pattern": "^[a-zA-Z0-9_-]{1,64}$" },
+      "additionalProperties": { "enum": ["on", "ask", "off"] }
+    },
+    "default": { "enum": ["on", "ask", "off"] }
+  },
+  "required": ["revision"],
+  "additionalProperties": false
+}

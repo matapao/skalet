@@ -14,6 +14,11 @@ type SessionRequest = {
    * mode 'ask' is held for the person at each call (held.ts): the agent hears it was held, and nothing is sent.
    */
   tools?: readonly (string | { name: string; mode?: 'on' | 'ask'; wait?: number })[];
+  /**
+   * Grant the tools named that are there now and leave out the rest, which the `turn` event names (`unavailable`),
+   * where a tool not there otherwise refuses the turn.
+   */
+  skipUnavailable?: boolean;
   /** The app's own words for the runtime, kept apart from the prompt. Skalet adds none of its own. */
   instructions?: readonly string[];
   /**
@@ -37,7 +42,8 @@ type SessionRequest = {
    */
   folder?: string;
   /**
-   * Every event of the turn's stream but its function calls, as it comes: `turn` (its id), `text`, `ask` (a node an
+   * Every event of the turn's stream but its function calls, as it comes: `turn` (`{turn, unavailable?}`, its id and
+   * the tools left out of it), `text`, `ask` (a node an
    * agent asked: `{id, node, state: 'started' | 'text' | 'done', from?, arguments?, text?, ok?, error?}`, `from` the
    * ask that asked it, absent when the turn's own agent did, `arguments` what it was given), `tool` (a call of a
    * connector's tool, once it ends: `{id, ask?, name, connection?, tool?, meta?, arguments, ok, result}`, `name` as the

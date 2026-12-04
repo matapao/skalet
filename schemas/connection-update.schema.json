@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connection-update.json",
+  "title": "A new description for an app's own api connection, at the same address (POST /.skalet/host/connections/{id}/update), as the app saw the connection at revision: its inputs, token, rules and whether it is on stay where the description still has them",
+  "type": "object",
+  "properties": {
+    "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },
+    "api": { "type": "object", "minProperties": 1, "maxProperties": 5 }
+  },
+  "required": ["revision", "api"],
+  "additionalProperties": false
+}

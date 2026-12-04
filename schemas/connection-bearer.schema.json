@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connection-bearer.json",
+  "title": "A new bearer token for an app's own MCP or REST connection (POST /.skalet/host/connections/{id}/bearer), as the app saw the connection at revision: an MCP server's tools are found again with it",
+  "type": "object",
+  "properties": {
+    "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },
+    "bearer": { "type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[!-~]+$" }
+  },
+  "required": ["revision", "bearer"],
+  "additionalProperties": false
+}

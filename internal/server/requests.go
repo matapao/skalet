@@ -15,6 +15,12 @@ const (
 	// clientRequest bounds the owner's own client at a provider: its id, secret and the host it sends the browser
 	// back to, each within the hundreds of bytes providers give.
 	clientRequest = 4 << 10
+	// bearerRequest bounds a new bearer token for a connection: the token, 4 KiB at most as the gateway takes it, with
+	// its revision.
+	bearerRequest = 8 << 10
+	// connectionRulesMax bounds an app's rules for a connection's tools at once: a rule for each of its 128 tools at
+	// most (gateway's toolsMax), a name of 64 characters and the rule each.
+	connectionRulesMax = 16 << 10
 )
 
 // readRequest reads a JSON request of at most max bytes into into, held to its schema; false, answered, when it isn't
