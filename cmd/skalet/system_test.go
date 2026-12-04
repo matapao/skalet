@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -153,7 +154,9 @@ func TestSystemInstallAndUninstallAsAnAdministrator(t *testing.T) {
 	if code := run([]string{"system", "install"}, &out, &errs); code != 0 {
 		t.Fatalf("exit %d: %s", code, errs.String())
 	}
-	if len(h.did) != 15 || h.did[len(h.did)-1] != "/usr/bin/systemctl restart skalet.service" ||
+	// 15 steps, and the setup log an earlier Skalet kept taken away: Skalet keeps none.
+	if len(h.did) != 16 || h.did[len(h.did)-1] != "/usr/bin/systemctl restart skalet.service" ||
+		!slices.Contains(h.did, "remove /var/log/skalet-setup.log") ||
 		!strings.Contains(strings.Join(h.did, "\n"), "token /home/me/.config/Skalet/owner-token") {
 		t.Errorf("did %q", h.did)
 	}

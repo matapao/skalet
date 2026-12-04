@@ -1,3 +1,0 @@
-# The image takes the Linux binaries that go run ./cmd/skalet-build binaries made, and nothing else.
-*
-!bin/skalet-linux-*

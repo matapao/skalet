@@ -33,10 +33,10 @@ case "$1" in
       person=$(/usr/bin/id -un "$uid")
     fi
     if [ "$1" = remove ]; then
-      "$root/skalet" system uninstall --owner "$person" --keep-log
+      "$root/skalet" system uninstall --owner "$person"
       rm -f "$record"
     else
-      "$root/skalet" system install --owner "$person" --keep-log
+      "$root/skalet" system install --owner "$person"
       umask 077
       printf '%s\n' "$person" > "$record"
       chmod 0644 "$record"

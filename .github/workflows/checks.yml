@@ -67,8 +67,6 @@ jobs:
       - run: go install github.com/evanw/esbuild/cmd/esbuild@v0.28.2
       - run: go run ./cmd/skalet-build binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
       - run: go run ./cmd/skalet-build installer
-      - run: docker build --check .
-      - run: docker build --tag skalet-check . && docker run --rm skalet-check version
 
   macos:
     name: macOS Go tests and installer

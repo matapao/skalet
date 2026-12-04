@@ -58,7 +58,7 @@ func devCommand(args []string, stdout, stderr io.Writer) error {
 	defer stop()
 	address, ok := running(ctx, paths.Data(dir))
 	if !ok {
-		return errors.New("no Skalet runs on this data folder: start the workspace service or run skalet serve --as-me")
+		return errors.New("no Skalet runs on this data folder: Skalet runs as a service, which skalet system install sets up")
 	}
 	return develop(ctx, address, source, devPoll, devQuiet, stdout)
 }

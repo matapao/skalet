@@ -24,7 +24,6 @@ func (d Data) AppData(id string) string { return filepath.Join(string(d), "app-d
 func (d Data) RemovedData() string { return filepath.Join(string(d), "removed-app-data") }
 
 // Logs holds skalet.log.
-func (d Data) Logs() string { return filepath.Join(string(d), "logs") }
 
 // Staging holds installs in progress.
 func (d Data) Staging() string { return filepath.Join(string(d), "staging") }

@@ -120,31 +120,6 @@ func TestAClaimedFolderIsTheAdministratorsBeforeAnythingInIt(t *testing.T) {
 	}
 }
 
-// The service uses an installed Node executable outside home directories.
-func TestTheSetupLogIsKeptWhole(t *testing.T) {
-	l := Layout{SetupLog: filepath.Join(t.TempDir(), "Skalet", "setup.log")}
-	if err := KeepLog(l, []byte("  1. a step\nfailed: why\n")); err != nil {
-		t.Fatal(err)
-	}
-	data, err := os.ReadFile(l.SetupLog)
-	if err != nil || string(data) != "  1. a step\nfailed: why\n" {
-		t.Fatalf("%q %v", data, err)
-	}
-	if info, err := os.Stat(l.SetupLog); err != nil || (runtime.GOOS != "windows" && info.Mode().Perm() != 0o644) {
-		t.Errorf("mode %v %v", info, err)
-	}
-	if runtime.GOOS == "windows" {
-		return
-	}
-	linked := filepath.Join(t.TempDir(), "Skalet")
-	if err := os.Symlink(t.TempDir(), linked); err != nil {
-		t.Fatal(err)
-	}
-	if err := KeepLog(Layout{SetupLog: filepath.Join(linked, "setup.log")}, nil); err == nil {
-		t.Error("kept through a link")
-	}
-}
-
 // --dry-run says how the program, its folder and a claimed folder are placed.
 func TestPrintSaysThePlacementsAndTheClaim(t *testing.T) {
 	var out bytes.Buffer

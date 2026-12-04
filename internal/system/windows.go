@@ -82,6 +82,7 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{})...)
 	add(Step{What: "Write the task's definition", Write: &Write{Path: l.Service, Mode: 0o644,
 		Data: WindowsTask(l), UTF16: true}})
+	p.Steps = append(p.Steps, oldLogs(l)...)
 	add(Step{What: "Have Windows start Skalet as skalet at every boot, with its password, which only Windows keeps",
 		Command: run("schtasks.exe", "/Create", "/TN", taskName, "/XML", l.Service, "/RU", l.User, "/RP", password, "/F")})
 	add(Step{What: "Start it now", Command: run("schtasks.exe", "/Run", "/TN", taskName)})

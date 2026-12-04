@@ -103,7 +103,7 @@ func health(ctx context.Context, address string) (launcher.Health, error) {
 }
 
 // call is a request to an owner surface of the launcher: the owner's token goes with it once the Skalet there proves
-// it holds the token's hash (owner.Client); Skalet's service asks for it, and one run as the person doesn't.
+// it holds the token's hash (owner.Client).
 func call(ctx context.Context, method, url string, body []byte, kind string, out any) error {
 	return send(ctx, method, url, body, kind, out, true)
 }

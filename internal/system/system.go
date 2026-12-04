@@ -234,18 +234,13 @@ func absolute(path string) bool {
 	return strings.HasPrefix(path, "/") || (len(path) > 2 && path[1] == ':' && path[2] == '\\')
 }
 
-// KeepLog keeps what an install or uninstall said, whole, at Layout.SetupLog, where the owner can read why a setup
-// failed: readable by anyone (0644), as no step prints a secret. Its folder is made where it is missing; one that is a
-// link is refused, as an administrator writes there.
-func KeepLog(l Layout, said []byte) error {
-	folder := dir(l.SetupLog)
-	if err := os.MkdirAll(folder, 0o755); err != nil { // #nosec G301 -- Skalet's folder or /var/log, which anyone reads
-		return err
+// oldLogs take away the logs an earlier Skalet kept (Layout.OldLogs), where they are.
+func oldLogs(l Layout) []Step {
+	steps := []Step{}
+	for _, log := range l.OldLogs {
+		steps = append(steps, Step{What: "Remove the log an earlier Skalet kept", Remove: log})
 	}
-	if info, err := os.Lstat(folder); err != nil || !info.IsDir() {
-		return fmt.Errorf("%s isn't a folder (a link, or a file): the setup log isn't kept there", folder)
-	}
-	return writeWhole(l.SetupLog, said, 0o644)
+	return steps
 }
 
 // WriteShared writes a file anyone on the computer may read (0644), whole: the launcher's address, with no secret.

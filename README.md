@@ -18,22 +18,20 @@ The service serves installed apps and runs native agents as Skalet’s dedicated
 | Linux   | `skalet`       | none: sessions run on macOS only                              |
 | Windows | local `skalet` | none: sessions run on macOS only                              |
 
-From source, `go run ./cmd/skalet-build installer` produces the native package in `bin/installers/`. The CLI also supports `skalet system install` as administrator, then `skalet open` from your login. A new version is installed the same way, over the one in place: install writes the service again, and says first which installed apps the new version can't read. For development, `skalet serve --as-me` serves the launcher and apps. The dedicated macOS service verifies task isolation before starting agents. `skalet open --pair` authorizes another browser profile.
+From source, `go run ./cmd/skalet-build installer` produces the native package in `bin/installers/`. The CLI also supports `skalet system install` as administrator, then `skalet open` from your login. A new version is installed the same way, over the one in place: install writes the service again, and says first which installed apps the new version can't read. The dedicated macOS service verifies task isolation before starting agents. `skalet open --pair` authorizes another browser profile.
 
 ## Use
 
 ```sh
 ./skalet open                  # open the running workspace
-./skalet serve --as-me --lan   # also serve the guest page on port 4101
 ./skalet install examples/static-hello
 ./skalet list                  # and update, remove, version
-./skalet logs -f               # Skalet's log, followed until Ctrl-C
 ./skalet dev my-app            # an app while it is made: installed again as its folder changes, its data kept
 ./skalet address               # the workspace's local address
 ./skalet mcp                   # Skalet's own MCP server, over stdio, for an agent that manages it
 ```
 
-`skalet install` reads the package as you, wherever you keep it, and sends its bytes to Skalet as **Add an app** does. `skalet logs` shows the service's log where its system keeps it: on macOS `/Library/Application Support/Skalet/serve.log`, the owner's alone to read; on Linux the service's journal; Windows keeps none. With `--data`, or for Skalet run as you, it is the log in the data folder.
+`skalet install` reads the package as you, wherever you keep it, and sends its bytes to Skalet as **Add an app** does.
 
 **Another computer.** Run `skalet open --ssh user@host` to open the remote launcher's browser workspace. The command holds SSH forwards for the launcher and its installed owner app listeners. Keep it running while using the workspace. The ports must be available locally. Reconnect after installing an app with a new listener. An SSH configuration alias or `user@host:port` also works.
 
@@ -67,8 +65,7 @@ The owner can read the running service’s verification at `/api/task-isolation`
   `skalet` command. Guests reach only the door and the apps' `lan` listeners.
 - Apps request turns with `runSession`, whose stream carries each connector call's result, reach the folders they name with `folderFiles`, use owner-enabled MCP or REST tools with `connectors`, and, when their manifest asks, add and keep connections of their own with `connections`, from `/.skalet/host/browser.js`. A page writes nothing hidden in a folder, where runtimes keep their state and settings. Skalet answers these only with the secret the launcher gave the app's frame, which `browser.js` sends: a page shows a folder's file from what `folderFiles` reads, never by linking to it. Add a connector in Settings, review its tools and turn it on once for the workspace; an app's own connections show there too, where the owner's rules and off hold over the app's. Set `"door": true` in an app manifest to review gateway requests, replies and external listener traffic in the Door. Door-managed runs require a default gateway model. Local work in a session folder stays local.
 - Apps on one Skalet share a host name, and cookies follow the host, not the port: keep an app's data in its own origin's storage or its Skalet state, never in cookies.
-- The LAN is plain HTTP, and space links are secrets: use Skalet on networks you trust. In a container, every client
-  of a published port looks local, so publish the ports only on a trusted network.
+- The LAN is plain HTTP, and space links are secrets: use Skalet on networks you trust.
 
 The sidebar can show a temporary dashboard or analysis in one to four free-form HTML panes. Inline JavaScript runs in an offline worker and can update the HTML when someone uses a control. Keep a view to reopen it. The App menu stays available in every layout. Vacant panes show the apps. Small screens show one pane at a time. The workspace stores layouts and kept views for both the tab and the installed app.
 

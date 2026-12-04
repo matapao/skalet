@@ -43,7 +43,8 @@ func asUser(t *testing.T, name string) system.Layout {
 	return l
 }
 
-func TestServeRefusesAnyoneButSkaletsOwnUserUnlessTheyChooseIt(t *testing.T) {
+// Skalet serves only as its own user: anyone else is refused, with no choice to run it as them (--as-me is gone).
+func TestServeRefusesAnyoneButSkaletsOwnUser(t *testing.T) {
 	asUser(t, "me")
 	data := filepath.Join(t.TempDir(), "data")
 	var out, errs bytes.Buffer
@@ -54,10 +55,13 @@ func TestServeRefusesAnyoneButSkaletsOwnUserUnlessTheyChooseIt(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		install = "skalet system install, from a terminal run as administrator"
 	}
-	for _, want := range []string{"won't run as me: Skalet runs as its own user, skalet, which " + install + " sets up",
-		"skalet serve --as-me, or SKALET_AS_ME=1, which Skalet logs at every start"} {
-		if !strings.Contains(errs.String(), want) {
-			t.Errorf("no %q in %q", want, errs.String())
+	if want := "won't run as me: Skalet runs as its own user, skalet, which " + install + " sets up"; !strings.Contains(errs.String(), want) {
+		t.Errorf("no %q in %q", want, errs.String())
+	}
+	t.Setenv("SKALET_AS_ME", "1")
+	for _, args := range [][]string{{"serve", "--data", data, "--port", "0"}, {"serve", "--as-me", "--data", data, "--port", "0"}} {
+		if code := run(args, &out, &errs); code == 0 {
+			t.Errorf("%q served as the person", args)
 		}
 	}
 	if _, err := os.Stat(data); !errors.Is(err, fs.ErrNotExist) {
@@ -65,39 +69,10 @@ func TestServeRefusesAnyoneButSkaletsOwnUserUnlessTheyChooseIt(t *testing.T) {
 	}
 }
 
-func TestRunningAsThePersonIsSaidAndLoggedAtEveryStart(t *testing.T) {
-	asUser(t, "me")
-	data := t.TempDir()
-	for range 2 {
-		o := server.Options{Data: data}
-		var errs bytes.Buffer
-		if err := ownUser(&o, true, &errs); err != nil {
-			t.Fatal(err)
-		}
-		if o.Owner != nil {
-			t.Fatal("Skalet run as the person asks for an owner's token")
-		}
-		if errs.String() != "skalet: running as me, not Skalet's own user: the owner's choice\n" {
-			t.Fatalf("said %q", errs.String())
-		}
-	}
-	logged, err := os.ReadFile(filepath.Join(data, "logs", skaletLog)) // #nosec G304 -- the test's own log, in its folder
-	if err != nil || strings.Count(string(logged), "running as me, not Skalet's own user: the owner's choice") != 2 {
-		t.Fatalf("Skalet's own log: %q %v", logged, err)
-	}
-	if asMeAsked(false) {
-		t.Fatal("chosen with neither --as-me nor SKALET_AS_ME")
-	}
-	t.Setenv("SKALET_AS_ME", "1")
-	if !asMeAsked(false) {
-		t.Fatal("SKALET_AS_ME=1 isn't the choice")
-	}
-}
-
 func TestSkaletsOwnUserRunsOnlyWithTheOwnersTokensHash(t *testing.T) {
 	l := asUser(t, "skalet")
 	var o server.Options
-	if err := ownUser(&o, false, &bytes.Buffer{}); err == nil || !strings.Contains(err.Error(), "run skalet system install again") {
+	if err := ownUser(&o); err == nil || !strings.Contains(err.Error(), "run skalet system install again") {
 		t.Fatalf("no hash: %v", err)
 	}
 	token, hash, err := owner.NewToken()
@@ -107,7 +82,7 @@ func TestSkaletsOwnUserRunsOnlyWithTheOwnersTokensHash(t *testing.T) {
 	if err := os.WriteFile(l.OwnerHash, []byte(hash+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := ownUser(&o, false, &bytes.Buffer{}); err != nil || o.Owner == nil || o.TaskHome != filepath.Dir(l.OwnerHash) {
+	if err := ownUser(&o); err != nil || o.Owner == nil || o.TaskHome != filepath.Dir(l.OwnerHash) {
 		t.Fatalf("with the hash: %v %v", o.Owner, err)
 	}
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)

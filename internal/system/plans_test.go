@@ -145,6 +145,8 @@ func TestLinuxInstallMakesTheUserTheFoldersAndTheUnit(t *testing.T) {
 		{"folder", "/home/me/.config/Skalet", "1000:1000"},
 		{"token", "/home/me/.config/Skalet/owner-token", "/var/lib/skalet/account/owner-token.sha256"},
 		{"write", "/etc/systemd/system/skalet.service", ""},
+		// Skalet keeps no log: the setup's an earlier Skalet kept goes.
+		{"remove", "/var/log/skalet-setup.log"},
 		{"/usr/bin/systemctl", "daemon-reload"},
 		{"/usr/bin/systemctl", "enable", "skalet.service"},
 		{"/usr/bin/systemctl", "restart", "skalet.service"},
@@ -210,6 +212,7 @@ func TestLinuxUninstallTakesAwayWhatInstallMadeAndKeepsTheData(t *testing.T) {
 		{"/usr/sbin/groupdel", "skalet"},
 		{"remove", "/usr/local/lib/skalet"},
 		{"remove", "/etc/skalet"},
+		{"remove", "/var/log/skalet-setup.log"},
 	}
 	if got := commands(p); !reflect.DeepEqual(got, want) {
 		t.Errorf("plan:\n%q\nwant:\n%q", got, want)
@@ -266,8 +269,9 @@ func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 		"/usr/bin/dscl . -create /Users/_skalet UserShell /usr/bin/false",
 		"/usr/bin/dscl . -create /Users/_skalet NFSHomeDirectory /Library/Application Support/Skalet/home",
 		"/usr/bin/dscl . -create /Users/_skalet IsHidden 1",
-		// The service's log: the owner's to read, Skalet's group's to write, no one else's.
-		"/usr/bin/install -m 0420 -o 501 -g 451 /dev/null /Library/Application Support/Skalet/serve.log",
+		// Skalet keeps no log: the setup's and the service's an earlier Skalet kept go.
+		"remove /Library/Application Support/Skalet/setup.log",
+		"remove /Library/Application Support/Skalet/serve.log",
 		"/bin/launchctl bootstrap system /Library/LaunchDaemons/app.skalet.serve.plist",
 	} {
 		if !joined[want] {
@@ -296,6 +300,8 @@ func TestMacInstallSetsEveryAttributeAtCreationAndNeverStaff(t *testing.T) {
 		{"remove", "/Library/Application Support/Skalet/bin"},
 		{"remove", "/Library/Application Support/Skalet/own-user.json"},
 		{"remove", "/Library/Application Support/Skalet/run"},
+		{"remove", "/Library/Application Support/Skalet/setup.log"},
+		{"remove", "/Library/Application Support/Skalet/serve.log"},
 		{"remove", "/Library/Application Support/Skalet"},
 	}
 	if !reflect.DeepEqual(gone, want) {

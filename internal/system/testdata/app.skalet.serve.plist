@@ -39,9 +39,5 @@
 		<key>SuccessfulExit</key>
 		<false/>
 	</dict>
-	<key>StandardOutPath</key>
-	<string>/Library/Application Support/Skalet/serve.log</string>
-	<key>StandardErrorPath</key>
-	<string>/Library/Application Support/Skalet/serve.log</string>
 </dict>
 </plist>

@@ -33,7 +33,7 @@ public static class SkaletSession {
     if (-not $local -or $local -notmatch '^[A-Za-z]:\\') { throw 'Cannot find Local AppData for the workspace owner.' }
     $owner = [PSCustomObject]@{ name = $name; local = $local }
 }
-$arguments = @('system', $Action, '--owner', $owner.name, '--owner-local', $owner.local, '--keep-log')
+$arguments = @('system', $Action, '--owner', $owner.name, '--owner-local', $owner.local)
 & (Join-Path $PSScriptRoot 'skalet.exe') @arguments
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 if ($Action -eq 'install') {

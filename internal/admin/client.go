@@ -28,7 +28,7 @@ func (e refused) Error() string { return e.text }
 func (e refused) Unwrap() error { return said{e.text} }
 
 // noSkalet is what an agent hears when no Skalet runs on this computer's data folder.
-var noSkalet = said{"No Skalet runs here: start the service or run skalet serve --as-me, then try again."}
+var noSkalet = said{"No Skalet runs here: install Skalet's service (skalet system install), then try again."}
 
 // launcher is the running Skalet's launcher address, or why there is none.
 func (s *Server) launcher(ctx context.Context) (string, error) {

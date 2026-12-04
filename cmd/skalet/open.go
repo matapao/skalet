@@ -53,7 +53,7 @@ func localBrowser(ctx context.Context, data string, ports, issue bool) (browserL
 	}
 	address, ok := running(ctx, paths.Data(dir))
 	if !ok {
-		return browserLink{}, errors.New("no running workspace found; start Skalet as a service or run skalet serve --as-me")
+		return browserLink{}, errors.New("no running workspace found: Skalet runs as a service, which skalet system install sets up")
 	}
 	link := browserLink{Launcher: address}
 	if ports {

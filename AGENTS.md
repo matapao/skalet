@@ -13,11 +13,11 @@ Use the Go version in `go.mod`. Run `go run ./cmd/skalet-check --coverage --exte
 - Every change comes with a test. Contract tests wherever two implementations must agree: the Go kernel and the browser client’s solo space, the JSON and binary lanes, and every Spaces transport.
 - Owner surfaces bind to loopback only (the launcher on 127.0.0.1:4100 or the next free port); from another computer,
   the owner reaches them with `skalet open --ssh user@host` over loopback-only SSH forwards. `skalet mcp` is an owner surface on stdio, never a
-  port, run here or over SSH, acting only through the launcher's API; no tool signs a runtime in or takes a key. As
-  its own OS user (`skalet system install`), Skalet asks every owner request for the owner's token (`internal/owner`;
-  the installer's account folder holds it, Skalet its hash), used by the CLI and `skalet mcp` to authorize native requests and browser handoffs, and
-  stripped by fronts; as anyone else, only by the person's choice, `--as-me`, logged at every start. Guests reach the
-  door (4101) and apps' `lan` fronts, nothing else, and only while the LAN is on (off by default).
+  port, run here or over SSH, acting only through the launcher's API; no tool signs a runtime in or takes a key.
+  Skalet runs only as its own OS user (`skalet system install`) and asks every owner request for the owner's token
+  (`internal/owner`; the installer's account folder holds it, Skalet its hash), used by the CLI and `skalet mcp` to
+  authorize native requests and browser handoffs, and stripped by fronts. Skalet keeps no log. Guests reach the door
+  (4101) and apps' `lan` fronts, nothing else, and only while the LAN is on (off by default).
 - Every front checks `Host`, refuses state-changing requests and upgrades from other origins (`null` included), and
   serves `/.well-known/skalet` and `/.skalet/` itself. An app keeps its ports (4110–4999) for good: a port is an
   origin, with its storage.

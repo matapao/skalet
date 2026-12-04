@@ -46,14 +46,11 @@ jobs:
             8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
           get https://github.com/zizmorcore/zizmor/releases/download/v1.33.1/zizmor-x86_64-unknown-linux-gnu.tar.gz zizmor.tar.gz \
             3e6a301c7a820a2501915f5a9de8c0486da82bdec7965f068477538a98743d43
-          # hadolint at this version, whatever the runner's image has.
-          get https://github.com/hadolint/hadolint/releases/download/v2.15.1/hadolint-linux-x86_64 hadolint \
-            c7187db94eeeeca956519a6af171adc31453941a1e777961f6e680f697c8c507
           for t in betterleaks actionlint zizmor; do
             tar -xzf "$t.tar.gz" -C unpacked
             install "$(find unpacked -type f -name "$t" | head -n 1)" "$t"
           done
-          chmod +x osv-scanner hadolint
+          chmod +x osv-scanner
           echo "$tools" >> "$GITHUB_PATH"
 
       - name: The security checks
@@ -63,7 +60,6 @@ jobs:
         run: |
           betterleaks git --config .gitleaks.toml .
           actionlint
-          hadolint Dockerfile
           if [ "$MODE" = '--live' ]; then
             osv-scanner scan source -r .
             docker run --rm -v "$PWD:/src:ro" -w /src "$SEMGREP_IMAGE" semgrep scan --error --metrics=off --config p/default --config p/typescript --config p/golang .

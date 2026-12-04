@@ -111,6 +111,7 @@ func linuxInstall(l Layout, s State) (Plan, error) {
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, skalet)...)
 	add(Step{What: "Write the service's unit", Write: &Write{Path: l.Service, Mode: 0o644,
 		Data: LinuxUnit(l)}})
+	p.Steps = append(p.Steps, oldLogs(l)...)
 	add(Step{What: "Have systemd read it", Command: []string{t["systemctl"], "daemon-reload"}})
 	add(Step{What: "Start Skalet at every boot", Command: []string{t["systemctl"], "enable", unitName}})
 	add(Step{What: "Start it now, or again with this program", Command: []string{t["systemctl"], "restart", unitName}})
@@ -142,6 +143,7 @@ func linuxUninstall(l Layout, s State, purge bool) (Plan, error) {
 	}
 	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
 	add(Step{What: "Remove Skalet's record of its user and group", Remove: dir(l.Record)})
+	p.Steps = append(p.Steps, oldLogs(l)...)
 	p.Steps, p.Notes = keepOrPurge(p.Steps, l.Home, purge)
 	p.Notes = append(left, p.Notes...)
 	return p, nil
@@ -210,6 +212,8 @@ RuntimeDirectoryMode=0755
 UMask=0077
 Restart=on-failure
 RestartSec=5
+StandardOutput=null
+StandardError=null
 ProtectSystem=full
 ProtectHome=true
 PrivateTmp=true

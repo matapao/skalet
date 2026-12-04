@@ -1,7 +1,6 @@
 package main
 
 import (
-	"bytes"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -11,7 +10,6 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
-	"strings"
 
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/paths"
@@ -67,19 +65,17 @@ func lookHere(l system.Layout, asked system.Asked) system.State {
 	})
 }
 
-const systemUsage = "skalet system install|uninstall|status [--dry-run] [--purge] [--owner NAME] [--owner-local DIR] " +
-	"[--keep-log]: Skalet as a service of its own OS user, started at boot"
+const systemUsage = "skalet system install|uninstall|status [--dry-run] [--purge] [--owner NAME] [--owner-local DIR]: " +
+	"Skalet as a service of its own OS user, started at boot"
 
 // systemFlags are skalet system's flags.
 type systemFlags struct {
-	dryRun, purge, keepLog bool
-	asked                  system.Asked
+	dryRun, purge bool
+	asked         system.Asked
 }
 
 // systemCommand is skalet system: install and uninstall need an administrator, and say every step before they take
-// it; --dry-run prints them and changes nothing; status needs no one's rights. With --keep-log, what install or
-// uninstall says goes to Skalet's setup log too, including the failure when a step stops, for the owner to read why
-// the installer that ran it failed.
+// it; --dry-run prints them and changes nothing; status needs no one's rights.
 func systemCommand(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(systemUsage)
@@ -94,18 +90,7 @@ func systemCommand(args []string, stdout, stderr io.Writer) error {
 		system.ReadStatus(layout, systemLook(layout, f.asked), systemRead, systemHealth).Print(stdout)
 		return nil
 	}
-	if !f.keepLog || f.dryRun || privileged() == "" {
-		return systemChange(action, f, layout, stdout)
-	}
-	var said bytes.Buffer
-	err = systemChange(action, f, layout, io.MultiWriter(stdout, &said))
-	if err != nil {
-		_, _ = fmt.Fprintf(&said, "failed: %s\n", strings.ReplaceAll(err.Error(), "\n", " "))
-	}
-	if kept := system.KeepLog(layout, said.Bytes()); kept != nil {
-		_, _ = fmt.Fprintln(stderr, "skalet: the setup log wasn't kept:", kept)
-	}
-	return err
+	return systemChange(action, f, layout, stdout)
 }
 
 // systemFlagsOf reads the service action flags. Only uninstall accepts --purge.
@@ -118,8 +103,6 @@ func systemFlagsOf(action string, args []string, stderr io.Writer) (systemFlags,
 	flags.StringVar(&f.asked.Name, "owner", "", "the person who gets the owner's token, by login name (by default "+
 		"who ran sudo or pkexec, else you)")
 	flags.StringVar(&f.asked.Local, "owner-local", "", "on Windows, with --owner: that person's LOCALAPPDATA")
-	flags.BoolVar(&f.keepLog, "keep-log", false, "install and uninstall: keep what this says in Skalet's setup log "+
-		"too, for diagnostics")
 	if err := flags.Parse(args); err != nil {
 		return f, err
 	}

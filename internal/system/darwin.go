@@ -92,10 +92,7 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 		Data: MacPlist(l)}})
 	add(Step{What: "Stop Skalet if it runs, to start it with this program", MayFail: true,
 		Command: []string{macLaunchctl, "bootout", "system/" + macLabel}})
-	// launchd opens the log as it finds it, whoever it opens it as: Skalet's own user writes to it through its group.
-	add(Step{What: "Start Skalet's log anew: " + s.Person.Name + "'s alone to read, and Skalet's own user's to write " +
-		"(0420)", Command: []string{macInstall, "-m", "0420", "-o", s.Person.UID, "-g", strconv.Itoa(gid),
-		"/dev/null", l.Log}})
+	p.Steps = append(p.Steps, oldLogs(l)...)
 	add(Step{What: "Start Skalet now and at every boot",
 		Command: []string{macLaunchctl, "bootstrap", "system", l.Service}})
 	return p, nil
@@ -131,6 +128,7 @@ func darwinUninstall(l Layout, s State, purge bool) Plan {
 	add(Step{What: "Remove Skalet's program", Remove: dir(l.Program)})
 	add(Step{What: "Remove Skalet's record of its user and group", Remove: l.Record})
 	add(Step{What: "Remove the launcher's address", Remove: l.Run})
+	p.Steps = append(p.Steps, oldLogs(l)...)
 	p.Steps, p.Notes = keepOrPurge(p.Steps, l.Base, purge)
 	p.Notes = append(left, p.Notes...)
 	return p
@@ -185,10 +183,6 @@ func MacPlist(l Layout) []byte {
 		<key>SuccessfulExit</key>
 		<false/>
 	</dict>
-	<key>StandardOutPath</key>
-	<string>` + l.Log + `</string>
-	<key>StandardErrorPath</key>
-	<string>` + l.Log + `</string>
 </dict>
 </plist>
 `)

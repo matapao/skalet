@@ -42,9 +42,9 @@ type Layout struct {
 	// Record is Skalet's record of the user and group install made (Made), where only an administrator writes: never
 	// beside the program, whose folder is the owner's.
 	Record string
-	// SetupLog is what the last install or uninstall said, step by step (--keep-log): no secret, readable by anyone,
-	// for diagnostics to say why a setup failed.
-	SetupLog string
+	// OldLogs are the logs an earlier Skalet kept, its setup's and its service's: install and uninstall take them away,
+	// as Skalet keeps no log.
+	OldLogs []string
 	// Home is the user's home: HOME for the runtimes, whose own folders and sign-ins live under it.
 	Home string
 	// Data and Account are Skalet's two folders (SKALET_DATA and SKALET_ACCOUNT_DIR), private to the user; on Windows
@@ -56,10 +56,6 @@ type Layout struct {
 	OwnerHash string
 	// Service is the unit, the plist or the task's XML.
 	Service string
-	// Log is the service's log where the system keeps it in a file, as launchd does on macOS: what Skalet says, which
-	// its own user writes and the owner alone reads (skalet logs). "" where the system keeps it itself (Linux: systemd's
-	// journal) or keeps nothing (Windows: Task Scheduler).
-	Log string
 	// Base is the folder that holds Skalet's folders, where a system has one (macOS, and Windows' ProgramData).
 	Base string
 	// System32 is where Windows keeps the programs its steps take (net, reg, icacls, schtasks).
@@ -74,10 +70,11 @@ func LayoutFor(goos string, env func(string) string) Layout {
 		base := "/Library/Application Support/Skalet"
 		return Layout{
 			OS: goos, User: macUser, Group: macUser, Base: base,
-			Program: base + "/bin/skalet", Record: base + "/" + madeFile, SetupLog: base + "/setup.log",
-			Home: base + "/home", Data: base + "/data", Account: base + "/account",
+			Program: base + "/bin/skalet", Record: base + "/" + madeFile,
+			OldLogs: []string{base + "/setup.log", base + "/serve.log"},
+			Home:    base + "/home", Data: base + "/data", Account: base + "/account",
 			Run: base + "/run", Launcher: base + "/run/launcher", OwnerHash: base + "/account/" + owner.HashFile,
-			Service: "/Library/LaunchDaemons/" + macLabel + ".plist", Log: base + "/serve.log",
+			Service: "/Library/LaunchDaemons/" + macLabel + ".plist",
 		}
 	case "windows":
 		files := windowsFolder(env("ProgramFiles"), `C:\Program Files`)
@@ -87,7 +84,7 @@ func LayoutFor(goos string, env func(string) string) Layout {
 			OS: goos, User: unixUser, Group: unixUser, Base: base,
 			System32: winJoin(windowsFolder(env("SystemRoot"), `C:\Windows`), "System32"),
 			Program:  winJoin(files, shownName, "skalet.exe"),
-			Record:   winJoin(base, madeFile), SetupLog: winJoin(base, "setup.log"),
+			Record:   winJoin(base, madeFile), OldLogs: []string{winJoin(base, "setup.log")},
 			Run: winJoin(base, "run"), Launcher: winJoin(base, "run", "launcher"),
 			Service: winJoin(base, "task.xml"), OwnerHash: winJoin(base, owner.HashFile),
 		}
@@ -96,8 +93,8 @@ func LayoutFor(goos string, env func(string) string) Layout {
 		return Layout{
 			OS: "linux", User: unixUser, Group: unixUser,
 			Program: "/usr/local/lib/skalet/skalet", Record: "/etc/skalet/" + madeFile,
-			SetupLog: "/var/log/skalet-setup.log",
-			Home:     home, Data: home + "/data", Account: home + "/account",
+			OldLogs: []string{"/var/log/skalet-setup.log"},
+			Home:    home, Data: home + "/data", Account: home + "/account",
 			Run: "/run/skalet", Launcher: "/run/skalet/launcher", OwnerHash: home + "/account/" + owner.HashFile,
 			Service: "/etc/systemd/system/" + unitName,
 		}
