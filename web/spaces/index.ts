@@ -1,5 +1,5 @@
 /**
- * Spaces, the browser SDK: what members of an app share, through Skalet. Every app's front serves it, bundled, as
+ * Spaces, the browser client: what members of an app share, through Skalet. Every app's front serves it, bundled, as
  * /.skalet/spaces.js. A space is presence (who is here, who leads, messages between members), shared data
  * (shared-state-v1: each participant's one JSON value), or authoritative rules, which check every action.
  *
@@ -17,7 +17,7 @@
  *   opened.link;                                   // the secret link to hand out
  *
  *   const { link } = await space.handover();       // this member's place, for another device to open
- *   const proof = await space.proof();             // who this page is, for the app's own service to ask Skalet
+ *   const proof = await space.proof();             // who this page is, for the app's own server to ask Skalet
  *
  *   spaces.bridge(iframe, space, { onLeave });     // a parent page shares its space with a sandboxed frame,
  *   const shared = await spaces.join({ via: 'parent' });   // which joins it like this, and never sees a secret

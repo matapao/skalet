@@ -1,4 +1,4 @@
-/* Dialogs: the settings, adding an app, an app's log. */
+/* Dialogs: the settings, adding an app, and the Door. */
 dialog {
   border: 1px solid var(--line);
   border-radius: 20px;
@@ -32,6 +32,33 @@ dialog::backdrop {
   display: grid;
   gap: 1.4rem;
   max-height: 78vh;
+  overflow: auto;
+}
+.door-dialog {
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: 85vh;
+  overflow: auto;
+}
+.door-filters,
+.door-entries {
+  display: flex;
+  gap: 0.5rem;
+}
+.door-entries {
+  flex-direction: column;
+  max-height: 30vh;
+  overflow: auto;
+}
+.door-entries button {
+  text-align: left;
+}
+.door-dialog pre,
+.door-dialog code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.door-dialog pre {
+  max-height: 30vh;
   overflow: auto;
 }
 .group {
@@ -103,24 +130,6 @@ dialog::backdrop {
   width: 1px;
   height: 1px;
   opacity: 0;
-}
-.command {
-  display: inline-block;
-  margin-top: 0.3rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: 8px;
-  background: var(--paper);
-  white-space: nowrap;
-}
-.log {
-  margin: 0;
-  max-height: 60vh;
-  overflow: auto;
-  background: var(--paper);
-  border-radius: 12px;
-  padding: 0.85rem;
-  font-size: 0.8rem;
-  white-space: pre-wrap;
 }
 
 /* The runtimes, in the settings. */
@@ -224,21 +233,6 @@ dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--card);
-}
-/* Another Skalet, in the desktop app: its computer's SSH destination and Connect, on one line. */
-.another {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.another label {
-  flex-basis: 100%;
-  font-size: 0.9rem;
-}
-.another input {
-  flex: 1;
-  min-width: 12rem;
 }
 /* The inference endpoints, in the settings: an endpoint's actions on one line, the form to add one, the guides, and
    each app's choices of models, a runtime to a box. */

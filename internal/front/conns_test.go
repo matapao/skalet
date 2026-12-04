@@ -33,15 +33,14 @@ func echo(w http.ResponseWriter, r *http.Request) {
 	}()
 }
 
-// The front's own WebSockets (Spaces') and those it passes on to the app are both its connections: closing the front,
-// as turning the LAN off closes a lan front, ends them, and nothing more passes either way.
+// The front's WebSockets (Spaces') are its connections: closing the front, as turning the LAN off closes a lan front,
+// ends them, and nothing more passes either way.
 func TestClosingAFrontEndsEveryWebSocketItCarries(t *testing.T) {
-	backend := http.HandlerFunc(echo) // the app's own WebSocket, passed on by the proxy
-	f := open(t, backend)
+	f := open(t)
 	f.o.Spaces = http.HandlerFunc(echo) // Spaces', which the front answers itself
 	base := "ws://127.0.0.1:" + strconv.Itoa(f.Port)
-	for _, path := range []string{"/.skalet/spaces", "/socket"} {
-		conn, err := ws.Dial(context.Background(), base+path, "", nil, 1<<16)
+	for _, path := range []string{"/.skalet/spaces", "/.skalet/spaces/again"} {
+		conn, err := ws.Dial(context.Background(), base+path, "", nil, 1<<16, nil)
 		if err != nil {
 			t.Fatalf("%s: %v", path, err)
 		}
@@ -70,7 +69,7 @@ func TestClosingAFrontEndsEveryWebSocketItCarries(t *testing.T) {
 		if err == nil {
 			t.Fatalf("%s: a message still passed after the front closed: %q", path, data)
 		}
-		f = open(t, backend) // the next path on a front of its own
+		f = open(t) // the next path on a front of its own
 		f.o.Spaces = http.HandlerFunc(echo)
 		base = "ws://127.0.0.1:" + strconv.Itoa(f.Port)
 	}
@@ -79,12 +78,12 @@ func TestClosingAFrontEndsEveryWebSocketItCarries(t *testing.T) {
 // A front closed is a port free: the LAN turned off and on again at once opens the same port, which a listener left
 // for the server's goroutine to close (one Shutdown ran before it served) would still hold.
 func TestAFrontClosedAtOnceFreesItsPort(t *testing.T) {
-	f := open(t, http.NotFoundHandler())
+	f := open(t)
 	port := f.Port
 	f.Close(context.Background())
 	o := Options{Name: func() string { return "skalet-test" }}
 	for round := range 200 {
-		again, err := Open(context.Background(), "test", "main", "owner", Owner, port, &service{}, o)
+		again, err := Open(context.Background(), "test", "main", "owner", Owner, port, &pages{t.TempDir()}, o)
 		if err != nil {
 			t.Fatalf("round %d: the port of a front just closed isn't free: %v", round, err)
 		}

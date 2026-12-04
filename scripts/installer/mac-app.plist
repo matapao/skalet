@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>app.skalet.desktop</string>
+  <key>CFBundleName</key><string>Skalet</string>
+  <key>CFBundleExecutable</key><string>Skalet</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleIconFile</key><string>Skalet.icns</string>
+  <key>CFBundleVersion</key><string>@VERSION@</string>
+  <key>CFBundleShortVersionString</key><string>@VERSION@</string>
+  <key>LSUIElement</key><true/>
+</dict></plist>

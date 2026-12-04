@@ -13,7 +13,7 @@
 	</array>
 	<key>AssociatedBundleIdentifiers</key>
 	<array>
-		<string>app.skalet.desktop</string>
+		<string>app.skalet.open</string>
 	</array>
 	<key>UserName</key>
 	<string>_skalet</string>

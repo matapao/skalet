@@ -28,7 +28,7 @@ function put(w, v, f32) {
     const o = v, keys = Object.keys(o).filter((k) => o[k] !== void 0);
     w.u8(8).varint(keys.length);
     for (const k of keys) put(w.str(k), o[k], f32);
-  } else throw new TypeError("@skalet/net: cannot send a " + typeof v);
+  } else throw new TypeError("net.js: cannot send a " + typeof v);
 }
 function get(r, depth) {
   const t = r.u8();
@@ -140,10 +140,10 @@ var Cursor = class {
 // web/net/channels.ts
 function channels(net, names, options = {}) {
   const first = options.first ?? 0, codec = options.codec ?? pack;
-  if (new Set(names).size !== names.length) throw new RangeError("@skalet/net: channel names must differ");
+  if (new Set(names).size !== names.length) throw new RangeError("net.js: channel names must differ");
   if (!Number.isInteger(first) || first < 0 || first + names.length - 1 > MAX_CHANNEL) {
     throw new RangeError(
-      "@skalet/net: these names take channels " + first + " to " + (first + names.length - 1) + ", past " + MAX_CHANNEL
+      "net.js: these names take channels " + first + " to " + (first + names.length - 1) + ", past " + MAX_CHANNEL
     );
   }
   const types = /* @__PURE__ */ Object.create(null);
@@ -153,7 +153,7 @@ function channels(net, names, options = {}) {
   });
   const index = (name) => {
     const t = types[name];
-    if (t === void 0) throw new RangeError("@skalet/net: no channel " + String(name));
+    if (t === void 0) throw new RangeError("net.js: no channel " + String(name));
     return t;
   };
   const out = (name, value, to, reliable) => {
@@ -233,9 +233,6 @@ var browser = {
   now: () => Date.now()
 };
 var env2 = { ...browser };
-function unref(timer) {
-  timer?.unref?.();
-}
 function randomHex(n) {
   const bytes = crypto.getRandomValues(new Uint8Array(n));
   let s = "";
@@ -266,7 +263,6 @@ var FEATURE = {
 var PEER = { all: 0, skalet: 0, rules: 254, leader: 255, maxMember: 253 };
 var CLOSE = {
   left: 1e3,
-  stopping: 1001,
   binaryOnJson: 1003,
   invalidJson: 1007,
   policy: 1008,
@@ -311,7 +307,7 @@ var SpaceError = class extends Error {
   }
 };
 function unreadable(what) {
-  return new SpaceError("protocol", "Spaces: Skalet sent a " + what + " this SDK cannot read.");
+  return new SpaceError("protocol", "Spaces: Skalet sent a " + what + " this client cannot read.");
 }
 function request(id, method, params) {
   return JSON.stringify(params === void 0 ? { jsonrpc: "2.0", id, method } : { jsonrpc: "2.0", id, method, params });
@@ -1031,6 +1027,13 @@ async function call(url, init) {
   }
   return value;
 }
+function frameSecret() {
+  try {
+    return env2.storage()?.getItem("skalet-frame") ?? null;
+  } catch {
+    return null;
+  }
+}
 async function open(options) {
   if (!record(options) || typeof options.listener !== "string" || !options.listener) {
     throw new TypeError("Spaces: open() needs the listener the space is for.");
@@ -1045,15 +1048,16 @@ async function open(options) {
     ...o.binary !== void 0 ? { binary: o.binary } : {},
     ...o.graceSeconds !== void 0 ? { graceSeconds: o.graceSeconds } : {}
   };
+  const url = httpUrl(PATH, env2.location()?.href ?? ""), frame = url.startsWith("/") ? frameSecret() : null;
   const r = record(
-    await call(httpUrl(PATH, env2.location()?.href ?? ""), {
+    await call(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...frame ? { "x-skalet-frame": frame } : {} },
       body: JSON.stringify(body)
     })
   );
   if (!r || typeof r.space !== "string" || !SPACE_ID.test(r.space) || typeof r.link !== "string") {
-    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this SDK cannot read.");
+    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this client cannot read.");
   }
   return { space: r.space, link: r.link, ...typeof r.code === "string" ? { code: r.code } : {} };
 }
@@ -1069,7 +1073,7 @@ async function info(options = {}) {
     })
   );
   if (!r || typeof r.space !== "string") {
-    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this SDK cannot read.");
+    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this client cannot read.");
   }
   return {
     space: r.space,
@@ -1641,7 +1645,6 @@ var Socket = class {
     const timer = setTimeout(() => {
       if (this.#pending.has(id) && this.lastRx <= sent) this.close(GAVE_UP, "Skalet stopped answering.");
     }, ANSWER_MS);
-    unref(timer);
     this.#pending.set(id, { done, timer });
     this.send(request(id, method, params));
   }
@@ -1887,7 +1890,6 @@ var RemoteSpace = class _RemoteSpace {
         return;
       }
       const timer = setTimeout(() => socket.close(GAVE_UP, "no hello in time"), HELLO_MS);
-      unref(timer);
     });
   }
   #held(socket, hello, sent) {
@@ -2255,7 +2257,7 @@ var Writer = class {
   /** Unsigned LEB128 for whole numbers 0 to 2^53 - 1: one byte below 128. */
   varint(v) {
     if (!Number.isSafeInteger(v) || v < 0)
-      throw new RangeError("@skalet/net: varint takes a whole number from 0 to 2^53 - 1, got " + v);
+      throw new RangeError("net.js: varint takes a whole number from 0 to 2^53 - 1, got " + v);
     this.ensure(8);
     const b = this.buf;
     let p = this.pos;
@@ -2428,7 +2430,7 @@ function toBytes2(data) {
   if (ArrayBuffer.isView(data)) return new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
   if (data instanceof ArrayBuffer || Object.prototype.toString.call(data) === "[object ArrayBuffer]")
     return new Uint8Array(data);
-  throw new TypeError("@skalet/net: data must be a Writer, Uint8Array, ArrayBuffer, typed array or string");
+  throw new TypeError("net.js: data must be a Writer, Uint8Array, ArrayBuffer, typed array or string");
 }
 function isWriter(data) {
   if (data instanceof Writer) return true;
@@ -2474,7 +2476,7 @@ var Sender = class extends Emitter2 {
   leaderId = 0;
   connected = false;
   maxMsg = LIMITS.message;
-  /** The SDK's binary lane, once in the space. */
+  /** The Spaces client's binary lane, once in the space. */
   bin = null;
   /** stream() messages this side dropped, offline. */
   dropped = 0;
@@ -2522,10 +2524,10 @@ var Sender = class extends Emitter2 {
   }
   #app(to, channel, data, unreliable) {
     if (!Number.isInteger(channel) || channel < 0 || channel > MAX_CHANNEL) {
-      throw new RangeError("@skalet/net: a channel is 0 to " + MAX_CHANNEL);
+      throw new RangeError("net.js: a channel is 0 to " + MAX_CHANNEL);
     }
     if (!Number.isInteger(to) || to < 0 || to > 255) {
-      throw new RangeError("@skalet/net: to must be ALL, LEADER, RULES or a member");
+      throw new RangeError("net.js: to must be ALL, LEADER, RULES or a member");
     }
     let b;
     if (typeof data === "string") {
@@ -2536,7 +2538,7 @@ var Sender = class extends Emitter2 {
     } else b = toBytes2(data);
     const self = this.id !== 0 && (to === this.id || to === LEADER && this.id === this.leaderId);
     if (b.length > this.maxMsg && !self) {
-      throw new RangeError(`@skalet/net: a message of ${b.length} bytes is over the space's limit of ${this.maxMsg}`);
+      throw new RangeError(`net.js: a message of ${b.length} bytes is over the space's limit of ${this.maxMsg}`);
     }
     if (unreliable && b.length > LIMITS.unreliablePayload) unreliable = false;
     if (this.#loopback && (self || to === ALL)) this.#lb.push({ to, channel, bytes: b.slice(), unreliable });
@@ -2711,7 +2713,7 @@ var Net = class extends Sender {
     this.emit("open", { id: this.id, leaderId: this.leaderId, peers: this.peers });
     this.flush();
   }
-  /** The SDK's members list: who joined, who left, who went away and who came back since the last one. */
+  /** The Spaces client's members list: who joined, who left, who went away and who came back since the last one. */
   #onMembers(list) {
     const next = /* @__PURE__ */ new Map();
     for (const m of list) if (m.n !== this.id) next.set(m.n, m);
@@ -2947,7 +2949,7 @@ function asBytes(data) {
 }
 function netsim(o, WebSocket) {
   const found = WebSocket ?? globalThis.WebSocket;
-  if (!found) throw new Error("@skalet/net: this environment has no WebSocket");
+  if (!found) throw new Error("net.js: this environment has no WebSocket");
   const WS = found, loss = o.loss ?? 0;
   const S = class {
     static lost = 0;
@@ -4002,7 +4004,7 @@ var Sync = class extends Emitter2 {
     this.app = app;
     this.o = o;
     this.mode = o.mode ?? "snapshot";
-    if (!MODES.includes(this.mode)) throw new RangeError("@skalet/net: sync() modes are " + MODES.join(", "));
+    if (!MODES.includes(this.mode)) throw new RangeError("net.js: sync() modes are " + MODES.join(", "));
     const base = o.json ? json : pack, drawn = o.f32 && !o.json && (this.mode === "snapshot" || this.mode === "predict") ? pack32 : base;
     this.codec = { state: o.codecs?.state ?? drawn, input: o.codecs?.input ?? drawn, action: o.codecs?.action ?? base };
     this.ready = new Promise((resolve) => {
@@ -4041,7 +4043,7 @@ var Sync = class extends Emitter2 {
     this.emit("drift", member, tick);
   }
   act(action) {
-    if (!this.#m.act) throw new RangeError("@skalet/net: act() is for the actions and events modes");
+    if (!this.#m.act) throw new RangeError("net.js: act() is for the actions and events modes");
     if (!this.plays(this.id)) return;
     this.#m.act(action);
   }

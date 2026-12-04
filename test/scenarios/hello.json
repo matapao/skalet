@@ -1,6 +1,6 @@
 {
   "about": "A member's hello: its place, the leader, the features it asked for, its first full state and the space's clock.",
-  "runners": ["go", "sdk", "solo"],
+  "runners": ["go", "browser", "solo"],
   "space": { "rules": "shared-state-v1" },
   "steps": [
     { "join": "a", "name": "Kari" },

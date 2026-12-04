@@ -1,5 +1,5 @@
 /**
- * The binary lane as @skalet/net uses it (bin.v1, through the Spaces SDK). Every WebSocket binary message is a frame:
+ * The binary lane as net.js uses it (bin.v1, through the Spaces client). Every WebSocket binary message is a frame:
  *
  *   frame    = kind:u8 (0)  message+
  *   message  = channel:u8  peer:u8  lenflags:varint  payload[len]
@@ -8,7 +8,7 @@
  *            from Skalet: the sender's n · 254 the rules · 0 Skalet
  *
  * What a relay would send as system messages (hello, welcome, join, leave, away, back, the leader, ping, pong, errors)
- * comes over the SDK's JSON-RPC lane instead: the hello, space.members, space.leader and space.time.
+ * comes over the Spaces client's JSON-RPC lane instead: the hello, space.members, space.leader and space.time.
  */
 
 /** Destination: every other member of the space. */

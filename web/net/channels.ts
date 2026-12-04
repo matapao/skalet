@@ -41,10 +41,10 @@ export function channels<N extends string>(
 ): Channels<N> {
   const first = options.first ?? 0,
     codec = options.codec ?? pack;
-  if (new Set(names).size !== names.length) throw new RangeError('@skalet/net: channel names must differ');
+  if (new Set(names).size !== names.length) throw new RangeError('net.js: channel names must differ');
   if (!Number.isInteger(first) || first < 0 || first + names.length - 1 > MAX_CHANNEL) {
     throw new RangeError(
-      '@skalet/net: these names take channels ' + first + ' to ' + (first + names.length - 1) + ', past ' + MAX_CHANNEL,
+      'net.js: these names take channels ' + first + ' to ' + (first + names.length - 1) + ', past ' + MAX_CHANNEL,
     );
   }
   const types = Object.create(null) as Record<N, number>;
@@ -55,7 +55,7 @@ export function channels<N extends string>(
   });
   const index = (name: N): number => {
     const t = types[name];
-    if (t === undefined) throw new RangeError('@skalet/net: no channel ' + String(name));
+    if (t === undefined) throw new RangeError('net.js: no channel ' + String(name));
     return t;
   };
   const out = (name: N, value: unknown, to: number, reliable: boolean): void => {

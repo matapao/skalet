@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-call.json",
+  "title": "A call of a connection's tool, by a page or the owner: its name and arguments, the revision its caller saw, and, from a caller that can answer the server's questions (ask), the answer to one with the state Skalet gave it",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "arguments": {
+      "type": "object"
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,96}$"
+    },
+    "ask": {
+      "type": "boolean"
+    },
+    "requestState": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    },
+    "inputResponses": {
+      "type": "object",
+      "properties": {
+        "elicitation": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "elicitation"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name",
+    "arguments"
+  ],
+  "additionalProperties": false
+}

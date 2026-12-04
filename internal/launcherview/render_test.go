@@ -1,0 +1,99 @@
+package launcherview_test
+
+import (
+	"html"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"skalet.app/skalet/internal/apps"
+	"skalet.app/skalet/internal/gateway"
+	"skalet.app/skalet/internal/launcherview"
+	"skalet.app/skalet/internal/runtimes"
+)
+
+func rendered(t *testing.T, name string, v any) string {
+	t.Helper()
+	w := httptest.NewRecorder()
+	launcherview.Render(w, name, v)
+	if w.Code != 200 || w.Header().Get("Cache-Control") != "no-store" || !strings.HasPrefix(w.Header().Get("Content-Type"), "text/html") {
+		t.Fatal(w.Code, w.Body.String())
+	}
+	return w.Body.String()
+}
+
+func TestRuntimeCards(t *testing.T) {
+	base := runtimes.Status{ID: "codex", Name: "Codex", Maker: "OpenAI", Installable: true}
+	for _, tc := range []struct {
+		name         string
+		set          func(*runtimes.Status)
+		want, absent string
+	}{
+		{"offer", func(*runtimes.Status) {}, "Install Codex", "data-poll"},
+		{"running", func(s *runtimes.Status) {
+			s.InstallRun = &runtimes.InstallView{State: "running", Said: "Downloading logs"}
+		}, "data-poll", "Downloading logs"},
+		{"failed", func(s *runtimes.Status) {
+			s.InstallRun = &runtimes.InstallView{State: "failed", Said: "diagnostic", Error: new("disk full")}
+		}, "diagnostic", "Install Codex"},
+		{"done", func(s *runtimes.Status) {
+			s.Program = new("/codex")
+			s.InstallRun = &runtimes.InstallView{State: "done"}
+		}, "Installed with OpenAI's own installer.", "Try again"},
+		{"manual", func(s *runtimes.Status) { s.Installable = false }, "How to install", "Install Codex"},
+		{"sign in", func(s *runtimes.Status) {
+			s.Program = new("/codex")
+			s.Version = new("1")
+			s.SignedIn = new(false)
+			s.Elsewhere = true
+		}, "Sign in from another device", "Signed in."},
+		{"waiting", func(s *runtimes.Status) {
+			s.SignIn = &runtimes.SignInView{State: "waiting", TakesCode: true, URL: new("https://signin.example/")}
+		}, "data-command=\"code\"", "Sign in from another device"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s := base
+			tc.set(&s)
+			body := html.UnescapeString(rendered(t, "runtime", s))
+			if !strings.Contains(body, tc.want) || strings.Contains(body, tc.absent) {
+				t.Fatal(body)
+			}
+		})
+	}
+}
+func TestAppAndConnectorPanelsEscapeExternalMetadata(t *testing.T) {
+	problem := "Its port is taken."
+	for _, v := range []apps.View{{ID: "notes", Name: "<notes>", Open: new("http://127.0.0.1:4111")},
+		{ID: "notes", Name: "<notes>", Problem: &problem}} {
+		body := rendered(t, "apps", []apps.View{v})
+		if strings.Contains(body, "<notes>") || !strings.Contains(body, "&lt;notes&gt;") ||
+			strings.Contains(body, problem) != (v.Problem != nil) || strings.Contains(body, `href=`) != (v.Open != nil) {
+			t.Fatal(body)
+		}
+	}
+	e := gateway.Entry{HasSignIn: true,
+		ID:    "notes",
+		URL:   "https://connector.example",
+		Tools: []gateway.Tool{{Name: "search", Description: "<em>text</em>", Input: []byte(`{"type":"object"}`)}}}
+	body := rendered(t, "connectors", []gateway.Entry{e})
+	if strings.Contains(body, "<em>") || !strings.Contains(body, "Signed in with token") || !strings.Contains(body, "&lt;em&gt;") {
+		t.Fatal(body)
+	}
+}
+
+func TestFragmentNegotiationAndRenderErrors(t *testing.T) {
+	r := httptest.NewRequestWithContext(t.Context(), "GET", "/api/apps", nil)
+	w := httptest.NewRecorder()
+	if launcherview.Requested(w, r) {
+		t.Fatal("regular API clients need JSON")
+	}
+	r.Header.Set("Accept", "text/vnd.skalet.fragment+html")
+	if !launcherview.Requested(w, r) || w.Header().Get("Vary") != "Accept" {
+		t.Fatal("explicit fragment negotiation")
+	}
+	w = httptest.NewRecorder()
+	launcherview.Render(w, "apps", []string{"not an app"})
+	if w.Code != 500 || strings.Contains(w.Body.String(), "<li") {
+		t.Fatal("partial template response", w.Code, w.Body.String())
+	}
+}

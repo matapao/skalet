@@ -12,15 +12,15 @@ export type WorkspaceMessage = {
 };
 type Link = { href: string; label: string };
 
-export type WorkspaceOptions = {
-  labels?: { activity?: string; back?: string; message?: string; send?: string };
-  onSelectTask?: (id: string) => void;
-  onBack?: () => void;
+type WorkspaceOptions = {
+  labels: { activity: string; back: string; message: string; send: string };
+  onSelectTask: (id: string) => void;
+  onBack: () => void;
   /** The host clears the draft once the message is taken. */
-  onSend?: (draft: string) => Promise<void>;
+  onSend: (draft: string) => Promise<void>;
 };
 
-export type WorkspaceHandle = {
+type WorkspaceHandle = {
   header: HTMLElement;
   tools: HTMLElement;
   input: HTMLTextAreaElement;
@@ -28,21 +28,16 @@ export type WorkspaceHandle = {
   showThread(title: string | null): void;
   setMessages(messages: readonly WorkspaceMessage[]): void;
   setDraft(value: string): void;
-  setComposer(shown: boolean): void;
 };
 
 /** The longest the message box grows before it scrolls: about seven lines. */
 const INPUT_MAX_PX = 168;
 
 /** Mounts a sidebar and its composer into an aside. */
-export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {}): WorkspaceHandle {
-  const labels = options.labels ?? {};
-  const activity = labels.activity ?? 'Activity';
-  const back = el(
-    'button',
-    { type: 'button', class: 'side-back', 'aria-label': labels.back ?? 'Back to ' + activity },
-    '‹',
-  );
+export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions): WorkspaceHandle {
+  const { labels } = options;
+  const activity = labels.activity;
+  const back = el('button', { type: 'button', class: 'side-back', 'aria-label': labels.back }, '‹');
   const title = el('h2', { class: 'side-title' }, activity);
   const header = el('header', { class: 'side-head' }, back, title);
   const list = el('nav', { class: 'side-list', 'aria-label': activity });
@@ -50,11 +45,11 @@ export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {
   const input = el('textarea', {
     class: 'composer-input',
     rows: '1',
-    placeholder: labels.message ?? 'Message…',
-    'aria-label': labels.message ?? 'Message',
+    placeholder: labels.message,
+    'aria-label': labels.message,
     maxlength: '500',
   });
-  const send = el('button', { type: 'submit', class: 'composer-send', 'aria-label': labels.send ?? 'Send' }, '↑');
+  const send = el('button', { type: 'submit', class: 'composer-send', 'aria-label': labels.send }, '↑');
   const tools = el('div', { class: 'composer-tools' }, send);
   const form = el('form', { class: 'composer', autocomplete: 'off' }, input, tools);
   back.hidden = thread.hidden = true;
@@ -75,7 +70,7 @@ export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {
   }
   function goBack() {
     showThread(null);
-    options.onBack?.();
+    options.onBack();
   }
   back.addEventListener('click', goBack);
   aside.addEventListener('keydown', (event) => {
@@ -85,16 +80,16 @@ export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {
   });
 
   function resize() {
-    if (form.hidden || !input.getClientRects().length) return;
+    if (!input.getClientRects().length) return;
     input.style.height = 'auto';
     input.style.height = Math.min(input.scrollHeight, INPUT_MAX_PX) + 'px';
   }
   function refresh() {
-    send.disabled = pending || !options.onSend || !input.value.trim();
+    send.disabled = pending || !input.value.trim();
     resize();
   }
   async function submit() {
-    if (send.disabled || !options.onSend) return;
+    if (send.disabled) return;
     errorLine?.remove();
     pending = true;
     refresh();
@@ -139,7 +134,7 @@ export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {
             selected = button;
             showThread(task.title);
             back.focus();
-            options.onSelectTask?.(task.id);
+            options.onSelectTask(task.id);
           });
           return button;
         }),
@@ -164,10 +159,6 @@ export function mountWorkspace(aside: HTMLElement, options: WorkspaceOptions = {
     },
     setDraft(value) {
       input.value = value;
-      refresh();
-    },
-    setComposer(shown) {
-      form.hidden = !shown;
       refresh();
     },
   };

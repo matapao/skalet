@@ -1,12 +1,13 @@
-// For tests only, never bundled: an in-memory WebSocket pair. The client end is what the SDK sees (a WebSocketLike);
-// the server end is the test server's. Each event arrives as a task of its own, in order, as a browser's do, so the
-// promises one settles run before the next; a close arrives after what was sent before it. Tests read the frames each
-// way, fake a backlog, and drop a link as a network does.
+// For tests only, never bundled: an in-memory WebSocket pair. The client end is what the Spaces client sees (a
+// WebSocketLike); the server end is the test server's. Each event arrives as a task of its own, in order, as a
+// browser's do, so the promises one settles run before the next; a close arrives after what was sent before it. Tests
+// read the frames each way, fake a backlog, and drop a link as a network does.
 import type { WebSocketConstructor, WebSocketLike } from '../env.ts';
 
 /** Every event of the pair, both ways, in one first-in first-out line of tasks. */
+const scheduleTask = globalThis.setTimeout.bind(globalThis);
 const later = (fn: () => void): void => {
-  setImmediate(fn);
+  scheduleTask(fn, 0);
 };
 
 /** The server's end of one connection. */
@@ -25,7 +26,7 @@ export interface ServerEnd {
 }
 
 /** Picks a subprotocol from those offered, or refuses the connection with null. */
-export type Accept = (end: ServerEnd, offered: readonly string[]) => string | null;
+type Accept = (end: ServerEnd, offered: readonly string[]) => string | null;
 
 export interface MemorySocket extends WebSocketLike {
   readonly url: string;

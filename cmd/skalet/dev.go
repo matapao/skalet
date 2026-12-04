@@ -2,8 +2,8 @@ package main
 
 // skalet dev <folder>: an app while it is made, in the Skalet that runs on this data folder. Apps run only inside a
 // Skalet, so this is how one runs during its development: the folder is installed over the version there (its data
-// kept, as an update keeps it), the app started, and installed again whenever a file in the folder changes, until the
-// command is stopped. A change that doesn't install (a manifest that doesn't parse) says why and is waited past.
+// kept, as an update keeps it), and installed again whenever a file in the folder changes, until the command is
+// stopped. A change that doesn't install (a manifest that doesn't parse) says why and is waited past.
 
 import (
 	"context"
@@ -58,13 +58,13 @@ func devCommand(args []string, stdout, stderr io.Writer) error {
 	defer stop()
 	address, ok := running(ctx, paths.Data(dir))
 	if !ok {
-		return errors.New("no Skalet runs on this data folder: open Skalet's desktop app, or run skalet serve")
+		return errors.New("no Skalet runs on this data folder: start the workspace service or run skalet serve --as-me")
 	}
 	return develop(ctx, address, source, devPoll, devQuiet, stdout)
 }
 
-// develop installs the app from source through the launcher at address, starts it, and installs it again after each
-// change, until ctx ends.
+// develop installs the app from source through the launcher at address, and installs it again after each change,
+// until ctx ends.
 func develop(ctx context.Context, address, source string, poll, quiet time.Duration, stdout io.Writer) error {
 	install := func() (apps.View, error) {
 		body, _ := json.Marshal(map[string]any{"source": source, "force": true})
@@ -77,11 +77,6 @@ func develop(ctx context.Context, address, source string, poll, quiet time.Durat
 	view, err := install()
 	if err != nil {
 		return err
-	}
-	if !view.Static {
-		if err := call(ctx, http.MethodPost, address+"/api/apps/"+view.ID+"/start", nil, "", nil); err != nil {
-			return err
-		}
 	}
 	_, _ = fmt.Fprintf(stdout, "%s %s runs from %s: open it in Skalet. A change installs it again; Ctrl-C ends this.\n",
 		view.Name, view.Version, source)
@@ -155,7 +150,7 @@ func fingerprint(root string) string {
 	return hex.EncodeToString(sum.Sum(nil))
 }
 
-// addressCommand prints the launcher's address of the Skalet that runs on the data folder: what Skalet's desktop app
+// addressCommand prints the launcher's address of the Skalet that runs on the data folder: what an SSH client
 // asks a Skalet on another computer, over SSH, before it reaches that launcher through the same connection.
 func addressCommand(args []string, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("address", flag.ContinueOnError)

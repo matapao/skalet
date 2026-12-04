@@ -64,6 +64,23 @@ func TestADamagedFileIsRefused(t *testing.T) {
 	}
 }
 
+func TestVersion1WithoutLANSurvivesRestart(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "settings.json")
+	if err := os.WriteFile(path, []byte(`{"version":1,"name":"my-mac","suggestions":true}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 {
+		store, err := Open(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		got := store.Get()
+		if got.Version != 2 || got.Name != "my-mac" || !got.Suggestions.Skalet || got.Kept["lan"] != nil || got.Parts["network"] != nil {
+			t.Fatalf("unexpected migrated settings: %+v", got)
+		}
+	}
+}
+
 // A version 1 file is written again as version 2: its name kept; its suggestions off for Skalet and, once they are
 // known, for every app there was; and everything else it held kept for the part that had it, which takes it once.
 func TestAVersion1FileIsConvertedOnce(t *testing.T) {

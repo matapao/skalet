@@ -1,6 +1,6 @@
 {
   "about": "A member back with its resume token is the same member: its number, its ack and its value are kept, and a resync gives its state again.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": "shared-state-v1" },
   "steps": [
     { "join": "a", "name": "A" },

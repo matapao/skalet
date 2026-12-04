@@ -14,8 +14,8 @@ import (
 	"skalet.app/skalet/internal/paths"
 )
 
-// mcpCommand is Skalet's own MCP server, over stdin and stdout (internal/admin): for an agent, or another Skalet, that
-// manages the Skalet on this data folder. It listens on no port: an agent runs it, here or over SSH, and it reaches the
+// mcpCommand is Skalet's own MCP server, over stdin and stdout (internal/admin): for an agent that manages the Skalet
+// on this data folder. It listens on no port: an agent runs it, here or over SSH, and it reaches the
 // running Skalet's launcher on loopback, as the other commands do.
 func mcpCommand(args []string, stdin io.Reader, stdout, stderr io.Writer) error {
 	flags := flag.NewFlagSet("mcp", flag.ContinueOnError)

@@ -1,0 +1,13 @@
+{
+  "$schema": "https://skalet.app/schemas/app.v0.json",
+  "manifest": "app.v0",
+  "id": "skills-hello",
+  "name": "Skills hello",
+  "version": "0.1.0",
+  "description": "A page that publishes a skill and a payload format for agents and clients to read.",
+  "requires": { "skalet": ">=0.1.0" },
+  "run": { "static": { "root": "web" } },
+  "listeners": { "main": { "audience": "owner" } },
+  "skills": ["skills/notes"],
+  "spaces": { "formats": { "note": "formats/note.json" } }
+}

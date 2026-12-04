@@ -1,0 +1,4 @@
+; A session on an endpoint's model: its task folder, and its turn's gateway, the one address it reaches.
+(allow network-outbound (remote ip (param "GATEWAY")))
+(allow file-read* file-write* file-map-executable (subpath (param "TASK")))
+(allow file-read-metadata (path-ancestors (param "TASK")))

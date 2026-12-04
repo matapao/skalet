@@ -11,14 +11,15 @@ import (
 	"net/http"
 	"strings"
 
-	"skalet.app/skalet/internal/engine"
+	"skalet.app/skalet/internal/tasksandbox"
+	"skalet.app/skalet/internal/toolgraph"
 	"skalet.app/skalet/internal/web"
 	"skalet.app/skalet/schemas"
 )
 
-// The sidebar's requests in words go to Skalet's engine, which runs them on the runtime the owner picked, through
-// The core. The launcher starts the engine when one comes, passes the turn's events on as they come, adds an `open`
-// event when the run opens an app (through the owner tools), and keeps the request and its reply in Skalet's thread.
+// The sidebar's requests in words go to Skalet's engine, which runs them on the runtime the owner picked, through the
+// task runner (internal/tasksandbox). The launcher passes the turn's events on as they come, adds an `open` event when
+// the run opens an app (through the owner tools), and keeps the request and its reply in Skalet's thread.
 
 // sse is one server-sent event as it came, with its name and its data.
 type sse struct {
@@ -65,35 +66,37 @@ func writeEvent(w io.Writer, name string, value any) {
 	_, _ = io.WriteString(w, "event: "+name+"\ndata: "+string(data)+"\n\n")
 }
 
-// engineRequest sends a request to the engine's backend, starting the engine first.
-func (s *Server) engineRequest(ctx context.Context, method, path string, body []byte) (*http.Response, error) {
-	a, err := s.Apps.Get(engine.ID)
-	if err != nil {
-		return nil, web.Fail(http.StatusServiceUnavailable, "Skalet's engine isn't installed.")
+const taskServiceRequired = "Claude Code and Codex require the dedicated Skalet service. Open the installed workspace to run tasks."
+
+const taskIsolationRequired = "Native agent tasks need a private filesystem and process tree. This service has no isolated task runner."
+
+func (s *Server) taskRuntimeProblem() string {
+	if s.o.TaskHome == "" {
+		return taskServiceRequired
 	}
-	address, token, err := a.Backend(ctx, "main")
-	if err != nil {
-		return nil, err
+	if s.taskCheck != nil && s.taskCheck.Problem != "" {
+		return s.taskCheck.Backend + " could not verify task isolation. " + s.taskCheck.Problem
 	}
-	// #nosec G704 -- the engine's backend, on loopback at the port Skalet gave it
-	request, err := http.NewRequestWithContext(ctx, method, "http://"+address+path, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
+	if s.o.executeTask == nil && s.taskRunner == nil {
+		return taskIsolationRequired
 	}
-	request.Header.Set("x-skalet-proxy", token)
-	if body != nil {
-		request.Header.Set("content-type", "application/json")
-	}
-	return engineClient.Do(request) // #nosec G704 -- as above
+	return ""
 }
 
-// engineClient carries the engine's proxy token, so it never follows a redirect: Go's own client keeps a custom header
-// such as x-skalet-proxy on the next request, wherever the redirect sends it.
-var engineClient = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+// engineRequest dispatches a turn to the in-process Go engine.
+func (s *Server) engineRequest(ctx context.Context, method, path string, body []byte, headers http.Header) (*http.Response, error) {
+	if problem := s.taskRuntimeProblem(); problem != "" {
+		return nil, web.Fail(http.StatusServiceUnavailable, problem)
+	}
+	if s.o.executeTask != nil {
+		return s.o.executeTask(s, ctx, method, path, body, headers)
+	}
+	return s.nativeEngineRequest(ctx, method, path, body, headers)
+}
 
 // assistantRuntimes are the runtimes as the engine sees them, with the models and efforts each offers.
 func (s *Server) assistantRuntimes(w http.ResponseWriter, r *http.Request) {
-	response, err := s.engineRequest(r.Context(), http.MethodGet, "/runtimes", nil)
+	response, err := s.engineRequest(r.Context(), http.MethodGet, "/runtimes", nil, nil)
 	if err != nil {
 		web.Reply(w, http.StatusOK, map[string]any{"runtimes": []any{}, "problem": err.Error()})
 		return
@@ -118,7 +121,31 @@ func newTurn() string {
 
 // assistantTurn runs the owner's request on the engine, and passes its events on.
 func (s *Server) assistantTurn(w http.ResponseWriter, r *http.Request) {
-	data, err := web.ReadJSON(r, 32<<10)
+	s.sessionTurn(w, r, "")
+}
+
+// The tool grant stays in the gateway. Only run input travels on to the engine. Instructions are an app's own text
+// for its turn; Skalet's own turns carry none.
+type engineTurn struct {
+	Runtime      string   `json:"runtime"`
+	Prompt       string   `json:"prompt"`
+	Instructions []string `json:"instructions,omitempty"`
+	Task         string   `json:"task,omitempty"`
+	Session      string   `json:"session,omitempty"`
+	Model        string   `json:"model,omitempty"`
+	Effort       string   `json:"effort,omitempty"`
+	Turn         string   `json:"turn"`
+	// Folder none is a turn with no folder of its own: a new scratch folder, removed after, no tools, no resuming.
+	Folder string `json:"folder,omitempty"`
+}
+
+// turnBodyBytes is a turn request's whole body: its prompt and an app's instructions at their limits
+// (tasksandbox.MaxPromptBytes and MaxInstructionsBytes), every byte escaped as JSON may write it (\u0000 is six), and
+// room for its other fields.
+const turnBodyBytes = 6*(tasksandbox.MaxPromptBytes+tasksandbox.MaxInstructionsBytes) + turnFunctionsBytes + toolgraph.MaxBytes + 8<<10
+
+func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string) {
+	data, err := web.ReadJSON(r, turnBodyBytes)
 	if err != nil {
 		web.ReplyError(w, err)
 		return
@@ -127,18 +154,88 @@ func (s *Server) assistantTurn(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, web.Fail(http.StatusBadRequest, err.Error()))
 		return
 	}
-	body := map[string]string{}
+	var body struct {
+		engineTurn
+		Tools     []json.RawMessage `json:"tools"`
+		Functions []json.RawMessage `json:"functions"`
+		Graph     json.RawMessage   `json:"graph"`
+	}
 	if err := json.Unmarshal(data, &body); err != nil {
 		web.ReplyError(w, web.Fail(http.StatusBadRequest, "Invalid request."))
 		return
 	}
-	body["prompt"] = strings.TrimSpace(body["prompt"])
+	// Skalet adds nothing to an agent's context: only an app's session brings instructions, which are the app's own.
+	if app == "" && body.Instructions != nil {
+		web.ReplyError(w, web.Fail(http.StatusBadRequest, "Skalet's own turns take no instructions: what you ask goes to the runtime as it is."))
+		return
+	}
+	body.Prompt = strings.TrimSpace(body.Prompt)
+	if err := tasksandbox.CheckInput(body.Prompt, body.Instructions); err != nil {
+		web.ReplyError(w, web.Fail(http.StatusBadRequest, "Invalid request: "+err.Error()+"."))
+		return
+	}
+	if app != "" && !s.sessionRuntimeAllowed(app, body.Runtime) {
+		web.ReplyError(w, web.Fail(http.StatusForbidden, "This app did not request that runtime."))
+		return
+	}
+	if problem := s.taskRuntimeProblem(); problem != "" {
+		web.ReplyError(w, web.Fail(http.StatusServiceUnavailable, problem))
+		return
+	}
 	turn := newTurn()
-	body["turn"] = turn
-	forward, _ := json.Marshal(body)
-	opened := s.owner.watch(turn)
+	body.Turn = turn
+	names, ask, err := turnTools(app, body.Tools)
+	if err != nil {
+		web.ReplyError(w, err)
+		return
+	}
+	var grants map[string]toolSource // nil: Skalet's own turn, which may call every tool
+	if body.Folder == "none" {
+		grants = map[string]toolSource{} // a turn with no folder has no tools, Skalet's own as an app's
+	} else if app != "" || names != nil {
+		grants, err = s.owner.selectTools(body.Task, names)
+		if err != nil {
+			web.ReplyError(w, err)
+			return
+		}
+	}
+	holding(grants, ask, body.Task)
+	functions, err := s.owner.turnFunctions(app, body.Functions)
+	if err != nil {
+		web.ReplyError(w, err)
+		return
+	}
+	var graph *toolgraph.Compiled
+	if body.Graph != nil {
+		if graph, err = s.owner.turnGraph(app, body.Graph, grants, functions); err != nil {
+			web.ReplyError(w, err)
+			return
+		}
+		// The instructions of the entry and of the nodes it sees flow down to the turn's own agent, ahead of the turn's own.
+		if above := graph.Context(graph.Entry()); len(above) > 0 {
+			body.Instructions = append(above, body.Instructions...)
+		}
+		if err := tasksandbox.CheckInput(body.Prompt, body.Instructions); err != nil {
+			web.ReplyError(w, web.Fail(http.StatusBadRequest, "The entry's instructions and the turn's together are past what a runtime takes: "+err.Error()+"."))
+			return
+		}
+	}
+	if body.Folder == "none" && (len(names) > 0 || len(functions) > 0 || graph != nil || body.Session != "" || body.Task != "") {
+		web.ReplyError(w, web.Fail(http.StatusBadRequest, "A turn with no folder has no tools, task or session."))
+		return
+	}
+	forward, _ := json.Marshal(body.engineTurn)
+	window, capability := s.owner.watch(r.Context(), turn, app, grants)
 	defer s.owner.release(turn)
-	response, err := s.engineRequest(r.Context(), http.MethodPost, "/turns", forward)
+	s.owner.offer(turn, functions, graph)
+	ctx, stopModel := context.WithCancel(r.Context())
+	defer stopModel()
+	headers, err := s.turnHeaders(ctx, app, body.Runtime, capability)
+	if err != nil {
+		web.ReplyError(w, web.Fail(http.StatusConflict, err.Error()))
+		return
+	}
+	response, err := s.engineRequest(ctx, http.MethodPost, "/turns", forward, headers)
 	if err != nil {
 		web.ReplyError(w, err)
 		return
@@ -149,7 +246,9 @@ func (s *Server) assistantTurn(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, web.Fail(response.StatusCode, "Skalet's engine refused the request: "+strings.TrimSpace(string(failure))))
 		return
 	}
-	s.Activity.Note("skalet", "Skalet", "you", body["prompt"])
+	if app == "" {
+		s.Activity.Note("skalet", "Skalet", "you", body.Prompt)
+	}
 	w.Header().Set("content-type", "text/event-stream")
 	w.Header().Set("cache-control", "no-store")
 	flush := func() {
@@ -169,15 +268,25 @@ func (s *Server) assistantTurn(w http.ResponseWriter, r *http.Request) {
 			if !ok {
 				return
 			}
+			if event.name == "done" {
+				// Calls already answered by the tool must reach the window before the stream ends.
+				s.owner.release(turn)
+				for len(window) > 0 {
+					item := <-window
+					writeEvent(w, item.name, item.value)
+				}
+			}
 			// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- server-sent events, text/event-stream with nosniff, never HTML
 			_, _ = w.Write(event.raw)
 			flush()
 			if event.name == "done" {
-				s.Activity.Note("skalet", "Skalet", "reply", replyOf(event.data))
+				if app == "" {
+					s.Activity.Note("skalet", "Skalet", "reply", replyOf(event.data))
+				}
 				return
 			}
-		case url := <-opened:
-			writeEvent(w, "open", map[string]string{"url": url})
+		case item := <-window:
+			writeEvent(w, item.name, item.value)
 			flush()
 		case <-r.Context().Done():
 			return
@@ -212,7 +321,7 @@ func (s *Server) assistantCancel(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, web.Fail(http.StatusNotFound, "No such turn."))
 		return
 	}
-	response, err := s.engineRequest(r.Context(), http.MethodDelete, "/turns/"+turn, nil)
+	response, err := s.engineRequest(r.Context(), http.MethodDelete, "/turns/"+turn, nil, nil)
 	if err != nil {
 		web.ReplyError(w, err)
 		return

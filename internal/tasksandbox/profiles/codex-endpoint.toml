@@ -1,0 +1,5 @@
+# A session on a model of an endpoint the owner added reaches it through the turn's gateway, which holds its key, and
+# runs in Skalet's sandbox, inside which Codex's own can't start (policy.go).
+sandbox_mode = "danger-full-access"
+model_provider = "skalet"
+model_providers.skalet = { name = "Skalet", base_url = "http://127.0.0.1:{{.Port}}/v1", wire_api = "responses", env_key = "SKALET_TASK_TOKEN" }

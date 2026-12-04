@@ -1,0 +1,51 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-prompt.json",
+  "title": "A request for one of an MCP connection's prompts (prompts/get), by a page or the owner: the connection's id and the prompt's name, or the owner's gw___ name for both, its arguments, strings, the revision its caller saw, and an answer to the server's question as a call carries one",
+  "type": "object",
+  "properties": {
+    "connection": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,23}$"
+    },
+    "name": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "arguments": {
+      "type": "object",
+      "maxProperties": 64,
+      "additionalProperties": {
+        "type": "string",
+        "maxLength": 65536
+      }
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,96}$"
+    },
+    "ask": {
+      "type": "boolean"
+    },
+    "requestState": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    },
+    "inputResponses": {
+      "type": "object",
+      "properties": {
+        "elicitation": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "elicitation"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "name"
+  ],
+  "additionalProperties": false
+}

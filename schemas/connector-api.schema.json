@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-api.json",
+  "title": "A REST API described by its operations: Skalet's gateway offers each operation as one MCP tool and alone holds the API's credentials. {name} in a template means the owner's value of the input of that name.",
+  "type": "object",
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "description": { "type": "string", "maxLength": 4000 },
+    "api": {
+      "type": "object",
+      "properties": {
+        "baseUrl": { "$ref": "#/$defs/address" },
+        "docs": { "$ref": "#/$defs/address" },
+        "perMinute": {
+          "description": "The calls a minute Skalet allows itself to this API.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6000
+        },
+        "omit": {
+          "description": "Field names removed, at any depth, from the API's JSON answers before anyone sees them.",
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "headers": {
+          "description": "Headers sent on every call to the API (never to the token or revocation addresses), each a template; a filled value is a credential, never shown.",
+          "type": "object",
+          "maxProperties": 16,
+          "propertyNames": { "$ref": "#/$defs/headerName" },
+          "additionalProperties": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[^\\x00-\\x1f\\x7f]+$" }
+        },
+        "operations": { "type": "array", "minItems": 1, "maxItems": 128, "items": { "$ref": "#/$defs/operation" } }
+      },
+      "required": ["baseUrl", "operations"],
+      "additionalProperties": false
+    },
+    "inputs": {
+      "description": "What the owner fills in once, in Settings: a secret one is never shown again.",
+      "type": "array",
+      "maxItems": 32,
+      "items": { "$ref": "#/$defs/input" }
+    },
+    "auth": { "$ref": "#/$defs/auth" }
+  },
+  "required": ["name", "api"],
+  "additionalProperties": false,
+  "$defs": {
+    "address": { "type": "string", "minLength": 8, "maxLength": 2048, "pattern": "^https?://[^\\s?#]+$" },
+    "inputName": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+    "paramName": { "type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_.-]{0,63}$" },
+    "wireName": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[^\\x00-\\x1f\\x7f]+$" },
+    "headerName": { "type": "string", "pattern": "^[!#$%&'*+.^_`|~0-9A-Za-z-]{1,64}$" },
+    "template": { "type": "string", "maxLength": 1024, "pattern": "^[^\\x00-\\x1f\\x7f]*$" },
+    "templates": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "type": "string", "pattern": "^[A-Za-z0-9_.:-]{1,64}$" },
+      "additionalProperties": { "$ref": "#/$defs/template" }
+    },
+    "scalar": { "type": ["string", "number", "boolean"], "maxLength": 1024 },
+    "operation": {
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+        "title": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 4000 },
+        "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+        "path": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^/[^\\s?#]*$" },
+        "write": { "description": "It changes something, whatever its method.", "type": "boolean" },
+        "params": { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/param" } }
+      },
+      "required": ["name", "method", "path"],
+      "additionalProperties": false
+    },
+    "param": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/paramName" },
+        "apiName": {
+          "description": "Its name on the wire (a query key, header or body key) when it isn't name, the tool's input's; a header's is a header name.",
+          "$ref": "#/$defs/wireName"
+        },
+        "in": { "enum": ["path", "query", "header", "body"] },
+        "within": {
+          "description": "A body parameter's: the top-level body object it goes inside, made when absent; one level only.",
+          "$ref": "#/$defs/wireName"
+        },
+        "type": { "enum": ["string", "integer", "number", "boolean", "array", "object"] },
+        "encoding": {
+          "description": "A string parameter's: its UTF-8 bytes go in base64, or base64url unpadded (RFC 4648 section 5).",
+          "enum": ["base64", "base64url"]
+        },
+        "prefix": {
+          "description": "With encoding: what goes before the encoded text.",
+          "type": "string",
+          "maxLength": 32,
+          "pattern": "^[^\\x00-\\x1f\\x7f]*$"
+        },
+        "description": { "type": "string", "maxLength": 2000 },
+        "required": { "type": "boolean" },
+        "enum": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/$defs/scalar" } },
+        "default": {
+          "anyOf": [{ "$ref": "#/$defs/scalar" }, { "type": "array", "maxItems": 64, "items": { "$ref": "#/$defs/scalar" } }]
+        }
+      },
+      "required": ["name", "in", "type"],
+      "additionalProperties": false
+    },
+    "input": {
+      "type": "object",
+      "properties": {
+        "name": { "$ref": "#/$defs/inputName" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "hint": { "type": "string", "maxLength": 1000 },
+        "secret": { "type": "boolean" },
+        "example": { "type": "string", "maxLength": 256 },
+        "pattern": { "description": "The whole value matches it, as an HTML input's pattern.", "type": "string", "maxLength": 256 }
+      },
+      "required": ["name", "label"],
+      "additionalProperties": false
+    },
+    "auth": {
+      "description": "How calls carry a credential: a static value made from inputs, or a token from an OAuth 2 style grant. Calls send it as header: prefix + token (Authorization: Bearer by default), or as HTTP Basic with basicUser and the token as its password.",
+      "type": "object",
+      "properties": {
+        "header": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$" },
+        "prefix": { "type": "string", "maxLength": 64, "pattern": "^[ -~]*$" },
+        "basicUser": { "type": "string", "pattern": "^[!-9;-~]{1,256}$" },
+        "value": { "$ref": "#/$defs/template" },
+        "grant": { "enum": ["code", "client", "refresh", "login"] },
+        "authorizationUrl": { "$ref": "#/$defs/address" },
+        "tokenUrl": { "$ref": "#/$defs/address" },
+        "revocationUrl": { "$ref": "#/$defs/address" },
+        "scopes": {
+          "type": "array",
+          "maxItems": 64,
+          "items": { "type": "string", "pattern": "^[!#-\\[\\]-~]{1,256}$" }
+        },
+        "clientId": { "$ref": "#/$defs/template" },
+        "clientSecret": { "$ref": "#/$defs/inputName" },
+        "authParams": { "$ref": "#/$defs/templates" },
+        "tokenParams": { "$ref": "#/$defs/templates" },
+        "tokenHeaders": { "$ref": "#/$defs/templates" },
+        "tokenAuth": { "enum": ["post", "basic", "none"] },
+        "refreshToken": { "$ref": "#/$defs/inputName" },
+        "tokenBody": { "$ref": "#/$defs/templates" },
+        "tokenField": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_$-]{1,64}(\\.[A-Za-z0-9_$-]{1,64}){0,7}$"
+        },
+        "tokenUntil": { "type": "string", "pattern": "^[A-Za-z0-9_$-]{1,64}$" },
+        "tokenTtl": { "type": "integer", "minimum": 60, "maximum": 31536000 },
+        "redirectPort": { "type": "integer", "minimum": 1024, "maximum": 65535 },
+        "redirectHost": {
+          "description": "With redirectPort: the host name of its redirect, http://<host>:<port>/callback. For localhost, Skalet answers on 127.0.0.1 and ::1.",
+          "enum": ["127.0.0.1", "localhost"]
+        },
+        "clientPage": {
+          "description": "Where the owner makes their own client at the provider: Settings link to it.",
+          "type": "string",
+          "minLength": 9,
+          "maxLength": 2048,
+          "pattern": "^https://[^\\s?#]+$"
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

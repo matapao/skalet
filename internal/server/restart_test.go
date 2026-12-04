@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"errors"
 	"io"
 	"os"
@@ -48,4 +49,40 @@ func TestARestartEndsRunWithTheFolderReleased(t *testing.T) {
 	}
 	s.Restart()
 	s.Restart()
+}
+
+// A browser that --open could not open ends nothing: Skalet serves on, until the owner restarts it.
+func TestABrowserThatCouldNotOpenLeavesSkaletServing(t *testing.T) {
+	t.Setenv("SKALET_ACCOUNT_DIR", filepath.Join(t.TempDir(), "account"))
+	ready, opened := make(chan *Server, 1), make(chan struct{})
+	done := make(chan error, 1)
+	open := func(context.Context, string) error {
+		close(opened)
+		return errors.New("no browser here")
+	}
+	go func() {
+		done <- Run(t.Context(), Options{Data: filepath.Join(t.TempDir(), "data"), PortSet: true, Out: io.Discard, Open: open},
+			func(s *Server) { ready <- s })
+	}()
+	var s *Server
+	select {
+	case s = <-ready:
+	case err := <-done:
+		t.Fatal(err)
+	case <-time.After(10 * time.Second):
+		t.Fatal("Skalet did not start")
+	}
+	<-opened
+	r := &running{server: s}
+	if response, _ := send(t, "POST", r.url(launcher.RestartPath), "", nil); response.StatusCode != 202 {
+		t.Fatal("Skalet stopped serving once the browser could not open", response.StatusCode)
+	}
+	select {
+	case err := <-done:
+		if !errors.Is(err, ErrRestart) {
+			t.Fatal(err)
+		}
+	case <-time.After(10 * time.Second):
+		t.Fatal("Skalet did not stop for its restart")
+	}
 }

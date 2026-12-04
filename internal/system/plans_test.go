@@ -23,9 +23,9 @@ func layout(goos string) Layout { return LayoutFor(goos, windowsEnv) }
 // Each system's service definition is exactly its golden file (go test ./internal/system -update writes them).
 func TestServiceDefinitionsAreTheirGoldenFiles(t *testing.T) {
 	for name, got := range map[string][]byte{
-		"skalet.service":         LinuxUnit(layout("linux"), Node{}),
-		"app.skalet.serve.plist": MacPlist(layout("darwin"), Node{}),
-		"task.xml":               WindowsTask(layout("windows"), Node{}),
+		"skalet.service":         LinuxUnit(layout("linux")),
+		"app.skalet.serve.plist": MacPlist(layout("darwin")),
+		"task.xml":               WindowsTask(layout("windows")),
 	} {
 		golden := filepath.Join("testdata", name)
 		if *update {

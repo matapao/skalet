@@ -1,7 +1,7 @@
 // Package owner tells the owner from anyone else on this computer while Skalet runs as its own user. Loopback is open
 // to every local user, so the owner's surfaces then ask for the owner's token: skalet system install makes it, puts
 // it in the installing person's own account folder (TokenFile, theirs alone), and gives Skalet only its SHA-256
-// (HashFile). The person's desktop app, the skalet command and skalet mcp send it in Header; Skalet compares its hash
+// (HashFile). The skalet command and skalet mcp send it in Header; Skalet compares its hash
 // in constant time. A Skalet run as the person (--as-me) asks for none: the person and Skalet are the same user then.
 //
 // The token goes only to a Skalet that has just proven it holds the token's hash (Client): a stale announcement or a
@@ -101,6 +101,12 @@ func (g *Gate) Allows(r *http.Request) bool {
 	}
 	sum := sha256.Sum256([]byte(given))
 	return subtle.ConstantTimeCompare(sum[:], g.hash[:]) == 1
+}
+
+// Equal compares two credentials in constant time, so how much of one matched shows in no timing; an empty one
+// equals nothing.
+func Equal(a, b string) bool {
+	return a != "" && b != "" && subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1
 }
 
 // Prove is the proof of holding the hash, for a nonce and the launcher's own port: hex of HMAC-SHA256 keyed by the hash.

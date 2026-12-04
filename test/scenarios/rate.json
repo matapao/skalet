@@ -1,6 +1,6 @@
 {
   "about": "messagesPerSecond counts JSON-RPC messages only: 200 binary frames in a burst pass, within the binary lane's own budget, and 61 JSON messages close the connection with 1008.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": null, "binary": true },
   "steps": [
     { "join": "a", "name": "A", "lane": "bin" },

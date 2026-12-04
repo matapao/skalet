@@ -24,8 +24,12 @@ const (
 const (
 	textBacklog   = 256_000
 	binaryBacklog = 8 << 20
-	helloTime     = 5 * time.Second
-	pingEvery     = 30 * time.Second
+	// helloTime is how long a connection may be open before its hello: a page sends it at once, and a connection that
+	// says nothing holds no place.
+	helloTime = 5 * time.Second
+	// pingEvery is how often a quiet connection is asked whether it is still there: one that went away without a close
+	// frame is found within a minute, and the pings cost nothing to speak of.
+	pingEvery = 30 * time.Second
 )
 
 // wsConn is a member's WebSocket: a queue its writer drains, so a space never waits on a slow reader.

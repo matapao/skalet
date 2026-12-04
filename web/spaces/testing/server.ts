@@ -1,12 +1,12 @@
 // For tests only, never bundled: an in-memory Skalet for the Spaces protocol. Spaces the test opens (or POST
 // /.skalet/spaces through its fetch), connections through an in-memory WebSocket pair, the subprotocols, the hello and
 // its credentials, JSON-RPC 2.0, the binary lane, shared-state-v1's ticks and the close codes, with the words and
-// codes internal/spaces answers with. test/scenarios holds the SDK to the real kernel itself.
+// codes internal/spaces answers with, copied by hand: no test runs the two side by side.
 import type { FetchLike } from '../env.ts';
 import { memorySockets, type MemorySocket, type ServerEnd } from './socket.ts';
 import { TestSpace, type Held, type Link, type SpaceLimits } from './space.ts';
 
-export interface ServerOptions {
+interface ServerOptions {
   /** How long an away leader keeps the role. Default 2500, as Skalet. */
   readonly leaderGraceMs?: number;
   /** shared-state-v1's tick, in ms. Default 50. */
@@ -29,7 +29,7 @@ export interface OpenRequest {
   readonly limits?: Partial<SpaceLimits>;
 }
 
-export interface OpenedSpace {
+interface OpenedSpace {
   readonly space: string;
   readonly invite: string;
   readonly link: string;
@@ -222,7 +222,7 @@ export class SpacesServer {
     link?.close(4003, 'expired');
   }
 
-  /** Skalet stops: every connection closes with 1001, and nothing is left running. */
+  /** Tears the test down: every timer ends, and each connection still open closes as going away (1001). */
   stop(): void {
     clearInterval(this.#timer);
     for (const space of this.spaces.values()) space.dispose();

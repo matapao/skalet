@@ -67,8 +67,8 @@ footer {
   color: var(--muted);
   font-size: 0.8rem;
 }
-/* In the desktop app, the bar lists the apps' pages open in its window (desktop.ts), and stays at the top. */
-.desktop .top {
+/* In the workspace, the bar lists the apps' pages open in its window (workspace-pages.ts), and stays at the top. */
+.workspace .top {
   position: sticky;
   top: 0;
   z-index: 10;
@@ -143,4 +143,23 @@ footer {
 .showing footer,
 .showing #suggestions {
   display: none;
+}
+
+.workspace-frame {
+  position: fixed;
+  z-index: 2;
+  border: 0;
+  background: var(--paper);
+}
+@media (max-width: 680px) {
+  .top {
+    gap: 0.25rem;
+    padding: 0.5rem;
+  }
+  .top h1 {
+    font-size: 1rem;
+  }
+  .actions {
+    gap: 0;
+  }
 }

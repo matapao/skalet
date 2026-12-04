@@ -28,14 +28,10 @@ func staticApp(t *testing.T, id, version, page string) string {
 }
 
 // The engine's id is Skalet's own in every manager, the one the skalet command opens when no Skalet runs among them,
-// which is told of no own apps: no package takes it there, to wait for Skalet to start it with the owner's tools.
+// which is told of no own apps: no package takes it there, as only Skalet installs it (internal/engine).
 func TestNoManagerInstallsAPackageAsTheEngine(t *testing.T) {
 	data := paths.Data(filepath.Join(t.TempDir(), "data"))
-	account := paths.Account(filepath.Join(t.TempDir(), "account"))
-	if err := paths.Private(string(account)); err != nil {
-		t.Fatal(err)
-	}
-	offline, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0",
+	offline, err := Open(context.Background(), Options{Data: data, Version: "0.1.0",
 		Name: func() string { return "" }, Offline: true})
 	if err != nil {
 		t.Fatal(err)

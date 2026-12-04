@@ -15,14 +15,12 @@ import (
 	"time"
 )
 
-// Dial opens a WebSocket to a plain (ws scheme) address, offering protocols in order and sending origin ("" sends none). It is
-// the client side, for tests and for one Skalet reaching another: plain ws only, as Skalet's fronts speak it.
-func Dial(ctx context.Context, address, origin string, protocols []string, readLimit int64) (*Conn, error) {
-	return DialHeader(ctx, address, origin, protocols, readLimit, nil)
-}
-
-// DialHeader is Dial with more headers on the handshake, as a proxy in front of Skalet adds its own.
-func DialHeader(ctx context.Context, address, origin string, protocols []string, readLimit int64, header http.Header) (*Conn, error) {
+// Dial opens a WebSocket to a plain (ws scheme) address, offering protocols in order, sending origin ("" sends none)
+// and any more headers on the handshake, as a proxy in front of Skalet adds its own. It is the client side, which
+// Skalet itself never opens: the tests of the packages that serve WebSockets (Spaces, the fronts) reach them with it.
+// It lives here, not in a _test.go file, as those packages' tests share it and only this package can make a client's
+// Conn (it masks what it sends). Plain ws only, as Skalet's fronts speak it.
+func Dial(ctx context.Context, address, origin string, protocols []string, readLimit int64, header http.Header) (*Conn, error) {
 	target, err := url.Parse(address)
 	if err != nil || target.Scheme != "ws" {
 		// nosemgrep: javascript.lang.security.detect-insecure-websocket.detect-insecure-websocket -- Skalet's fronts speak plain HTTP on loopback and the LAN; this client speaks to them
@@ -67,15 +65,8 @@ func DialHeader(ctx context.Context, address, origin string, protocols []string,
 	if response.StatusCode != http.StatusSwitchingProtocols ||
 		response.Header.Get("Sec-WebSocket-Accept") != base64.StdEncoding.EncodeToString(sum[:]) {
 		_ = conn.Close()
-		return nil, &Refused{Status: response.StatusCode}
+		return nil, fmt.Errorf("the server refused the WebSocket: %d", response.StatusCode)
 	}
 	_ = conn.SetDeadline(time.Time{})
 	return newConn(conn, reader, readLimit, response.Header.Get("Sec-WebSocket-Protocol"), true), nil
-}
-
-// Refused is a server's answer that isn't an upgrade.
-type Refused struct{ Status int }
-
-func (r *Refused) Error() string {
-	return fmt.Sprintf("the server refused the WebSocket: %d", r.Status)
 }

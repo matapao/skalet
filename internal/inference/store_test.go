@@ -5,6 +5,7 @@ package inference
 import (
 	"encoding/json"
 	"errors"
+	"maps"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -24,6 +25,13 @@ func mustAddr(t *testing.T, s string) netip.Addr {
 		t.Fatal(err)
 	}
 	return ip
+}
+
+// choicesOf is what an app's runtimes may use now, by runtime id.
+func choicesOf(s *Store, app string) map[string]RuntimeChoice {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return maps.Clone(s.state.Apps[app])
 }
 
 // status is the HTTP status an error of the store's answers with.
@@ -178,7 +186,7 @@ func TestWhatAnAppsRuntimesMayUse(t *testing.T) {
 	})); err != nil {
 		t.Fatal(err)
 	}
-	env := s.Env("notes", []string{"claude-code", "codex"})
+	env := s.RuntimeEnv(t.Context(), "notes", []string{"claude-code", "codex"})
 	if env[KeyVariable(g.ID)] != secret || len(env) != 2 {
 		t.Fatalf("only the allowed endpoint's key, beside SKALET_INFERENCE: %v", keysOf(env))
 	}
@@ -209,21 +217,21 @@ func TestWhatAnAppsRuntimesMayUse(t *testing.T) {
 	if codex.Supported != nil || len(codex.Allowed) != 1 || !codex.Allowed[0].Supported {
 		t.Fatalf("Codex, with no default: %+v", codex)
 	}
-	if only := s.Env("notes", []string{"codex"}); strings.Contains(only["SKALET_INFERENCE"], "claude-code") || len(only) != 1 {
+	if only := s.RuntimeEnv(t.Context(), "notes", []string{"codex"}); strings.Contains(only["SKALET_INFERENCE"], "claude-code") || len(only) != 1 {
 		t.Fatal("a runtime the app doesn't ask for:", only)
 	}
 	again, err := Open(data, s.account, NewChecker())
-	if err != nil || again.Env("notes", []string{"claude-code", "codex"})["SKALET_INFERENCE"] != env["SKALET_INFERENCE"] {
+	if err != nil || again.RuntimeEnv(t.Context(), "notes", []string{"claude-code", "codex"})["SKALET_INFERENCE"] != env["SKALET_INFERENCE"] {
 		t.Fatal(err)
 	}
 	// An endpoint removed goes from every app's choices; with none left the app's runtimes keep their own defaults.
 	if err := again.Remove(g.ID); err != nil {
 		t.Fatal(err)
 	}
-	if left := again.App("notes")["claude-code"]; len(left.Allowed) != 1 || left.Default != nil {
+	if left := choicesOf(again, "notes")["claude-code"]; len(left.Allowed) != 1 || left.Default != nil {
 		t.Fatalf("%+v", left)
 	}
-	if err := again.Remove(l.ID); err != nil || again.Env("notes", []string{"claude-code", "codex"}) != nil {
+	if err := again.Remove(l.ID); err != nil || again.RuntimeEnv(t.Context(), "notes", []string{"claude-code", "codex"}) != nil {
 		t.Fatal(err)
 	}
 	again.Forget("notes")

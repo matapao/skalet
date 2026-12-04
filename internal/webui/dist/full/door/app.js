@@ -1,3 +1,20 @@
+// web/shared/browser.ts
+var KEY = "skalet-browser-access";
+var memoryGrant = null;
+function read(key, kept = "localStorage") {
+  try {
+    return globalThis[kept]?.getItem(key) ?? null;
+  } catch {
+    return null;
+  }
+}
+function ownerFetch(path, init = {}) {
+  const headers = new Headers(init.headers);
+  const token = memoryGrant ?? read(KEY, "sessionStorage") ?? read(KEY);
+  if (token && path.startsWith("/api/") && !path.includes("\\")) headers.set("X-Skalet-Browser", token);
+  return fetch(path, { ...init, headers, redirect: "error" });
+}
+
 // web/shared/api.ts
 var ApiError = class extends Error {
   status;
@@ -22,7 +39,7 @@ function readAnswer(status, text) {
 async function api(path, body, method = body === void 0 ? "GET" : "POST") {
   const init = { method, headers: body === void 0 ? {} : { "content-type": "application/json" } };
   if (body !== void 0) init.body = JSON.stringify(body);
-  const response = await fetch(path, init);
+  const response = await ownerFetch(path, init);
   return readAnswer(response.status, await response.text());
 }
 

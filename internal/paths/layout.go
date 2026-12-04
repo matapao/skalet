@@ -17,13 +17,13 @@ func (d Data) App(id, version string) string { return filepath.Join(string(d), "
 // Apps holds every installed app.
 func (d Data) Apps() string { return filepath.Join(string(d), "apps") }
 
-// AppData is an app's own data (SKALET_APP_DATA), kept across updates.
+// AppData is an app's own data (its pages' state), kept across updates.
 func (d Data) AppData(id string) string { return filepath.Join(string(d), "app-data", id) }
 
 // RemovedData holds the data of removed apps, unless they were removed with --purge.
 func (d Data) RemovedData() string { return filepath.Join(string(d), "removed-app-data") }
 
-// Logs holds skalet.log and each app's log.
+// Logs holds skalet.log.
 func (d Data) Logs() string { return filepath.Join(string(d), "logs") }
 
 // Staging holds installs in progress.
@@ -41,8 +41,6 @@ func (a Account) Codex() string { return filepath.Join(string(a), "runtimes", "c
 // Programs records where the owner showed Skalet a runtime's program.
 func (a Account) Programs() string { return filepath.Join(string(a), "runtimes", "programs.json") }
 
-// AppPrivate is an app's private folder (SKALET_APP_PRIVATE).
+// AppPrivate is where an earlier Skalet kept an app's private files, its credentials among them: no app has one now,
+// and removing the app with its data removes it too.
 func (a Account) AppPrivate(id string) string { return filepath.Join(string(a), "apps", id) }
-
-// Run holds sockets.
-func (a Account) Run() string { return filepath.Join(string(a), "run") }

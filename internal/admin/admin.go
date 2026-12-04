@@ -1,10 +1,10 @@
-// Package admin is Skalet's own MCP server, over stdio (skalet mcp): for an agent, or another Skalet, that installs,
-// starts and checks the apps of a Skalet, changes its settings, and reads its skills, with the tools the parts of its
-// build add in files of their own. It is an owner surface that never listens on a port: locally an agent runs
+// Package admin is Skalet's own MCP server, over stdio (skalet mcp): for an agent that installs, updates, removes and
+// checks the apps of a Skalet, changes its settings, and reads its skills, with the tools the parts of its build add in
+// files of their own. It is an owner surface that never listens on a port: locally an agent runs
 // `skalet mcp`, and on another computer `ssh you@box skalet mcp`, where the person's own SSH is the way in. It acts
 // only through the launcher's own API on loopback, as the CLI's commands do, so it can do nothing the launcher's owner
 // couldn't; each tool that changes something says so in MCP's annotations, for the runtime's own permission prompts.
-// Signing a runtime in happens only in skalet.app, by the person: no tool takes it.
+// Signing a runtime in happens only in the web launcher, by the person: no tool takes it.
 package admin
 
 import (
@@ -19,6 +19,7 @@ import (
 	"sync"
 	"time"
 
+	"skalet.app/skalet/internal/gateway"
 	"skalet.app/skalet/internal/jsonrpc"
 	"skalet.app/skalet/internal/owner"
 	"skalet.app/skalet/internal/version"
@@ -31,10 +32,8 @@ const (
 	lineMax = 1 << 20
 	// callTime bounds one call to the launcher: an install unpacks and checks a package, the CLI's own bound.
 	callTime = 5 * time.Minute
-	// answerMax bounds what the launcher's answer is read to, as the CLI reads it: an app's log is the largest.
+	// answerMax bounds what the launcher's answer is read to, as the CLI reads it: a connector's result is the largest.
 	answerMax = 8 << 20
-	// logLines is how many of an app's last log lines app_logs gives when not told; the schema allows up to 2000.
-	logLines = 200
 )
 
 // versions are the MCP versions this server speaks, newest first, as Skalet's other MCP servers do.
@@ -52,11 +51,22 @@ type Server struct {
 
 	mu  sync.Mutex
 	out io.Writer
+	// elicits is whether the client declared elicitation, so a connection's question goes to it (connections.go):
+	// asked are its questions waiting for an answer, by their ids, asks counts them, calls are those that may ask,
+	// each run beside the session's reading, within slots, and ended closes when the client's input ends.
+	elicits bool
+	asked   map[string]chan *jsonrpc.Message
+	asks    int
+	calls   sync.WaitGroup
+	slots   chan struct{}
+	ended   chan struct{}
 }
 
 // Serve reads one JSON-RPC message a line from in and answers each request on out, until in ends or ctx is done.
 func (s *Server) Serve(ctx context.Context, in io.Reader, out io.Writer) error {
-	s.out = out
+	s.out, s.asked, s.slots, s.ended = out, map[string]chan *jsonrpc.Message{}, make(chan struct{}, callsAtOnce), make(chan struct{})
+	defer s.calls.Wait()
+	defer close(s.ended)
 	reader := bufio.NewReaderSize(in, 64<<10)
 	for ctx.Err() == nil {
 		line, tooLong, err := readLine(reader)
@@ -102,30 +112,67 @@ func (s *Server) handle(ctx context.Context, line []byte) {
 		s.write(jsonrpc.Failure(nil, jsonrpc.Invalid(jsonrpc.ParseError, "That isn't a JSON-RPC 2.0 message.")))
 		return
 	}
-	if !m.IsRequest() {
-		return // a notification (initialized, cancelled) or a response: nothing to answer
+	if m.Method == "" {
+		s.answered(m) // the client's answer to a question of this server's
+		return
 	}
+	if !m.IsRequest() {
+		return // a notification (initialized, cancelled): nothing to answer
+	}
+	if !s.mayAsk(m) {
+		s.reply(ctx, m)
+		return
+	}
+	select {
+	case s.slots <- struct{}{}:
+	default:
+		s.write(jsonrpc.Failure(m.ID, jsonrpc.Invalid(jsonrpc.InvalidRequest, "Too many calls at once: wait for one to end.")))
+		return
+	}
+	s.calls.Go(func() {
+		defer func() { <-s.slots }()
+		s.reply(ctx, m)
+	})
+}
+
+// reply answers a request: its result, or its failure, a connection's server's own error as it gave it.
+func (s *Server) reply(ctx context.Context, m *jsonrpc.Message) {
 	result, failure := s.call(ctx, m)
+	if passed, ok := errors.AsType[refused](failure); ok && passed.provider != nil {
+		data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": m.ID, "error": passed.provider})
+		s.write(data)
+		return
+	}
 	if failure != nil {
-		s.write(jsonrpc.Failure(m.ID, failure))
+		known, ok := errors.AsType[*jsonrpc.Error](failure)
+		if !ok {
+			known = jsonrpc.Invalid(jsonrpc.InvalidParams, failure.Error())
+		}
+		s.write(jsonrpc.Failure(m.ID, known))
 		return
 	}
 	s.write(jsonrpc.Result(m.ID, result))
 }
 
-func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, *jsonrpc.Error) {
+func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, error) {
 	switch m.Method {
 	case "initialize":
 		var p struct {
 			ProtocolVersion string `json:"protocolVersion"`
+			Capabilities    struct {
+				Elicitation json.RawMessage `json:"elicitation"`
+			} `json:"capabilities"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
 		agreed := versions[1]
 		if slices.Contains(versions, p.ProtocolVersion) {
 			agreed = p.ProtocolVersion
 		}
+		s.mu.Lock()
+		s.elicits = formMode(p.Capabilities.Elicitation)
+		s.mu.Unlock()
 		return map[string]any{"protocolVersion": agreed,
-			"capabilities": map[string]any{"tools": map[string]any{}, "resources": map[string]any{}},
+			"capabilities": map[string]any{"tools": map[string]any{}, "resources": map[string]any{}, "prompts": map[string]any{}},
 			"serverInfo":   map[string]any{"name": "skalet", "version": version.Version}}, nil
 	case "ping":
 		return map[string]any{}, nil
@@ -134,7 +181,7 @@ func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, *jsonrpc.Er
 		if err != nil {
 			return nil, jsonrpc.Invalid(jsonrpc.InvalidRequest, "This Skalet's tools can't be listed.")
 		}
-		return map[string]any{"tools": append(list, s.appToolList(ctx)...)}, nil // apps' own, those turned on
+		return map[string]any{"tools": append(list, s.connectorToolList(ctx)...)}, nil // those the owner offers
 	case "tools/call":
 		var p struct {
 			Name      string          `json:"name"`
@@ -145,17 +192,31 @@ func (s *Server) call(ctx context.Context, m *jsonrpc.Message) (any, *jsonrpc.Er
 		}
 		return s.tool(ctx, p.Name, p.Arguments), nil
 	case "resources/list":
-		list := []map[string]string{}
+		list := []map[string]any{}
 		for _, guide := range skills.Guides() {
-			list = append(list, map[string]string{"uri": guide.URI, "name": guide.Name, "mimeType": "text/markdown",
+			list = append(list, map[string]any{"uri": guide.URI, "name": guide.Name, "mimeType": "text/markdown",
 				"description": guide.Description})
 		}
-		return map[string]any{"resources": append(list, s.appSkills(ctx)...)}, nil
+		for _, skill := range s.appSkills(ctx) {
+			list = append(list, map[string]any{"uri": skill["uri"], "name": skill["name"], "mimeType": skill["mimeType"], "description": skill["description"]})
+		}
+		resources, _ := s.connectionResources(ctx)
+		return map[string]any{"resources": append(list, resources...)}, nil
+	case "resources/templates/list":
+		_, templates := s.connectionResources(ctx)
+		return map[string]any{"resourceTemplates": templates}, nil
+	case "prompts/list":
+		return s.connectionPrompts(ctx), nil
+	case "prompts/get":
+		return s.connectionPrompt(ctx, m.Params)
 	case "resources/read":
 		var p struct {
 			URI string `json:"uri"`
 		}
 		_ = json.Unmarshal(m.Params, &p)
+		if strings.HasPrefix(p.URI, gateway.ConnectionResources) {
+			return s.readConnection(ctx, p.URI)
+		}
 		for _, guide := range skills.Guides() {
 			if guide.URI == p.URI {
 				return map[string]any{"contents": []map[string]string{{"uri": p.URI, "mimeType": "text/markdown", "text": guide.Text}}}, nil

@@ -1,5 +1,5 @@
 /**
- * What connect() takes and returns: a connection to a space's members over the Spaces SDK's binary lane, with
+ * What connect() takes and returns: a connection to a space's members over the Spaces client's binary lane, with
  * its events, its sending and its clock. Members are numbers, 1 to 253; the leader runs what one member must run.
  */
 import type { JoinOptions, Member, Role, Space } from '../spaces/index.ts';
@@ -48,9 +48,9 @@ export interface ConnectionEvents {
   back: (id: number) => void;
   /** The leader changed: its number, or 0 when the space has none (its last participant left). */
   leader: (leaderId: number) => void;
-  /** The end: you left, the space closed or refused you. reason is the SDK's (left, closed, forbidden…). */
+  /** The end: you left, the space closed or refused you. reason is the Spaces client's (left, closed, forbidden…). */
   close: (reason: string, message: string) => void;
-  /** Your own link dropped. The SDK reconnects by itself; Skalet holds the member meanwhile. */
+  /** Your own link dropped. The Spaces client reconnects by itself; Skalet holds the member meanwhile. */
   disconnect: () => void;
   /** Your link came back. A leader should send full state now: messages in flight when it dropped may be lost. */
   resume: () => void;
@@ -76,7 +76,7 @@ export interface Connection {
   /** The largest message the space takes. */
   readonly maxMsg: number;
   readonly stats: Readonly<Stats>;
-  /** The SDK's space underneath, once in it. */
+  /** The Spaces client's space underneath, once in it. */
   readonly space: Space | null;
   isLeader(): boolean;
   /** The space's clock in ms: the same timeline for every member. */

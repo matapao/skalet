@@ -20,7 +20,7 @@ func (m *Manager) Install(ctx context.Context, source string, force bool) (*App,
 	return m.install(ctx, source, force, false)
 }
 
-// InstallSystem installs one of Skalet's own apps from Skalet's own bundle, whatever version is there.
+// InstallSystem installs one of Skalet's own apps, which Skalet's binary writes, whatever version is there.
 func (m *Manager) InstallSystem(ctx context.Context, source string) (*App, error) {
 	return m.install(ctx, source, true, true)
 }
@@ -46,27 +46,22 @@ func (m *Manager) install(ctx context.Context, source string, force, system bool
 		return nil, web.Fail(http.StatusConflict, fmt.Sprintf("%s %s is installed; this package is %s. Install a newer "+
 			"version, or force it.", read.Name, record.Version, read.Version))
 	}
-	next := Record{Version: read.Version, Installed: time.Now().UTC().Format(time.RFC3339), Always: record.Always,
-		Tools: record.Tools}
+	next := Record{Version: read.Version, Installed: time.Now().UTC().Format(time.RFC3339)}
 	if installed && record.Version != read.Version {
 		next.Previous = record.Version
 	}
 	// The installed version serves on until the new one is in place and recorded, and stays as it was when anything
-	// before that fails. Only the same version installed again, which takes its folder, stops first, and comes back.
+	// before that fails. Only the same version installed again, which takes its folder, closes its fronts first, and
+	// opens them again.
 	target := m.o.Data.App(read.ID, read.Version)
-	wasRunning, same := false, old != nil && old.Dir == target
-	if old != nil {
-		state, _ := old.State()
-		wasRunning = state == Running && old.Manifest.Run.Static == nil
-	}
+	same := old != nil && old.Dir == target
 	if same {
-		_ = old.Stop(ctx)
 		old.closeFronts(ctx, "")
 	}
 	app, err := m.commit(ctx, read, staging, target, next)
 	if err != nil {
 		if same {
-			m.resume(ctx, old, wasRunning)
+			m.resume(ctx, old)
 		}
 		return nil, err
 	}
@@ -74,9 +69,7 @@ func (m *Manager) install(ctx context.Context, source string, force, system bool
 		if m.o.Changed != nil {
 			m.o.Changed(read.ID, false)
 		}
-		_ = old.Stop(ctx)
 		old.closeFronts(ctx, "")
-		old.log.close()
 	}
 	m.apps[read.ID] = app
 	m.pruneVersions(read.ID, next)
@@ -89,9 +82,6 @@ func (m *Manager) install(ctx context.Context, source string, force, system bool
 		m.note(read.ID, read.Name, "updated", fmt.Sprintf("Updated from %s to %s.", record.Version, read.Version))
 	default:
 		m.note(read.ID, read.Name, "installed", fmt.Sprintf("Installed %s %s.", read.Name, read.Version))
-	}
-	if wasRunning || next.Always {
-		go func() { _ = app.Ensure(context.WithoutCancel(ctx)) }()
 	}
 	return app, nil
 }
@@ -120,12 +110,10 @@ func (m *Manager) commit(ctx context.Context, read *manifest.Manifest, staging, 
 	}
 	m.records.Apps[read.ID] = next
 	if err := m.savePorts(); err != nil {
-		app.log.close()
 		undo(false)
 		return nil, err
 	}
 	if err := m.saveApps(); err != nil {
-		app.log.close()
 		undo(true)
 		return nil, err
 	}
@@ -141,21 +129,17 @@ func restore[V any](values map[string]V, id string, value V, had bool) {
 	}
 }
 
-// resume brings back an app that stopped for an install of its own version that failed: its fronts, and its service if
-// it ran.
-func (m *Manager) resume(ctx context.Context, a *App, wasRunning bool) {
+// resume brings back the fronts of an app that closed them for an install of its own version that failed.
+func (m *Manager) resume(ctx context.Context, a *App) {
 	if err := m.openFronts(ctx, a); err != nil {
 		a.mu.Lock()
 		a.frontErr = err.Error()
 		a.mu.Unlock()
 	}
-	if wasRunning {
-		go func() { _ = a.Ensure(context.WithoutCancel(ctx)) }()
-	}
 }
 
 // place moves an unpacked package into apps/<id>/<version>, and whatever was there aside, whose path it returns ("" for
-// nothing) until the install keeps the one or the other; and it makes the app's data and private folders.
+// nothing) until the install keeps the one or the other; and it makes the app's data folder.
 func (m *Manager) place(staging, target, id string) (string, error) {
 	if err := os.MkdirAll(filepath.Dir(target), 0o700); err != nil {
 		return "", err
@@ -170,9 +154,6 @@ func (m *Manager) place(staging, target, id string) (string, error) {
 	err := os.Rename(staging, target)
 	if err == nil {
 		err = paths.Folder(m.o.Data.AppData(id))
-	}
-	if err == nil {
-		err = paths.Private(m.o.Account.AppPrivate(id))
 	}
 	if err != nil {
 		unplace(target, aside)

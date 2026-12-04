@@ -125,6 +125,9 @@ func whoAmI() string {
 // Install runs a runtime's maker's own installer, as whoever Skalet runs as, into that user's home, where Skalet looks
 // for the program first. It outlives the request that started it, and one runs at a time for each runtime.
 func (h *Runtimes) Install(ctx context.Context, d *Driver) error {
+	if h.o.Sandbox != nil {
+		return web.Fail(http.StatusConflict, d.installer.maker+"'s installer for "+d.Name+" runs outside any sandbox, so Skalet, as its own user, doesn't start it.")
+	}
 	command, err := h.installer(d)
 	if err != nil {
 		return web.Fail(http.StatusConflict, err.Error()+".")

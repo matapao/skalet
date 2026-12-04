@@ -1,0 +1,6 @@
+# A session on Codex's own sign-in runs in Codex's own sandbox, set to the task folder: its tools read and write there
+# and reach no network, and no runtime's state is in their reach (policy.go says why Skalet's sandbox doesn't hold it).
+default_permissions = "task"
+permissions.task.filesystem = { ":minimal" = "read", ":workspace_roots" = { "." = "write", "**/.codex" = "deny", "**/.codex/**" = "deny", "**/.agents" = "deny", "**/.agents/**" = "deny", "**/.claude" = "deny", "**/.claude/**" = "deny", "**/.mcp.json" = "deny", "**/.config/codex" = "deny", "**/.config/codex/**" = "deny", "**/.config/claude" = "deny", "**/.config/claude/**" = "deny" } }
+permissions.task.network.enabled = false
+windows.sandbox = "mxc"

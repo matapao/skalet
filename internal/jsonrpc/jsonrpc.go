@@ -98,16 +98,6 @@ func Notification(method string, params any) []byte {
 	}{"2.0", method, params})
 }
 
-// Request is a request's bytes.
-func Request(id int64, method string, params any) []byte {
-	return encode(struct {
-		JSONRPC string `json:"jsonrpc"`
-		ID      int64  `json:"id"`
-		Method  string `json:"method"`
-		Params  any    `json:"params"`
-	}{"2.0", id, method, params})
-}
-
 // Result is a result's bytes; a nil result is null.
 func Result(id json.RawMessage, result any) []byte {
 	return encode(struct {

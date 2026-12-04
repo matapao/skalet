@@ -3,13 +3,13 @@
 package server
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"testing"
 
@@ -44,13 +44,10 @@ func fakeEndpoint(t *testing.T) *httptest.Server {
 	return server
 }
 
-// The owner adds an endpoint with its key and lets an app's runtimes use its models; the app's service is given them
-// as SKALET_INFERENCE and the key in a variable of its own; the key is in the account folder alone, never in the data
-// folder, an answer or Skalet's output.
+// The owner adds an endpoint with its key and lets an app's runtimes use its models; the app's turns are given them
+// privately, as SKALET_INFERENCE and the key in a variable of its own, and its page never; the key is in the account
+// folder alone, never in the data folder, an answer or Skalet's output.
 func TestInferenceThroughTheLauncher(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("the app is a Node service started by a shell script on Windows")
-	}
 	r := start(t)
 	endpoint := fakeEndpoint(t)
 	body, _ := json.Marshal(map[string]string{"name": "Ollama on this computer", "url": endpoint.URL, "key": endpointKey})
@@ -82,12 +79,8 @@ func TestInferenceThroughTheLauncher(t *testing.T) {
 	if status, _ := send(t, "PUT", r.url("/api/inference/apps/no-such-app"), string(choices), nil); status.StatusCode != 404 {
 		t.Fatal("an app not installed:", status.StatusCode)
 	}
-	if status, _ := send(t, "POST", r.url("/api/apps/asks-for-both/restart"), "", nil); status.StatusCode != 200 {
-		t.Fatal("restart:", status.StatusCode)
-	}
-	status, text = send(t, "GET", *view.Open+"/env", "", nil)
-	var env struct{ Skalet map[string]string }
-	if status.StatusCode != 200 || json.Unmarshal([]byte(text), &env) != nil {
+	status, text = send(t, "GET", *view.Open+"/.skalet/host/session", "", nil)
+	if status.StatusCode != 200 {
 		t.Fatal(status.StatusCode, text)
 	}
 	var given map[string]struct {
@@ -96,8 +89,20 @@ func TestInferenceThroughTheLauncher(t *testing.T) {
 		Supported               *bool
 		Allowed                 []struct{ Supported bool }
 	}
-	if err := json.Unmarshal([]byte(env.Skalet["SKALET_INFERENCE"]), &given); err != nil {
-		t.Fatal(env.Skalet, err)
+	if strings.Contains(text, "SKALET_INFERENCE") || strings.Contains(text, endpoint.URL) || strings.Contains(text, endpointKey) {
+		t.Fatal("provider settings reached an app's page")
+	}
+	h, err := r.server.turnHeaders(t.Context(), "asks-for-both", "codex", "test-capability")
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw, err := base64.RawStdEncoding.DecodeString(h.Get("X-Skalet-Session-Settings"))
+	var settings map[string]string
+	if err != nil || json.Unmarshal(raw, &settings) != nil {
+		t.Fatal("missing private session settings")
+	}
+	if err := json.Unmarshal([]byte(settings["SKALET_INFERENCE"]), &given); err != nil {
+		t.Fatal(settings, err)
 	}
 	codex, claude := given["codex"], given["claude-code"]
 	if codex.URL != endpoint.URL || codex.Model != "gpt-oss:20b" || codex.ContextTokens != 131072 || codex.Supported == nil ||
@@ -107,8 +112,8 @@ func TestInferenceThroughTheLauncher(t *testing.T) {
 	if claude.Supported != nil || len(claude.Allowed) != 1 || claude.Allowed[0].Supported {
 		t.Fatalf("Claude Code, on a model that isn't Claude: %+v", claude)
 	}
-	if env.Skalet[inference.KeyVariable(added.ID)] != endpointKey {
-		t.Fatal("the key, in its own variable, to the app allowed it")
+	if settings[inference.KeyVariable(added.ID)] != endpointKey {
+		t.Fatal("the approved key was missing from the session worker request")
 	}
 	status, text = send(t, "GET", r.url("/api/inference"), "", nil)
 	if status.StatusCode != 200 || !strings.Contains(text, `"asks-for-both"`) || strings.Contains(text, endpointKey) {

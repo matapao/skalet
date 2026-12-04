@@ -10,29 +10,24 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
-	"slices"
 	"sync"
 	"sync/atomic"
 	"time"
 
 	"skalet.app/skalet/internal/jsonrpc"
-	"skalet.app/skalet/internal/spaces/rules"
 	"skalet.app/skalet/schemas"
 )
 
-// LocalApps is what the local socket reads of the installed apps.
+// LocalApps is what the local socket reads of the apps it serves.
 type LocalApps interface {
 	App(id string) (App, bool)
 	// Link is a listener's address for other devices, with its join path.
 	Link(app, listener string) string
-	// Status records what an app says of itself (app.status): its work in progress, which the desktop shell asks about
-	// before it quits, and what waits for the person; the launcher shows both as the app's dot.
-	Status(app string, busy, needs int)
 }
 
-// Local is the local socket app services reach Spaces by: a Unix socket in the account folder's run/, or loopback
-// TCP on Windows. Newline-delimited JSON-RPC 2.0. The first line is app.hello with the app's own token
-// (SKALET_SPACES_TOKEN), and the connection then reaches its app's spaces alone.
+// Local is the local socket an app that hosts itself reaches Spaces by (skalet spaces, internal/standalone): a Unix
+// socket in a folder of its own, or loopback TCP on Windows. Newline-delimited JSON-RPC 2.0. The first line is
+// app.hello with the app's own token, and the connection then reaches its app's spaces alone.
 type Local struct {
 	k        *Kernel
 	apps     LocalApps
@@ -77,7 +72,7 @@ func (k *Kernel) Listen(ctx context.Context, dir string, apps LocalApps, mcpURL 
 	return l, nil
 }
 
-// Address is what SKALET_SPACES says: unix:<path>, or tcp:127.0.0.1:<port>.
+// Address is where the socket is: unix:<path>, or tcp:127.0.0.1:<port>.
 func (l *Local) Address() string { return l.address }
 
 // Token is an app's token, made once per run of Skalet.
@@ -103,31 +98,25 @@ func (l *Local) accept(ctx context.Context) {
 	}
 }
 
-// localConn is one app service's connection: its writer drains a queue, so a space never waits on it.
+// localConn is one connection of the app's: its writer drains a queue, so a space never waits on it.
 type localConn struct {
 	conn net.Conn
 	out  chan []byte
 	quit chan struct{}
 	gone atomic.Bool
 	app  string
-	p    atomic.Pointer[provider]
-	// reported is whether the app said how it is (app.status) on this connection, which it then takes back as it ends.
-	reported atomic.Bool
 }
 
-// send queues a line for the app; false once the connection is gone. An app that doesn't read its socket loses it.
-func (c *localConn) send(message []byte) bool {
+// send queues a line for the app, unless the connection is gone. An app that doesn't read its socket loses it.
+func (c *localConn) send(message []byte) {
 	if c.gone.Load() {
-		return false
+		return
 	}
 	select {
 	case c.out <- message:
-		return true
 	case <-c.quit:
-		return false
 	default:
 		c.drop()
-		return false
 	}
 }
 
@@ -156,18 +145,7 @@ func (l *Local) serve(ctx context.Context, conn net.Conn) {
 			}
 		}
 	}()
-	var requests sync.WaitGroup
 	defer func() {
-		requests.Wait()
-		p := c.p.Load()
-		if p != nil {
-			l.k.lost(p)
-		}
-		// What the app said of itself ends with the connection that said it: nothing is left working, or waiting for
-		// the person, after the service that reported it is gone.
-		if p != nil || c.reported.Load() {
-			l.apps.Status(c.app, 0, 0)
-		}
 		c.drop()
 		<-done
 	}()
@@ -180,10 +158,7 @@ func (l *Local) serve(ctx context.Context, conn net.Conn) {
 			c.send(jsonrpc.Failure(nil, err))
 			continue
 		}
-		if message.Method == "" { // an answer to one of Skalet's requests
-			if p := c.p.Load(); p != nil {
-				p.answered(message)
-			}
+		if message.Method == "" { // an answer, though Skalet asks the app nothing
 			continue
 		}
 		if c.app == "" {
@@ -193,22 +168,14 @@ func (l *Local) serve(ctx context.Context, conn net.Conn) {
 			_ = conn.SetReadDeadline(time.Time{})
 			continue
 		}
-		if !message.IsRequest() {
-			_, _ = l.handle(ctx, c, message) // notifications in the order they came
-			continue
+		result, failure := l.handle(ctx, c, message) // in the order they came
+		switch {
+		case !message.IsRequest():
+		case failure != nil:
+			c.send(jsonrpc.Failure(message.ID, failure))
+		default:
+			c.send(jsonrpc.Result(message.ID, result))
 		}
-		// A request may wait on the app itself (opening a space asks its rules first), whose answer this loop reads:
-		// each runs on its own.
-		requests.Add(1)
-		go func(message *jsonrpc.Message) {
-			defer requests.Done()
-			result, failure := l.handle(ctx, c, message)
-			if failure != nil {
-				c.send(jsonrpc.Failure(message.ID, failure))
-			} else {
-				c.send(jsonrpc.Result(message.ID, result))
-			}
-		}(message)
 	}
 }
 
@@ -254,21 +221,6 @@ func (l *Local) handle(ctx context.Context, c *localConn, m *jsonrpc.Message) (a
 		return nil, fail("closed", "The app isn't installed any more.")
 	}
 	switch m.Method {
-	case "rules.provide":
-		var p struct {
-			IDs    []string `json:"ids"`
-			TickMs int      `json:"tickMs"`
-		}
-		if json.Unmarshal(m.Params, &p) != nil || len(p.IDs) == 0 || p.TickMs < 0 || p.TickMs > 60_000 {
-			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, "rules.provide takes {ids, tickMs?}.")
-		}
-		for _, id := range p.IDs {
-			if app.Spaces == nil || !slices.Contains(app.Spaces.Rules, id) {
-				return nil, fail("forbidden", "The app's manifest doesn't name the rules "+id+".")
-			}
-		}
-		c.p.Store(l.k.provide(c.app, p.IDs, time.Duration(p.TickMs)*time.Millisecond, c.send))
-		return map[string]any{}, nil
 	case "space.open":
 		if _, err := schemas.Parse("spaces-open", m.Params); err != nil {
 			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, err.Error())
@@ -286,18 +238,6 @@ func (l *Local) handle(ctx context.Context, c *localConn, m *jsonrpc.Message) (a
 			list = append(list, s.Summary())
 		}
 		return list, nil
-	case "app.status":
-		if _, err := schemas.Parse("app-status", m.Params); err != nil {
-			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, err.Error())
-		}
-		var p struct {
-			Busy  int `json:"busy"`
-			Needs int `json:"needs"`
-		}
-		_ = json.Unmarshal(m.Params, &p)
-		c.reported.Store(true)
-		l.apps.Status(c.app, min(p.Busy, StatusMost), min(p.Needs, StatusMost))
-		return map[string]any{}, nil
 	}
 	space, failure := l.spaceOf(c, m.Params)
 	if failure != nil {
@@ -322,7 +262,7 @@ func (l *Local) handleSpace(_ context.Context, space *Space, m *jsonrpc.Message)
 		}
 		decoded := json.Unmarshal(m.Params, &p) == nil
 		if decoded && m.Method == "space.ticket" && p.Member != "" {
-			// A member's own place, handed over to another page or device: a member the service knows, as a proof
+			// A member's own place, handed over to another page or device: a member the app knows, as a proof
 			// tells it, for a page can't be trusted to say whom it is.
 			ticket, err := space.Handover(p.Member, handoverTicket)
 			if err != nil {
@@ -367,27 +307,6 @@ func (l *Local) handleSpace(_ context.Context, space *Space, m *jsonrpc.Message)
 		_ = json.Unmarshal(m.Params, &p)
 		l.k.Revoke(p.Grant)
 		return map[string]any{}, nil
-	case "space.publish":
-		var p struct {
-			State json.RawMessage `json:"state"`
-		}
-		if json.Unmarshal(m.Params, &p) != nil || p.State == nil || len(p.State) > Caps.JSONBytes*4 {
-			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, "space.publish takes {space, state}.")
-		}
-		space.Publish(p.State)
-		return map[string]any{}, nil
-	case "space.reject":
-		var p struct {
-			Member  string `json:"member"`
-			Seq     int64  `json:"seq"`
-			Code    string `json:"code"`
-			Message string `json:"message"`
-		}
-		if json.Unmarshal(m.Params, &p) != nil || !slices.Contains([]string{"invalid-action", "forbidden", "unavailable"}, p.Code) {
-			return nil, jsonrpc.Invalid(jsonrpc.InvalidParams, "space.reject takes {space, member, seq, code, message}.")
-		}
-		space.Reject(p.Member, p.Seq, rules.Rejection{Code: p.Code, Message: p.Message})
-		return map[string]any{}, nil
 	case "space.send":
 		var p struct {
 			To      json.RawMessage `json:"to"`
@@ -410,7 +329,8 @@ func asError(err error) *jsonrpc.Error {
 	return fail("protocol", err.Error())
 }
 
-// FromRules passes a message from the space's rules to members: to "all", "leader" or a member's number.
+// FromRules passes a message from the app's own server to members, which they get as the rules' (from "rules"): to
+// "all", "leader" or a member's number.
 func (s *Space) FromRules(to json.RawMessage, channel int, data json.RawMessage) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -418,9 +338,4 @@ func (s *Space) FromRules(to json.RawMessage, channel int, data json.RawMessage)
 	for _, target := range s.targets(nil, to) {
 		s.send(target, message)
 	}
-}
-
-// LocalEnv is what an app's service gets to reach the local socket.
-func (l *Local) LocalEnv(app string) map[string]string {
-	return map[string]string{"SKALET_SPACES": l.address, "SKALET_SPACES_TOKEN": l.Token(app)}
 }

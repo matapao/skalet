@@ -44,7 +44,7 @@ func echo(t *testing.T, readLimit int64) string {
 
 func TestBothWaysWithTheProtocolBothSpeak(t *testing.T) {
 	address := echo(t, 1<<20)
-	conn, err := Dial(context.Background(), address, "", []string{"other.v1", "echo.v1"}, 1<<20)
+	conn, err := Dial(context.Background(), address, "", []string{"other.v1", "echo.v1"}, 1<<20, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestBothWaysWithTheProtocolBothSpeak(t *testing.T) {
 		t.Fatal(err)
 	}
 	kind, data, err := conn.Read(context.Background())
-	if err != nil || kind != Text || string(data) != `{"hello":true}` {
+	if err != nil || kind != opText || string(data) != `{"hello":true}` {
 		t.Fatal(kind, string(data), err)
 	}
 	big := make([]byte, 70_000) // past the 16-bit length: the 64-bit form, masked
@@ -77,7 +77,7 @@ func TestBothWaysWithTheProtocolBothSpeak(t *testing.T) {
 
 func TestAMessageOverTheLimitClosesWith1009(t *testing.T) {
 	address := echo(t, 100)
-	conn, err := Dial(context.Background(), address, "", nil, 1<<20)
+	conn, err := Dial(context.Background(), address, "", nil, 1<<20, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

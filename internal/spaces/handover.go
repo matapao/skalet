@@ -8,8 +8,8 @@ import (
 )
 
 // A member's own credentials for somewhere else: a hand-over ticket, which seats its holder as the member on another
-// page or device, and a proof, which tells the app's own service which member a page is. A member asks for either on
-// the connection it holds (handover.v1, proof.v1), so no member gets another's. The app's service may also hand over a
+// page or device, and a proof, which tells the app's own server which member a page is. A member asks for either on
+// the connection it holds (handover.v1, proof.v1), so no member gets another's. The app's server may also hand over a
 // member it knows (space.ticket with a member), and checks a proof over the local socket (space.member).
 const (
 	handoverTicket  = 5 * time.Minute // as long as a code's ticket: someone carries it to the other screen
@@ -56,7 +56,7 @@ func (s *Space) handover(m *Member, lifetime time.Duration) string {
 	return key
 }
 
-// Proof is a one-time proof of a member, for the app's own service: the page passes it on, and the service asks the
+// Proof is a one-time proof of a member, for the app's own server: the page passes it on, and the server asks the
 // local socket which member it names. It holds for proofLifetime.
 func (s *Space) Proof(m *Member, conn Conn) (string, *jsonrpc.Error) {
 	s.mu.Lock()

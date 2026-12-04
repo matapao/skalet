@@ -18,7 +18,6 @@ type Status struct {
 	Layout    Layout
 	User      bool   // Skalet's user is there
 	Installed bool   // its unit, plist or task is there
-	Node      Node   // the Node its definition gives it; none where it runs the one on its PATH
 	Launcher  string // the launcher's address the service wrote, when it did
 	Answers   bool   // the launcher answered at that address
 	Problem   string // why the address couldn't be read, when it couldn't
@@ -27,9 +26,6 @@ type Status struct {
 // ReadStatus reads the status: from s, the launcher's file (read) and an answer at its address (health).
 func ReadStatus(l Layout, s State, read func(string) ([]byte, error), health func(string) bool) Status {
 	st := Status{Layout: l, User: s.UserExists, Installed: s.Installed}
-	if definition, err := read(l.Service); err == nil {
-		st.Node = NodeOf(definition)
-	}
 	data, err := read(l.Launcher)
 	if err != nil {
 		st.Problem = "no launcher's address at " + l.Launcher
@@ -55,7 +51,8 @@ func Health(launcher string) bool {
 	if err != nil {
 		return false
 	}
-	response, err := http.DefaultClient.Do(request) // #nosec G704 -- loopback only
+	client := http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	response, err := client.Do(request) // #nosec G704 -- loopback only
 	if err != nil {
 		return false
 	}
@@ -73,15 +70,6 @@ func (st Status) Print(out io.Writer) {
 	}
 	_, _ = fmt.Fprintf(out, "Skalet's own user (%s): %s\n", st.Layout.User, yes(st.User))
 	_, _ = fmt.Fprintf(out, "Its service (%s): %s\n", st.Layout.Service, yes(st.Installed))
-	switch {
-	case !st.Installed:
-	case st.Node.Program == "":
-		_, _ = fmt.Fprintln(out, "Its Node: none given, so the node on its PATH")
-	case st.Node.Electron:
-		_, _ = fmt.Fprintf(out, "Its Node: %s (Electron, run as Node)\n", st.Node.Program)
-	default:
-		_, _ = fmt.Fprintf(out, "Its Node: %s\n", st.Node.Program)
-	}
 	if st.Problem != "" {
 		_, _ = fmt.Fprintf(out, "Its launcher: %s\n", st.Problem)
 		return

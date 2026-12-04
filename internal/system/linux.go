@@ -18,15 +18,14 @@ type State struct {
 	// Made is Skalet's record of the user and group install made; nil where there is none.
 	Made *Made
 	// UsedIDs are the user and group ids macOS has given, from which a new one is chosen.
-	UsedIDs map[int]bool
+	UsedIDs         map[int]bool
+	IdentityProblem string // macOS could not enumerate existing IDs before allocating a service account.
 	// Programs are the candidate programs that exist here (Linux, whose distributions keep them apart).
 	Programs  map[string]bool
 	Installed bool // the service's unit, plist or task is there
 	// Person is who installs, whose account folder gets the owner's token; PersonProblem says why there is none.
 	Person        Person
 	PersonProblem string
-	// Node is the Node install gives the service (--node), as CheckNode took it; none gives it the one on its PATH.
-	Node Node
 }
 
 // Where Linux distributions keep each program: the first that exists is the one run.
@@ -106,8 +105,8 @@ func linuxInstall(l Layout, s State) (Plan, error) {
 		add(Step{What: "Make its " + placed.Path + " folder, its own and private (0700)", Folder: &placed})
 	}
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, skalet)...)
-	add(Step{What: "Write the service's unit" + s.Node.said(), Write: &Write{Path: l.Service, Mode: 0o644,
-		Data: LinuxUnit(l, s.Node)}})
+	add(Step{What: "Write the service's unit", Write: &Write{Path: l.Service, Mode: 0o644,
+		Data: LinuxUnit(l)}})
 	add(Step{What: "Have systemd read it", Command: []string{t["systemctl"], "daemon-reload"}})
 	add(Step{What: "Start Skalet at every boot", Command: []string{t["systemctl"], "enable", unitName}})
 	add(Step{What: "Start it now, or again with this program", Command: []string{t["systemctl"], "restart", unitName}})
@@ -159,11 +158,11 @@ func programStep(l Layout, s State) Step {
 	folder := dir(l.Program)
 	shared := Shared{Under: dir(folder), Name: base(folder), File: base(l.Program), From: s.Executable,
 		Owner: Owner{User: s.Person.UID, Group: s.Person.GID}}
-	what := "Put this skalet in its own folder, " + s.Person.Name + "'s, so their desktop app updates it with no " +
+	what := "Put this skalet in its own folder, " + s.Person.Name + "'s, so they can update it with no " +
 		"administrator; Skalet's own user only reads and runs it"
 	if s.Executable == l.Program {
 		shared.From = ""
-		what = "Give Skalet's program and its folder to " + s.Person.Name + ", so their desktop app updates it with no " +
+		what = "Give Skalet's program and its folder to " + s.Person.Name + ", so they can update it with no " +
 			"administrator; Skalet's own user only reads and runs it"
 	}
 	return Step{What: what, Shared: &shared}
@@ -184,14 +183,9 @@ func dir(path string) string {
 // LinuxUnit is the service's systemd unit. Its hardening leaves what the runtimes' own sandboxes need: Claude Code's
 // runs its commands in bubblewrap, and Codex's in Landlock and seccomp or, in its newer versions, bubblewrap too.
 // Bubblewrap needs user namespaces, so RestrictNamespaces and PrivateUsers are left out, and a bubblewrap installed
-// setuid needs new privileges, so NoNewPrivileges is left out; MemoryDenyWriteExecute would stop Node's JIT, which
-// the runtimes and Skalet's engine run on. What it does set keeps Skalet off the people's homes and the system's own
-// files, with a private /tmp and a /run/skalet anyone may read, for the launcher's address. It gives serve n.
-func LinuxUnit(l Layout, n Node) []byte {
-	var args strings.Builder
-	for _, arg := range n.args() {
-		args.WriteString(" " + systemdArg(arg))
-	}
+// setuid needs new privileges, so NoNewPrivileges is left out. The unit keeps Skalet off people's homes and the system's own
+// files, with a private /tmp and a /run/skalet anyone may read, for the launcher's address.
+func LinuxUnit(l Layout) []byte {
 	return []byte(`[Unit]
 Description=Skalet, a host for web apps
 Documentation=https://github.com/matapao/skalet
@@ -202,7 +196,7 @@ Wants=network-online.target
 Type=simple
 User=` + l.User + `
 Group=` + l.Group + `
-ExecStart=` + l.Program + ` serve --announce ` + l.Launcher + args.String() + `
+ExecStart=` + l.Program + ` serve --announce ` + l.Launcher + `
 WorkingDirectory=` + l.Home + `
 Environment=HOME=` + l.Home + `
 Environment=SKALET_DATA=` + l.Data + `

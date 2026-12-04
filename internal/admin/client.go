@@ -17,8 +17,18 @@ type said struct{ text string }
 
 func (e said) Error() string { return e.text }
 
+// refused is the launcher's refusal that passes on a connection's server's own error (provider), as it gave it; the
+// agent hears it as that server's JSON-RPC error.
+type refused struct {
+	text     string
+	provider json.RawMessage
+}
+
+func (e refused) Error() string { return e.text }
+func (e refused) Unwrap() error { return said{e.text} }
+
 // noSkalet is what an agent hears when no Skalet runs on this computer's data folder.
-var noSkalet = said{"No Skalet runs here: start it (open skalet.app, or run skalet), then try again."}
+var noSkalet = said{"No Skalet runs here: start the service or run skalet serve --as-me, then try again."}
 
 // launcher is the running Skalet's launcher address, or why there is none.
 func (s *Server) launcher(ctx context.Context) (string, error) {
@@ -73,7 +83,11 @@ func (s *Server) fetch(ctx context.Context, method, path string, body, out any) 
 	}
 	if response.StatusCode >= 300 {
 		var failure struct {
-			Error string `json:"error"`
+			Error    string          `json:"error"`
+			Provider json.RawMessage `json:"providerError"`
+		}
+		if json.Unmarshal(data, &failure) == nil && failure.Error != "" && len(failure.Provider) > 0 {
+			return refused{failure.Error, failure.Provider}
 		}
 		if json.Unmarshal(data, &failure) == nil && failure.Error != "" {
 			return said{failure.Error}

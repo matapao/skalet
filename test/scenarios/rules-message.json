@@ -1,5 +1,5 @@
 {
-  "about": "The app's service, as the space's rules, sends over the local socket to everyone or to one member: the messages come from \"rules\".",
+  "about": "The app's own server, as the space's rules, sends over the local socket to everyone or to one member: the messages come from \"rules\".",
   "runners": ["go"],
   "space": { "rules": null },
   "steps": [

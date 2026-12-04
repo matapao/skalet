@@ -11,13 +11,9 @@ import (
 // FuzzParse holds every contract to whatever comes in its place (a manifest, an API body, a space's message): Parse
 // never panics, and what it takes is JSON that its schema takes again.
 func FuzzParse(f *testing.F) {
-	names, err := Names()
-	if err != nil {
-		f.Fatal(err)
-	}
-	slices.Sort(names)
-	for _, file := range []string{"../examples/static-hello/skalet.json", "../examples/service-hello/skalet.json",
-		"../internal/manifest/testdata/full.json"} {
+	names := schemaNames(f)
+	for _, file := range []string{"../examples/static-hello/skalet.json", "../examples/skills-hello/skalet.json",
+		"../examples/shared-notes/skalet.json", "../internal/manifest/testdata/full.json"} {
 		data, err := os.ReadFile(file) // #nosec G304 -- the repository's own examples
 		if err != nil {
 			f.Fatal(err)

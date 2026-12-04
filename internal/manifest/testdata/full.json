@@ -4,34 +4,19 @@
   "id": "workshop",
   "name": "Workshop",
   "version": "0.2.0",
-  "description": "A sample app with every part of a manifest: a service for each platform, two listeners, runtimes and spaces.",
+  "description": "A sample app with every part of a manifest: its pages, two listeners, runtimes and spaces.",
   "icon": "icon.svg",
   "homepage": "https://example.com/workshop",
   "requires": { "skalet": ">=0.1.0" },
-  "run": {
-    "service": [
-      { "node": { "entry": "dist/server.mjs", "engine": ">=24.11.0" }, "args": ["--skalet"], "minMemoryMB": 2048 },
-      {
-        "native": {
-          "linux-arm64": "bin/workshop-host-linux-arm64",
-          "linux-arm": "bin/workshop-host-linux-armv7",
-          "linux-x64": "bin/workshop-host-linux-amd64",
-          "darwin-arm64": "bin/workshop-host-darwin-arm64",
-          "win32-x64": "bin/workshop-host-windows-amd64.exe"
-        },
-        "args": ["--skalet"]
-      }
-    ]
-  },
+  "run": { "static": { "root": "web" } },
   "listeners": {
-    "editor": { "audience": "owner", "health": "/api/health" },
-    "player": { "audience": "lan", "health": "/health" }
+    "editor": { "audience": "owner" },
+    "player": { "audience": "lan" }
   },
   "open": "editor",
   "runtimes": ["claude-code", "codex"],
   "spaces": {
     "builtin": ["shared-state-v1"],
-    "rules": ["tiles-v1", "cards-v1"],
     "binary": true,
     "open": ["owner", "lan"],
     "join": { "player": "/join" },

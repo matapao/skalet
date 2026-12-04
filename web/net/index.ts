@@ -1,6 +1,6 @@
 /**
- * @skalet/net, Skalet's netcode for real-time apps (MIT, as all of Skalet). An app that brings its own netcode
- * uses it to share with the other members of a space, over the Spaces SDK's binary lane. Every app's front serves it,
+ * net.js, Skalet's netcode for real-time apps (MIT, as all of Skalet). An app that brings its own netcode uses it
+ * to share with the other members of a space, over the Spaces client's binary lane. Every app's front serves it,
  * bundled, as /.skalet/net.js. To make an app shared with a small adapter beside it, and keep the app itself free of
  * network code, use sync(). The rest, from connect() on, is the raw connection underneath, for apps with netcode of
  * their own.
@@ -88,8 +88,8 @@
  * ?net=lag:120,jitter:30,loss:5,kbps:256,stats in a page's address, or sync(hooks, { net: 'lag:120,stats' }), puts a
  * simulated link under sync()'s connection: lag adds that many ms to the round trip (half each way), jitter up to that
  * many ms more each way at random, loss drops that percent of unreliable binary messages each way (reliable ones and
- * JSON-RPC, the clock's included, never), and kbps caps each way, so frames queue and the SDK drops stale unreliable
- * data behind the queue as it would on a slow link. Frames keep their order, as on a WebSocket. Closing goes at once,
+ * JSON-RPC, the clock's included, never), and kbps caps each way, so frames queue and the Spaces client drops stale
+ * unreliable data behind the queue as it would on a slow link. Frames keep their order, as on a WebSocket. Closing goes at once,
  * after what is still on its way, so a page that unloads still leaves cleanly. Nothing is simulated unless asked.
  * stats shows a small overlay in the page's corner: the mode and member, the round trip, jitter, kB/s each way and
  * drops. With the raw connection: connect({ WebSocket: netsim({ lag: 120 }) }) and overlay(net).
@@ -106,8 +106,8 @@
  * WebSocket), or rides options.space, a space the page joined itself with binary: true. Also: loopback (deliver your
  * own ALL and LEADER messages to yourself, handy when the leader also takes part), autoFlush: false (send only when
  * you call net.flush(), for example once per tick; by default everything sent during one task leaves together). The
- * SDK reconnects a dropped link by itself and resumes the same member, with its token in session storage where the
- * page has one.
+ * Spaces client reconnects a dropped link by itself and resumes the same member, with its token in session storage
+ * where the page has one.
  *
  * Events: net.on(name, listener) and net.off(name, listener)
  *
@@ -120,7 +120,7 @@
  *   message   from, channel, reader,        A binary message from member from (254: the rules). Read reader before
  *             reliable                      the listener returns, because it is reused.
  *   close     reason, message               The end: you called close(), the space refused you, or it closed. reason
- *                                           is the SDK's: left, closed, forbidden, expired…
+ *                                           is the Spaces client's: left, closed, forbidden, expired…
  *   disconnect, resume                      Your own link dropped and came back; lane says 'ws' or 'none'.
  *
  * Sending
@@ -138,8 +138,8 @@
  *
  * Alone
  *
- * Without a space in the address, sync() carries on alone at once; connect() rides the SDK's local space, where what
- * goes to LEADER or to 1 comes back, and ALL reaches nobody. Where there is no Skalet at all the import of
+ * Without a space in the address, sync() carries on alone at once; connect() rides the Spaces client's local space,
+ * where what goes to LEADER or to 1 comes back, and ALL reaches nobody. Where there is no Skalet at all the import of
  * /.skalet/net.js fails: wrap it in try/catch, start alone, and add the others when open arrives.
  */
 export { channels, type ChannelListener, type ChannelOptions, type Channels } from './channels.ts';

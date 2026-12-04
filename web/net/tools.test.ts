@@ -1,7 +1,8 @@
+import { setEnvironment } from '../spaces/env.ts';
 // The parts sync() is built from, on their own: the pack, pack32 and json codecs, named channels, the network
 // simulator and its ?net= switch, and the stats overlay.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import {
   ALL,
   channels,
@@ -305,7 +306,7 @@ test('the simulator closes at once, after what it still holds: a clean leave sta
   );
 });
 
-test('the simulator’s bandwidth cap queues frames, and the SDK drops unreliable data behind the queue', async (t) => {
+test('the simulator’s bandwidth cap queues frames, and the Spaces client drops unreliable data behind the queue', async (t) => {
   const room = space(t);
   const sim = netsim({ kbps: 400 }, room.server.WebSocket);
   const a = connect(room.options({ WebSocket: sim })),
@@ -333,41 +334,13 @@ test('the simulator’s bandwidth cap queues frames, and the SDK drops unreliabl
 });
 
 test('the stats overlay shows the round trip, the traffic and the drops, and goes again; ?net=…,stats turns it on in sync()', async (t) => {
-  type El = { style: { cssText: string }; textContent: string | null; remove(): void };
-  const body: { children: El[]; appendChild(node: unknown): void } = {
-    children: [],
-    appendChild(node) {
-      this.children.push(node as El);
-    },
-  };
-  const g = globalThis as Record<string, unknown>;
-  const saved = { document: g.document, location: g.location };
   const room = space(t);
-  g.document = {
-    body,
-    visibilityState: 'visible',
-    addEventListener() {},
-    removeEventListener() {},
-    createElement: () => {
-      const el: El = {
-        style: { cssText: '' },
-        textContent: '',
-        remove() {
-          body.children.splice(body.children.indexOf(el), 1);
-        },
-      };
-      return el;
-    },
-  };
-  // The link and ?net= come from the address, as in a page: the options only say how to reach this test's Skalet.
-  const search = '?net=lag:80,stats';
-  g.location = {
-    protocol: 'http:',
-    host: 'app.test',
-    search,
-    href: 'http://app.test/' + search + room.opened.link.slice(room.opened.link.indexOf('#')),
-  };
-  t.after(() => Object.assign(g, saved));
+  const originalURL = location.href;
+  const fragment = new URL(room.opened.link).hash;
+  history.replaceState(null, '', location.pathname + '?net=lag:80,stats' + fragment);
+  t.after(() => history.replaceState(null, '', originalURL));
+  t.after(setEnvironment({location: () => location}));
+  const body = document.body;
   const a = dots(),
     b = dots();
   const A = sync(a.hooks, { join: { WebSocket: room.server.WebSocket } });
@@ -378,14 +351,15 @@ test('the stats overlay shows the round trip, the traffic and the drops, and goe
   });
   assert.deepEqual(await Promise.all([A.ready, B.ready]), [true, true]);
   assert.equal(body.children.length, 2);
-  assert.match(body.children[0]!.style.cssText, /position:fixed/);
-  await until(
-    () => /member 2[^]*rtt ([7-9]\d|\d{3,}) ms/.test(body.children[1]!.textContent ?? ''),
-    4000,
-    'the lag in the overlay',
-  );
+  assert.match((body.children[0] as HTMLElement).style.cssText, /position:\s*fixed/);
+  // Each overlay comes as its member finishes joining, which needn't be in the order of their ids: find member 2's.
+  const lagged = (): Element | undefined =>
+    [...body.children].find((el) => /member 2[^]*rtt ([7-9]\d|\d{3,}) ms/.test(el.textContent ?? ''));
+  await until(() => lagged() !== undefined, 4000, 'the lag in the overlay').catch((err: Error) => {
+    throw new Error(err.message + ': ' + [...body.children].map((el) => JSON.stringify(el.textContent)).join(' | '));
+  });
   assert.match(
-    body.children[1]!.textContent!,
+    lagged()!.textContent!,
     /^snapshot member 2 {2}lost 0\nrtt \d+ ms {2}jitter \d+ ms\nin [\d.]+ kB\/s {2}out [\d.]+ kB\/s\ndropped 0$/,
   );
   B.stop();

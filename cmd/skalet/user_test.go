@@ -32,6 +32,9 @@ func asUser(t *testing.T, name string) system.Layout {
 	l := system.LayoutFor("linux", func(string) string { return "" })
 	dir := t.TempDir()
 	l.OwnerHash, l.Launcher = filepath.Join(dir, owner.HashFile), filepath.Join(dir, "launcher")
+	resolve := serviceHome
+	t.Cleanup(func() { serviceHome = resolve })
+	serviceHome = func(system.Layout, string) (string, error) { return dir, nil }
 	layout, who, rights := systemLayout, currentUser, privileged
 	t.Cleanup(func() { systemLayout, currentUser, privileged = layout, who, rights })
 	privileged = func() string { return "" }
@@ -104,7 +107,7 @@ func TestSkaletsOwnUserRunsOnlyWithTheOwnersTokensHash(t *testing.T) {
 	if err := os.WriteFile(l.OwnerHash, []byte(hash+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := ownUser(&o, false, &bytes.Buffer{}); err != nil || o.Owner == nil {
+	if err := ownUser(&o, false, &bytes.Buffer{}); err != nil || o.Owner == nil || o.TaskHome != filepath.Dir(l.OwnerHash) {
 		t.Fatalf("with the hash: %v %v", o.Owner, err)
 	}
 	r := httptest.NewRequestWithContext(t.Context(), http.MethodGet, "/", nil)
@@ -201,25 +204,5 @@ func TestTheCommandFindsSkaletsServiceAndSendsTheOwnersTokenOnlyOnceItProvesItHo
 	t.Setenv("SKALET_DATA", usual)
 	if _, ok := running(context.Background(), paths.Data(usual)); ok {
 		t.Fatal("SKALET_DATA named a folder, and the service was found in its place")
-	}
-}
-
-func TestOwnerTokenGivesTheTokenToAProgramAndSaysWhenThereIsNone(t *testing.T) {
-	saved := ownerToken
-	t.Cleanup(func() { ownerToken = saved })
-	ownerToken = func() string { return "" }
-	var out, errs bytes.Buffer
-	if code := run([]string{"owner-token"}, &out, &errs); code != 1 || out.Len() != 0 ||
-		!strings.Contains(errs.String(), "holds no owner's token") {
-		t.Fatalf("no token: %d %q %q", code, out.String(), errs.String())
-	}
-	ownerToken = func() string { return "the-owners-token" }
-	out.Reset()
-	errs.Reset()
-	if code := run([]string{"owner-token"}, &out, &errs); code != 0 || out.String() != "the-owners-token\n" {
-		t.Fatalf("to a program: %d %q %q", code, out.String(), errs.String())
-	}
-	if code := run([]string{"owner-token", "extra"}, &out, &errs); code != 1 {
-		t.Fatalf("an argument: %d", code)
 	}
 }

@@ -1,6 +1,5 @@
-// Package apps keeps the installed apps and runs them: installing, updating and removing them, their stable ports,
-// their processes with their environment, health checks, restarts with backoff and logs, and the fronts that serve
-// each listener on an origin of its own.
+// Package apps keeps the installed apps: installing, updating and removing them, their stable ports, and the fronts that
+// serve each listener on an origin of its own.
 package apps
 
 import (
@@ -19,11 +18,8 @@ import (
 
 // Record is one installed app in state/apps.json.
 type Record struct {
-	Version  string `json:"version"`
-	Previous string `json:"previous,omitempty"`
-	Always   bool   `json:"always,omitempty"`
-	// Tools: the owner's agents may use the app's tools through skalet mcp. Off until the owner turns it on.
-	Tools     bool   `json:"tools,omitempty"`
+	Version   string `json:"version"`
+	Previous  string `json:"previous,omitempty"`
 	Installed string `json:"installed"`
 }
 

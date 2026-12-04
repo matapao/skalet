@@ -1,8 +1,8 @@
-// The browser parts the SDK touches, behind one seam: the page's address and session storage, WebSocket, fetch, the
-// window's messages and MessageChannel (for the bridge), page lifecycle events, and the clocks. In a page they are the
-// browser's own, looked up when used; tests swap them with setEnvironment(), since Node has no DOM.
+// The browser parts the Spaces client touches, behind one seam: the page's address and session storage, WebSocket,
+// fetch, the window's messages and MessageChannel (for the bridge), page lifecycle events, and the clocks. In a page
+// they are the browser's own, looked up when used; tests supply independent pages with setEnvironment().
 
-/** What the SDK needs from a WebSocket: the browser's, or one passed in (a simulator, a test's). */
+/** What the client needs from a WebSocket: the browser's, or one passed in (a simulator, a test's). */
 export interface WebSocketLike {
   binaryType: string;
   readonly readyState: number;
@@ -70,7 +70,7 @@ export type FetchLike = (
   init: { method: string; headers: Record<string, string>; body?: string; credentials?: 'same-origin' },
 ) => Promise<ResponseLike>;
 
-export interface Environment {
+interface Environment {
   WebSocket(): WebSocketConstructor | undefined;
   fetch(): FetchLike | undefined;
   location(): LocationLike | undefined;
@@ -147,15 +147,11 @@ export const env: Environment = { ...browser };
 
 /** Replaces parts of the environment, for tests; returns a function that puts the browser's back. */
 export function setEnvironment(parts: Partial<Environment>): () => void {
+  const previous = { ...env };
   Object.assign(env, parts);
   return () => {
-    Object.assign(env, browser);
+    Object.assign(env, previous);
   };
-}
-
-/** Unreferences a timer where the platform can (Node), so a watchdog never keeps a process alive. */
-export function unref(timer: unknown): void {
-  (timer as { unref?: () => void } | null)?.unref?.();
 }
 
 /** n random bytes, as hex. */

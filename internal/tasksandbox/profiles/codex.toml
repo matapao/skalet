@@ -1,0 +1,9 @@
+# Each complete TOML assignment is supplied to Codex through its documented --config option.
+approval_policy = "never"
+shell_environment_policy.inherit = "core"
+shell_environment_policy.exclude = ["SKALET_TASK_TOKEN"]
+web_search = "disabled"
+features.hooks = false
+agents.enabled = false
+# A tool's call waits up to ToolWait (runner.go), held to it by TestRuntimesWaitForSkaletsToolsAsLongAsToolWait.
+mcp_servers = { skalet = { url = "http://127.0.0.1:{{.Port}}/mcp", bearer_token_env_var = "SKALET_TASK_TOKEN", tool_timeout_sec = 660 } }

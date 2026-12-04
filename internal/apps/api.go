@@ -10,17 +10,21 @@ import (
 
 	"skalet.app/skalet/internal/install"
 	"skalet.app/skalet/internal/launcher"
+	"skalet.app/skalet/internal/launcherview"
 	"skalet.app/skalet/internal/web"
 	"skalet.app/skalet/schemas"
 )
 
-// Routes adds the apps' API to the launcher: only the owner installs, updates, removes, starts and stops apps.
+// Routes adds the apps' API to the launcher: only the owner installs, updates and removes apps.
 func Routes(l *launcher.Launcher, m *Manager) {
-	toolRoutes(l, m)
-	l.Handle("GET /api/apps", func(w http.ResponseWriter, _ *http.Request) {
+	l.Handle("GET /api/apps", func(w http.ResponseWriter, r *http.Request) {
 		views := []View{}
 		for _, a := range m.List() {
-			views = append(views, m.view(a))
+			views = append(views, a.View())
+		}
+		if launcherview.Requested(w, r) {
+			launcherview.Render(w, "apps", views)
+			return
 		}
 		web.Reply(w, http.StatusOK, map[string]any{"apps": views})
 	})
@@ -30,24 +34,8 @@ func Routes(l *launcher.Launcher, m *Manager) {
 			web.ReplyError(w, err)
 			return
 		}
-		web.Reply(w, http.StatusCreated, m.view(app))
+		web.Reply(w, http.StatusCreated, app.View())
 	})
-	for _, action := range []string{"start", "stop", "restart"} {
-		l.Handle("POST /api/apps/{id}/"+action, func(w http.ResponseWriter, r *http.Request) {
-			a, err := m.Get(r.PathValue("id"))
-			if err == nil && action != "start" {
-				err = a.Stop(r.Context())
-			}
-			if err == nil && action != "stop" {
-				err = a.Start(r.Context())
-			}
-			if err != nil {
-				web.ReplyError(w, err)
-				return
-			}
-			web.Reply(w, http.StatusOK, a.View())
-		})
-	}
 	l.Handle("DELETE /api/apps/{id}", func(w http.ResponseWriter, r *http.Request) {
 		if err := m.Remove(r.Context(), r.PathValue("id"), r.URL.Query().Get("purge") == "true"); err != nil {
 			web.ReplyError(w, err)
@@ -55,30 +43,13 @@ func Routes(l *launcher.Launcher, m *Manager) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	})
-	l.Handle("GET /api/apps/{id}/log", func(w http.ResponseWriter, r *http.Request) {
-		a, err := m.Get(r.PathValue("id"))
-		if err != nil {
-			web.ReplyError(w, err)
-			return
-		}
-		data, err := a.log.tail(64 << 10)
-		if err != nil {
-			data = nil
-		}
-		w.Header().Set("content-type", "text/plain; charset=utf-8")
-		w.Header().Set("cache-control", "no-store")
-		// nosemgrep: go.lang.security.audit.xss.no-direct-write-to-responsewriter.no-direct-write-to-responsewriter -- plain text with nosniff, never HTML
-		_, _ = w.Write(data) // #nosec G705 -- plain text with nosniff
-	})
 	l.Handle("GET /api/apps/{id}/resources", func(w http.ResponseWriter, r *http.Request) {
 		a, err := m.Get(r.PathValue("id"))
 		if err != nil {
 			web.ReplyError(w, err)
 			return
 		}
-		resources := a.Resources()
-		resources.ToolsOn = m.ToolsOn(a.Manifest.ID)
-		web.Reply(w, http.StatusOK, resources)
+		web.Reply(w, http.StatusOK, a.Resources())
 	})
 	l.Handle("GET /api/apps/{id}/skills/{skill}/{file}", func(w http.ResponseWriter, r *http.Request) {
 		a, err := m.Get(r.PathValue("id"))

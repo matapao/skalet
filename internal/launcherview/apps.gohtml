@@ -1,0 +1,9 @@
+{{define "apps"}}{{range .}}<li class="tile" data-app="{{.ID}}" data-model="{{json .}}">
+{{if .Open}}<a class="tile-open" href="{{.Open}}" title="{{.Description}}">{{template "tile" .}}</a>{{else}}<div class="tile-open" title="{{.Description}}">{{template "tile" .}}</div>{{end}}
+<button class="more" type="button" aria-label="More for {{.Name}}" aria-haspopup="menu" aria-expanded="false">⋯</button>
+<template><ul class="menu" role="menu" aria-label="{{.Name}}">
+<li role="none"><button role="menuitem" class="danger" data-action="remove">Remove…</button></li></ul></template></li>{{end}}
+<li class="tile add"><button class="tile-open" type="button"><span class="tile-icon" aria-hidden="true">+</span><span class="tile-name">Add an app</span></button></li>{{end}}
+
+{{define "tile"}}<span data-icon></span><span class="tile-name">{{.Name}}</span>
+<span class="tile-state">{{with .Problem}}{{.}}{{end}}</span>{{end}}

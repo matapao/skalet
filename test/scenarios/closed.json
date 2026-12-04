@@ -1,5 +1,5 @@
 {
-  "about": "The app's service closes a space over the local socket: every member hears space.closed with the reason, and its connection closes with 4002.",
+  "about": "The app's own server closes a space over the local socket: every member hears space.closed with the reason, and its connection closes with 4002.",
   "runners": ["go"],
   "space": { "rules": null },
   "steps": [

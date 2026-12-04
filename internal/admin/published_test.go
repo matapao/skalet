@@ -6,11 +6,10 @@ import (
 	"testing"
 )
 
-// What apps publish reaches an agent through the launcher: each app's tools, skills and formats from app_resources, and
-// their skills' files among the resources, read on request.
-func TestAnAppsToolsItsSkillsAndItsFormatsReachAnAgentThroughTheLauncher(t *testing.T) {
-	resources := `{"id":"notes","toolsOn":false,"tools":[{"name":"add_note","description":"Add a note."}],` +
-		`"skills":[{"name":"guide","description":"How to use notes.",` +
+// What apps publish reaches an agent through the launcher: each app's skills and formats from app_resources, and their
+// skills' files among the resources, read on request.
+func TestAnAppsSkillsAndItsFormatsReachAnAgentThroughTheLauncher(t *testing.T) {
+	resources := `{"id":"notes","skills":[{"name":"guide","description":"How to use notes.",` +
 		`"files":["SKILL.md","payloads.md"],"resources":["skalet://apps/notes/skills/guide/SKILL.md",` +
 		`"skalet://apps/notes/skills/guide/payloads.md"]}],"formats":[{"name":"note","path":"/.skalet/spaces/formats/note.json",` +
 		`"urls":["http://127.0.0.1:4110/.skalet/spaces/formats/note.json"]}]}`
@@ -35,7 +34,7 @@ func TestAnAppsToolsItsSkillsAndItsFormatsReachAnAgentThroughTheLauncher(t *test
 		`{"jsonrpc":"2.0","id":8,"method":"resources/read","params":{"uri":"skalet://apps/notes/skills/guide/../x.md"}}`,
 	)
 	every, isError := text(t, a["1"])
-	if isError || !strings.Contains(every, `"name": "add_note"`) || !strings.Contains(every, "payloads.md") ||
+	if isError || !strings.Contains(every, `"name": "guide"`) || !strings.Contains(every, "payloads.md") ||
 		!strings.Contains(every, "/.skalet/spaces/formats/note.json") {
 		t.Fatalf("every app: %s", every)
 	}
@@ -55,7 +54,7 @@ func TestAnAppsToolsItsSkillsAndItsFormatsReachAnAgentThroughTheLauncher(t *test
 		}
 		return uris
 	}(), " ")
-	for _, uri := range []string{"skalet://skills/sdk/SKILL.md", "skalet://apps/notes/skills/guide/SKILL.md",
+	for _, uri := range []string{"skalet://skills/web-apps/SKILL.md", "skalet://apps/notes/skills/guide/SKILL.md",
 		"skalet://apps/notes/skills/guide/payloads.md"} {
 		if !strings.Contains(listed, uri) {
 			t.Errorf("%s isn't listed: %s", uri, listed)
@@ -88,62 +87,38 @@ func TestWithNoSkaletTheResourcesAreSkaletsOwnSkills(t *testing.T) {
 	}
 }
 
-// An app's tools are offered as <app>__<tool> only for an app the owner turned them on for, with their own schemas and
-// annotations; a call goes through the launcher as the agent sent it, and its answer comes back as text and as
-// structured content. A name that isn't an app's tool never reaches the launcher.
-func TestAnAppsToolsAreOfferedOnlyOnceTheOwnerTurnedThemOn(t *testing.T) {
-	notes := `{"id":"notes","name":"Notes","on":true,"tools":[` +
-		`{"name":"add_note","description":"Add a note.","input":{"type":"object","properties":{"text":{"type":"string"}},` +
-		`"required":["text"]}},{"name":"list_notes","description":"The notes.","input":{"type":"object"},` +
-		`"annotations":{"readOnlyHint":true,"idempotentHint":true}}]}`
+// The connectors' tools the owner offers are listed beside Skalet's own, and a call goes through the launcher as the
+// agent sent it, its result coming back as the connector gave it. A name that is neither never reaches the launcher.
+func TestTheConnectorsToolsAreOfferedThroughTheLauncher(t *testing.T) {
 	f := &fakeLauncher{answers: map[string]func(string) (int, string){
-		"GET /api/apps":                         fixed(http.StatusOK, `{"apps":[{"id":"notes"},{"id":"tasks"}]}`),
-		"GET /api/apps/notes/tools":             fixed(http.StatusOK, notes),
-		"GET /api/apps/tasks/tools":             fixed(http.StatusOK, `{"id":"tasks","name":"Tasks","on":false,"tools":[{"name":"add_task","description":"x","input":{"type":"object"}}]}`),
-		"POST /api/apps/notes/tools/add_note":   func(body string) (int, string) { return http.StatusOK, `{"added":` + body + `}` },
-		"POST /api/apps/notes/tools/list_notes": fixed(http.StatusOK, `["milk"]`),
-		"POST /api/apps/tasks/tools/add_task":   fixed(http.StatusForbidden, `{"error":"Tasks's tools aren't on for your agents."}`),
+		"GET /api/connector-tools": fixed(http.StatusOK, `{"tools":[{"name":"gw___mail__send","description":"Send.","inputSchema":{"type":"object"}}]}`),
+		"POST /api/connector-tools": func(body string) (int, string) {
+			return http.StatusOK, `{"content":[{"type":"text","text":"Sent"}],"structuredContent":` + body + `}`
+		},
 	}}
 	a := session(t, f,
 		`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`,
-		call(2, "notes__add_note", `{"text":"milk"}`),
-		call(3, "notes__list_notes", `{}`),
-		call(4, "tasks__add_task", `{}`),
-		call(5, "notes__../x", `{}`),
-		call(6, "Notes__add_note", `{}`),
+		call(2, "gw___mail__send", `{"to":"kari"}`),
+		call(3, "notes__add_note", `{}`),
 	)
-	names := map[string]map[string]any{}
+	names := map[string]bool{}
 	for _, item := range list(t, obj(t, a["1"]["result"])["tools"]) {
-		tool := obj(t, item)
-		names[str(t, tool["name"])] = tool
+		names[str(t, obj(t, item)["name"])] = true
 	}
-	added, listed := names["notes__add_note"], names["notes__list_notes"]
-	if added == nil || listed == nil || names["tasks__add_task"] != nil || names["skalet_info"] == nil {
+	if !names["gw___mail__send"] || !names["skalet_info"] || len(names) != len(tools)+1 {
 		t.Fatalf("listed: %v", names)
 	}
-	if !strings.Contains(str(t, added["description"]), "Notes") || obj(t, added["inputSchema"])["required"] == nil ||
-		obj(t, listed["annotations"])["readOnlyHint"] != true {
-		t.Fatalf("add_note %v, list_notes %v", added, listed)
+	sent := obj(t, obj(t, a["2"]["result"])["structuredContent"])
+	if answer, isError := text(t, a["2"]); isError || answer != "Sent" || sent["name"] != "gw___mail__send" ||
+		obj(t, sent["arguments"])["to"] != "kari" {
+		t.Fatalf("a connector's tool: %s %v", answer, sent)
 	}
-	answer, isError := text(t, a["2"])
-	structured := obj(t, obj(t, a["2"]["result"])["structuredContent"])
-	if isError || !strings.Contains(answer, `"milk"`) || obj(t, structured["added"])["text"] != "milk" {
-		t.Fatalf("add_note: %s %v", answer, structured)
-	}
-	if text, isError := text(t, a["3"]); isError || !strings.Contains(text, "milk") || obj(t, a["3"]["result"])["structuredContent"] != nil {
-		t.Fatalf("an answer that isn't an object comes as text alone: %s", text)
-	}
-	if refused, isError := text(t, a["4"]); !isError || refused != "Tasks's tools aren't on for your agents." {
-		t.Fatalf("a tool turned off: %s", refused)
-	}
-	for _, id := range []string{"5", "6"} {
-		if bad, isError := text(t, a[id]); !isError || !strings.HasPrefix(bad, "No tool ") {
-			t.Fatalf("%s: %s", id, bad)
-		}
+	if bad, isError := text(t, a["3"]); !isError || !strings.HasPrefix(bad, "No tool ") {
+		t.Fatalf("an app's tool: %s", bad)
 	}
 	for _, r := range f.requests() {
-		if strings.Contains(r.path, "..") || strings.Contains(r.path, "Notes") {
-			t.Fatalf("a name that isn't an app's tool reached the launcher: %s", r.path)
+		if strings.HasPrefix(r.path, "/api/apps/") {
+			t.Fatalf("a call reached an app: %s", r.path)
 		}
 	}
 }

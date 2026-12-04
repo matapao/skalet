@@ -1,0 +1,38 @@
+<p class="muted">Endpoints for the runtimes’ models besides Claude and OpenAI through their own sign-ins: a server on this computer or its network, or a company’s gateway. Claude Code speaks Anthropic Messages, Codex OpenAI Responses.</p>
+{{if .endpoints}}<ul class="runtimes">{{range .endpoints}}
+<li data-endpoint="{{.ID}}" data-name="{{.Name}}">
+  <div class="runtime-name"><strong>{{.Name}}</strong><span class="pill">{{len .Models}} {{if eq (len .Models) 1}}model{{else}}models{{end}}</span>{{if .Key}}<span class="pill">With a key</span>{{end}}</div>
+  <p class="muted">{{.URL}}</p>
+  <p>{{with .Formats}}{{if and .AnthropicMessages .OpenAIResponses}}Serves Claude Code and Codex.{{else if .AnthropicMessages}}Serves Claude Code (Anthropic Messages).{{else if .OpenAIResponses}}Serves Codex (OpenAI Responses).{{else if .ChatCompletions}}Serves only OpenAI Chat Completions, which neither runtime speaks.{{else}}Serves neither: nothing either runtime speaks was found.{{end}}{{end}}</p>
+  {{with .Problem}}<p class="problem">{{.}}</p>{{end}}
+  <div class="endpoint-actions"><button data-command="check">Check again</button><input type="password" placeholder="A new key" autocomplete="off" aria-label="Its key">
+    <button data-command="key">{{if .Key}}Replace the key{{else}}Give it a key{{end}}</button>
+    {{if .Key}}<button data-command="clear">Remove the key</button>{{end}}<button data-command="remove">Remove</button>
+  </div>
+</li>{{end}}</ul>{{else}}<p class="muted">No endpoint yet.</p>{{end}}
+<form class="endpoint-form" data-add>
+  <label for="endpoint-name">Name</label><input name="name" id="endpoint-name" placeholder="Ollama on this computer" autocomplete="off">
+  <label for="endpoint-url">Address</label><input name="url" id="endpoint-url" placeholder="http://127.0.0.1:11434" autocomplete="off" spellcheck="false">
+  <label for="endpoint-key">Key</label><input name="key" id="endpoint-key" type="password" placeholder="Only if it takes one" autocomplete="off">
+  <button>Add the endpoint</button>
+</form>
+{{template "guides"}}
+{{if .apps}}<ul class="runtimes">{{range .apps}}<li><form data-app="{{.ID}}"><strong>{{.Name}}</strong>
+{{range $id,$choices:=.Runtimes}}{{$runtime:=index $.runtimes $id}}{{$options:=options $id $.endpoints $choices}}
+<fieldset data-runtime="{{$id}}"><legend>{{$runtime.Name}}</legend>
+{{range $options}}<label class="choice"><input type="checkbox" value="{{.Value}}" {{if .Selected}}checked{{end}}> {{.Label}} {{if not .Supported}}<span class="pill">Not supported by Anthropic</span>{{end}}</label>{{else}}<p class="muted">No endpoint serves {{$runtime.Name}} yet.</p>{{end}}
+{{if $options}}<label>Default <select aria-label="{{$runtime.Name}}'s default"><option value="">Its own: {{if eq $id "codex"}}OpenAI{{else}}Claude{{end}}, through its sign-in</option>
+{{range $options}}<option value="{{.Value}}" {{if .Default}}selected{{end}}>{{.Label}}</option>{{end}}</select></label>{{end}}</fieldset>{{end}}<button>Save</button></form></li>{{end}}</ul>{{else}}<p class="muted">No app asks for a runtime yet.</p>{{end}}
+
+{{define "guides"}}<details><summary>Addresses of common servers</summary>
+<p class="muted">Skalet installs none of these and looks for none: add the one you run by its address.</p>
+<ul class="guides">
+<li><strong>Ollama</strong> · <code>http://127.0.0.1:11434</code><p class="muted">Claude Code and Codex. Fetch a model with ollama pull, and give it a context of 64K or more (OLLAMA_CONTEXT_LENGTH).</p></li>
+<li><strong>llama.cpp (llama-server)</strong> · <code>http://127.0.0.1:9931</code><p class="muted">Claude Code and Codex. Older builds listen on 8080. Tool calls need --jinja (on by default now); give it -c 65536.</p></li>
+<li><strong>vLLM</strong> · <code>http://127.0.0.1:8000</code><p class="muted">Claude Code and Codex. Start it with --enable-auto-tool-choice and its model’s --tool-call-parser; a served name without "/".</p></li>
+<li><strong>LM Studio</strong> · <code>http://127.0.0.1:1234</code><p class="muted">Claude Code and Codex. Turn on its server (Developer, or lms server start).</p></li>
+<li><strong>LocalAI</strong> · <code>http://127.0.0.1:8080</code><p class="muted">Claude Code and Codex. Its API key, when it has one set, is the endpoint’s key.</p></li>
+<li><strong>SGLang</strong> · <code>http://127.0.0.1:30000</code><p class="muted">Claude Code; Codex for gpt-oss models. Tool calls need --tool-call-parser.</p></li>
+<li><strong>Foundry Local</strong> · <code>the address foundry service status gives</code><p class="muted">Codex. Its port changes: run foundry service status for it.</p></li>
+<li><strong>A company’s gateway</strong> · <code>its https address, with the path it serves under</code><p class="muted">Claude Code on Claude models; Codex where it serves OpenAI Responses. Its key or token is the endpoint’s key. A gateway in front of Claude is supported by Anthropic.</p></li>
+</ul><p class="muted">Agents need a model of about 30B parameters with a context of 64K tokens or more, and good tool calling; a small model shows only that the wiring works.</p></details>{{end}}

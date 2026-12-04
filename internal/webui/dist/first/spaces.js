@@ -35,9 +35,6 @@ var browser = {
   now: () => Date.now()
 };
 var env = { ...browser };
-function unref(timer) {
-  timer?.unref?.();
-}
 function randomHex(n) {
   const bytes = crypto.getRandomValues(new Uint8Array(n));
   let s = "";
@@ -68,7 +65,6 @@ var FEATURE = {
 var PEER = { all: 0, skalet: 0, rules: 254, leader: 255, maxMember: 253 };
 var CLOSE = {
   left: 1e3,
-  stopping: 1001,
   binaryOnJson: 1003,
   invalidJson: 1007,
   policy: 1008,
@@ -113,7 +109,7 @@ var SpaceError = class extends Error {
   }
 };
 function unreadable(what) {
-  return new SpaceError("protocol", "Spaces: Skalet sent a " + what + " this SDK cannot read.");
+  return new SpaceError("protocol", "Spaces: Skalet sent a " + what + " this client cannot read.");
 }
 function request(id, method, params) {
   return JSON.stringify(params === void 0 ? { jsonrpc: "2.0", id, method } : { jsonrpc: "2.0", id, method, params });
@@ -833,6 +829,13 @@ async function call(url, init) {
   }
   return value;
 }
+function frameSecret() {
+  try {
+    return env.storage()?.getItem("skalet-frame") ?? null;
+  } catch {
+    return null;
+  }
+}
 async function open(options) {
   if (!record(options) || typeof options.listener !== "string" || !options.listener) {
     throw new TypeError("Spaces: open() needs the listener the space is for.");
@@ -847,15 +850,16 @@ async function open(options) {
     ...o.binary !== void 0 ? { binary: o.binary } : {},
     ...o.graceSeconds !== void 0 ? { graceSeconds: o.graceSeconds } : {}
   };
+  const url = httpUrl(PATH, env.location()?.href ?? ""), frame = url.startsWith("/") ? frameSecret() : null;
   const r = record(
-    await call(httpUrl(PATH, env.location()?.href ?? ""), {
+    await call(url, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", ...frame ? { "x-skalet-frame": frame } : {} },
       body: JSON.stringify(body)
     })
   );
   if (!r || typeof r.space !== "string" || !SPACE_ID.test(r.space) || typeof r.link !== "string") {
-    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this SDK cannot read.");
+    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this client cannot read.");
   }
   return { space: r.space, link: r.link, ...typeof r.code === "string" ? { code: r.code } : {} };
 }
@@ -871,7 +875,7 @@ async function info(options = {}) {
     })
   );
   if (!r || typeof r.space !== "string") {
-    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this SDK cannot read.");
+    throw new SpaceError("protocol", "Spaces: Skalet sent an answer this client cannot read.");
   }
   return {
     space: r.space,
@@ -1443,7 +1447,6 @@ var Socket = class {
     const timer = setTimeout(() => {
       if (this.#pending.has(id) && this.lastRx <= sent) this.close(GAVE_UP, "Skalet stopped answering.");
     }, ANSWER_MS);
-    unref(timer);
     this.#pending.set(id, { done, timer });
     this.send(request(id, method, params));
   }
@@ -1689,7 +1692,6 @@ var RemoteSpace = class _RemoteSpace {
         return;
       }
       const timer = setTimeout(() => socket.close(GAVE_UP, "no hello in time"), HELLO_MS);
-      unref(timer);
     });
   }
   #held(socket, hello, sent) {

@@ -40,7 +40,7 @@ func appCommand(command string, args []string, stdout, stderr io.Writer) error {
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
-	want := map[string]int{"list": 0, "install": 1, "update": 1, "remove": 1, "start": 1, "stop": 1, "restart": 1, "logs": 1}
+	want := map[string]int{"list": 0, "install": 1, "update": 1, "remove": 1}
 	if flags.NArg() != want[command] {
 		return fmt.Errorf("skalet %s takes %d argument(s); see skalet help", command, want[command])
 	}
@@ -183,44 +183,11 @@ func remote(ctx context.Context, address, command, arg string, force, purge bool
 			return err
 		}
 		_, _ = fmt.Fprintf(stdout, "Removed %s.\n", arg)
-	case "start", "stop", "restart":
-		var view apps.View
-		if err := call(ctx, http.MethodPost, address+"/api/apps/"+arg+"/"+command, nil, "", &view); err != nil {
-			return err
-		}
-		_, _ = fmt.Fprintf(stdout, "%s is %s.\n", view.Name, view.State)
-	case "logs":
-		var text string
-		if err := call(ctx, http.MethodGet, address+"/api/apps/"+arg+"/log", nil, "", &text); err != nil {
-			return err
-		}
-		_, _ = fmt.Fprint(stdout, text)
 	}
 	return nil
 }
 
 func offline(ctx context.Context, data paths.Data, command, arg string, force, purge bool, stdout io.Writer) error {
-	if command == "logs" {
-		if !appID.MatchString(arg) {
-			return fmt.Errorf("%q is not an app id", arg)
-		}
-		text, err := os.ReadFile(filepath.Join(data.Logs(), arg+".log")) // #nosec G304 G703 -- logs/<app id>.log, the id checked
-		if err != nil {
-			return fmt.Errorf("no log for %s", arg)
-		}
-		_, _ = stdout.Write(text)
-		return nil
-	}
-	if command == "start" || command == "stop" || command == "restart" {
-		return errors.New("no Skalet runs on this data folder: start one with skalet serve")
-	}
-	account, err := paths.AccountDir()
-	if err != nil {
-		return err
-	}
-	if err := paths.Private(account); err != nil {
-		return err
-	}
 	claim, err := lock.Take(data.Claim(), lock.Owner{PID: os.Getpid(), Boot: lock.NewBoot(), Skalet: version.Version})
 	if err != nil {
 		return err
@@ -229,6 +196,10 @@ func offline(ctx context.Context, data paths.Data, command, arg string, force, p
 		return fmt.Errorf("this data folder is owned by process %d", claim.Current.PID)
 	}
 	defer claim.Release()
+	account, err := paths.AccountDir()
+	if err != nil {
+		return err
+	}
 	m, err := apps.Open(ctx, apps.Options{Data: data, Account: paths.Account(account), Version: version.Version,
 		Name: func() string { return "" }, Offline: true})
 	if err != nil {
@@ -266,13 +237,13 @@ func printApps(stdout io.Writer, views []apps.View) error {
 		return nil
 	}
 	table := tabwriter.NewWriter(stdout, 0, 4, 2, ' ', 0)
-	_, _ = fmt.Fprintln(table, "ID\tVERSION\tSTATE\tOPEN")
+	_, _ = fmt.Fprintln(table, "ID\tVERSION\tOPEN")
 	for _, view := range views {
 		open := ""
 		if view.Open != nil {
 			open = *view.Open
 		}
-		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\t%s\n", view.ID, view.Version, view.State, strings.TrimSpace(open))
+		_, _ = fmt.Fprintf(table, "%s\t%s\t%s\n", view.ID, view.Version, strings.TrimSpace(open))
 	}
 	return table.Flush()
 }

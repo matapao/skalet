@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-api-token.json",
+  "title": "An OAuth 2 token endpoint's answer to Skalet's gateway, for an api connector's grant or an MCP connection's sign-in (RFC 6749 section 5.1): the fields Skalet reads, among others it ignores",
+  "type": "object",
+  "properties": {
+    "access_token": { "type": "string", "minLength": 1, "maxLength": 8192, "pattern": "^[!-~]+$" },
+    "refresh_token": { "type": "string", "minLength": 1, "maxLength": 8192, "pattern": "^[!-~]+$" },
+    "token_type": { "type": "string", "maxLength": 64 },
+    "expires_in": {
+      "anyOf": [
+        { "type": "integer", "minimum": 0, "maximum": 315360000 },
+        { "type": "string", "pattern": "^[0-9]{1,9}$" }
+      ]
+    },
+    "scope": { "type": "string", "maxLength": 16384 }
+  },
+  "maxProperties": 64,
+  "required": ["access_token"]
+}

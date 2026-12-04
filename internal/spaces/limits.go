@@ -22,11 +22,6 @@ type Limits struct {
 	AgentInterval     time.Duration // how often an agent hears of a new state, at most
 }
 
-// StatusMost is the largest count an app reports of its work in progress or of what waits for the person
-// (app.status, schemas/app-status.schema.json): a number to show on its dot, never a queue, and a thousand is more than
-// anyone reads at a glance.
-const StatusMost = 1000
-
 // Caps are Skalet's own, over every app's declarations.
 var Caps = Limits{Participants: 64, Observers: 16, JSONBytes: 64 << 10, BinaryBytes: 1 << 20, MessagesPerSecond: 240,
 	Grace: 10 * time.Minute, AgentInterval: time.Second}
@@ -40,20 +35,29 @@ var Defaults = Limits{Participants: 8, Observers: 4, JSONBytes: 16 << 10, Binary
 const (
 	maxMembers      = 253 // member numbers 1 to 253 on the binary lane; 254, 255 and 0 mean other things
 	maxSpaces       = 64  // open on the device
-	maxSpacesPerApp = 32
-	minGrace        = 5 * time.Second
-	inviteLifetime  = 4 * time.Hour
-	idleLimit       = 20 * time.Minute
-	linkTicket      = 30 * time.Second
-	codeTicket      = 5 * time.Minute // someone may read out a code before they go in
-	leaderGrace     = 2500 * time.Millisecond
+	maxSpacesPerApp = 32  // half the device's, so one app never takes every space
+	// minGrace is the shortest hold a space may ask for a dropped member: a page reloading, or a phone changing
+	// networks, comes back within it.
+	minGrace = 5 * time.Second
+	// inviteLifetime is how long a space's link lets people in: an evening's game or meeting, and no link that works
+	// for good once shared.
+	inviteLifetime = 4 * time.Hour
+	// idleLimit is how long a space nobody is in stays open: long enough to come back from a break, and no space a guest
+	// opened is left behind.
+	idleLimit  = 20 * time.Minute
+	codeTicket = 5 * time.Minute // someone may read out a code before they go in
+	// leaderGrace is how long a leader who dropped keeps the role before another is elected: a reload comes back within
+	// it, and the others wait no longer than a moment for a leader that is gone.
+	leaderGrace = 2500 * time.Millisecond
 	// Binary frames a second, per connection: the binary lane's own budget, apart from messagesPerSecond, which counts
 	// JSON-RPC messages only. A 60 Hz sync() sends 60 frames a second, beside its clock's requests: four times that
 	// leaves room for bursts.
 	binaryFramesPerSecond = 240
-	tickInterval          = 50 * time.Millisecond
-	awayQueue             = 256 << 10 // reliable binary bytes kept for an away member, past which it leaves
-	unreliableLag         = 16 << 10  // a connection this far behind misses unreliable messages
+	// tickInterval is how often a space's rules hear the time pass: 20 times a second, a game's pace, and a light load
+	// on a device with many spaces open.
+	tickInterval  = 50 * time.Millisecond
+	awayQueue     = 256 << 10 // reliable binary bytes kept for an away member, past which it leaves
+	unreliableLag = 16 << 10  // a connection this far behind misses unreliable messages
 	// Opening spaces from guests' pages: a few each, and a bound on them all, so guests can't crowd out the owner.
 	guestSpacesPerAddress = 3
 	guestSpaces           = 16

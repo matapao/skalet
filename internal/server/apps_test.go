@@ -3,7 +3,6 @@ package server
 import (
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -22,7 +21,6 @@ func examples(t *testing.T, name string) string {
 type appView struct {
 	ID        string
 	Version   string
-	State     string
 	Open      *string
 	Listeners []struct {
 		Name     string
@@ -46,7 +44,7 @@ func installApp(t *testing.T, r *running, source string) (reply, appView) {
 func TestAStaticAppOnItsOwnOrigin(t *testing.T) {
 	r := start(t)
 	response, view := installApp(t, r, examples(t, "static-hello"))
-	if response.StatusCode != 201 || view.Open == nil || view.State != "running" {
+	if response.StatusCode != 201 || view.Open == nil {
 		t.Fatalf("%d %+v", response.StatusCode, view)
 	}
 	owner := *view.Open
@@ -86,78 +84,63 @@ func copyApp(t *testing.T, name, version string) string {
 	return target
 }
 
-func TestAServiceStartsWhenOpenedWithItsOwnEnvironmentOnly(t *testing.T) {
-	if _, err := exec.LookPath("node"); err != nil {
-		t.Skip("no Node here")
-	}
-	t.Setenv("ANTHROPIC_API_KEY", "a key the owner's shell has")
-	t.Setenv("CODEX_HOME", "/somewhere/else")
+// An update keeps the app's origin and its data, the same version again needs force, and removing it moves its data
+// aside.
+func TestAnAppsUpdateAndRemoval(t *testing.T) {
 	r := start(t)
-	response, view := installApp(t, r, examples(t, "service-hello"))
-	if response.StatusCode != 201 || view.Open == nil {
-		t.Fatalf("%d %+v", response.StatusCode, view)
+	_, view := installApp(t, r, examples(t, "static-hello"))
+	if view.Open == nil {
+		t.Fatalf("%+v", view)
 	}
 	owner := *view.Open
-	status, body := send(t, "GET", owner+"/env", "", nil)
-	if status.StatusCode != 200 {
-		t.Fatal(status.StatusCode, body)
+	kept := filepath.Join(r.data, "app-data", "static-hello", "kept")
+	if err := os.WriteFile(kept, []byte("1"), 0o600); err != nil {
+		t.Fatal("the app has no data folder:", err)
 	}
-	var given struct {
-		Skalet map[string]string
-		Others []string
-	}
-	if err := json.Unmarshal([]byte(body), &given); err != nil {
-		t.Fatal(body, err)
-	}
-	// The local socket too, though its manifest asks for no Spaces: every app says how it is there (app.status).
-	for _, name := range []string{"SKALET_APP_ID", "SKALET_APP_DATA", "SKALET_APP_PRIVATE", "SKALET_LISTEN_MAIN",
-		"SKALET_LISTEN_GUESTS", "SKALET_URL_MAIN", "SKALET_EXIT_WITH_STDIN", "SKALET_PLATFORM", "SKALET_VERSION",
-		"SKALET_SPACES", "SKALET_SPACES_TOKEN"} {
-		if given.Skalet[name] == "" {
-			t.Errorf("the service didn't get %s", name)
-		}
-	}
-	if given.Skalet["SKALET_URL_MAIN"] != owner {
-		t.Errorf("SKALET_URL_MAIN is %s, the front is %s", given.Skalet["SKALET_URL_MAIN"], owner)
-	}
-	// What it says of itself shows with it: nothing yet, neither working nor waiting.
-	if _, listed := send(t, "GET", r.url("/api/apps"), "", nil); !strings.Contains(listed, `"busy":0,"needs":0`) {
-		t.Error("the apps' view lacks their status:", listed)
-	}
-	for _, name := range given.Others {
-		if name == "ANTHROPIC_API_KEY" || name == "CODEX_HOME" || name == "CLAUDE_CONFIG_DIR" {
-			t.Errorf("%s reached an app that asked for no runtime", name)
-		}
-	}
-	backend := given.Skalet["SKALET_LISTEN_MAIN"]
-	if status, _ := send(t, "GET", "http://"+backend+"/", "", nil); status.StatusCode != 403 {
-		t.Fatal("the service answered a request that bypassed Skalet:", status.StatusCode)
-	}
-	other := map[string]string{"Origin": "http://127.0.0.1:4999"}
-	if status, _ := send(t, "POST", owner+"/count", "", other); status.StatusCode != 403 {
-		t.Fatal("another origin's write reached the app:", status.StatusCode)
-	}
-	if status, body := send(t, "POST", owner+"/count", "", nil); status.StatusCode != 200 || !strings.Contains(body, "Counted 1") {
-		t.Fatal(status.StatusCode, body)
-	}
-
-	// An update keeps the data; the same version again needs force.
-	if response, _ := installApp(t, r, examples(t, "service-hello")); response.StatusCode != 409 {
+	if response, _ := installApp(t, r, examples(t, "static-hello")); response.StatusCode != 409 {
 		t.Fatal("the same version installed again without force:", response.StatusCode)
 	}
-	if response, view := installApp(t, r, copyApp(t, "service-hello", "0.2.0")); response.StatusCode != 201 || view.Version != "0.2.0" {
+	if response, view := installApp(t, r, copyApp(t, "static-hello", "0.2.0")); response.StatusCode != 201 || view.Version != "0.2.0" ||
+		view.Open == nil || *view.Open != owner {
 		t.Fatalf("%d %+v", response.StatusCode, view)
 	}
-	if status, body := send(t, "GET", owner+"/", "", nil); status.StatusCode != 200 || !strings.Contains(body, "Counted 1") {
-		t.Fatal("the update lost the app's data:", status.StatusCode, body)
+	if status, body := send(t, "GET", owner+"/", "", nil); status.StatusCode != 200 || !strings.Contains(body, "Hello from a static app") {
+		t.Fatal(status.StatusCode, body)
 	}
-
-	// Removing it moves its data aside.
-	if status, _ := send(t, "DELETE", r.url("/api/apps/service-hello"), "", nil); status.StatusCode != 204 {
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatal("the update lost the app's data:", err)
+	}
+	if status, _ := send(t, "DELETE", r.url("/api/apps/static-hello"), "", nil); status.StatusCode != 204 {
 		t.Fatal(status.StatusCode)
 	}
 	removed, _ := os.ReadDir(filepath.Join(r.data, "removed-app-data"))
-	if len(removed) != 1 || !strings.HasPrefix(removed[0].Name(), "service-hello.") {
+	if len(removed) != 1 || !strings.HasPrefix(removed[0].Name(), "static-hello.") {
 		t.Fatal("the removed app's data wasn't kept aside:", removed)
+	}
+}
+
+// An app with no server of its own publishes its skills and its payload formats: the launcher lists and serves the
+// skills, and its front serves the formats, which its page reads.
+func TestAnAppsSkillsAndFormatsAreServed(t *testing.T) {
+	r := start(t)
+	response, view := installApp(t, r, examples(t, "skills-hello"))
+	if response.StatusCode != 201 || view.Open == nil {
+		t.Fatalf("%d %+v", response.StatusCode, view)
+	}
+	if status, body := send(t, "GET", r.url("/api/apps/skills-hello/resources"), "", nil); status.StatusCode != 200 ||
+		!strings.Contains(body, "skalet://apps/skills-hello/skills/notes/payloads.md") || !strings.Contains(body, `"name":"note"`) {
+		t.Fatal(status.StatusCode, body)
+	}
+	if status, body := send(t, "GET", r.url("/api/apps/skills-hello/skills/notes/SKILL.md"), "", nil); status.StatusCode != 200 ||
+		!strings.Contains(body, "name: notes") {
+		t.Fatal(status.StatusCode, body)
+	}
+	if status, body := send(t, "GET", *view.Open+"/.skalet/spaces/formats/note.json", "", nil); status.StatusCode != 200 ||
+		!strings.Contains(body, `"type"`) {
+		t.Fatal(status.StatusCode, body)
+	}
+	if status, body := send(t, "GET", *view.Open+"/app.js", "", nil); status.StatusCode != 200 ||
+		!strings.Contains(body, "/.skalet/spaces/formats/note.json") {
+		t.Fatal(status.StatusCode, body)
 	}
 }

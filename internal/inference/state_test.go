@@ -55,7 +55,7 @@ func TestEveryWriteIsOneSkaletReadsWhenItStarts(t *testing.T) {
 		t.Fatal(err)
 	}
 	reopens(t, s)
-	if d := s.App("notes")["codex"].Default; d == nil || *d != (Choice{Endpoint: p.ID, Model: "old-model"}) {
+	if d := choicesOf(s, "notes")["codex"].Default; d == nil || *d != (Choice{Endpoint: p.ID, Model: "old-model"}) {
 		t.Fatalf("the default became %+v", d)
 	}
 	// a state Open would refuse isn't written, and the change that made it is refused
@@ -148,7 +148,7 @@ func TestARuntimeIsGivenAPlainEndpointAtTheAddressSkaletAllowed(t *testing.T) {
 		}
 		return ips, nil
 	}
-	env := s.Env("notes", []string{"codex"})
+	env := s.RuntimeEnv(t.Context(), "notes", []string{"codex"})
 	var given map[string]GivenRuntime
 	if err := json.Unmarshal([]byte(env["SKALET_INFERENCE"]), &given); err != nil {
 		t.Fatal(err)
@@ -173,7 +173,7 @@ func TestARuntimeIsGivenAPlainEndpointAtTheAddressSkaletAllowed(t *testing.T) {
 	}
 	// with every allowed endpoint left out, the runtime keeps its own default
 	runtimes["codex"] = RuntimeChoice{Allowed: []Choice{mixed, choice("eeeeeeeeee")}}
-	if env := s.Env("notes", []string{"codex"}); env != nil {
+	if env := s.RuntimeEnv(t.Context(), "notes", []string{"codex"}); env != nil {
 		t.Fatalf("%v", keysOf(env))
 	}
 }

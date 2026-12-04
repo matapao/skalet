@@ -1,26 +1,20 @@
+import { ownerFetch } from '../shared/browser.ts';
 // The sidebar's requests in words: the runtimes Skalet's engine offers, and a turn on one of them, whose events come
 // as the run goes (POST /api/assistant/turns, server-sent events). Stopping a turn asks the engine to cancel it.
+import { readView, type TaskView } from './views.ts';
 import { api } from '../shared/api.ts';
 
 type Choice = { value: string; name: string };
-export type Setting = { currentValue: string; options: Choice[] };
-export type Runtime = {
-  id: string;
-  name: string;
-  ready: boolean;
-  signIn: boolean;
-  detail?: string;
-  model?: Setting;
-  effort?: Setting;
-};
-export type TurnRequest = { runtime: string; prompt: string; model?: string; effort?: string; session?: string };
-export type TurnEvents = {
+export type Setting = { options: Choice[] };
+export type Runtime = { id: string; name: string; ready: boolean; model?: Setting; effort?: Setting };
+type TurnRequest = { runtime: string; prompt: string; model?: string; effort?: string; session?: string };
+type TurnEvents = {
   text?: (text: string) => void;
-  tool?: (tool: { tool: string; summary: string }) => void;
+  view?: (view: TaskView) => void;
   open?: (url: string) => void;
   session?: (session: string) => void;
 };
-export type TurnEnd = { ok: boolean; text: string; error?: string; cancelled?: boolean; ended?: string };
+type TurnEnd = { ok: boolean; text: string; error?: string; cancelled?: boolean; ended?: string };
 
 /** The runtimes as the engine sees them, or why there are none. */
 export async function runtimes(): Promise<{ runtimes: Runtime[]; problem?: string }> {
@@ -44,10 +38,10 @@ export function runTurn(request: TurnRequest, events: TurnEvents): { done: Promi
   let stopped = false;
   const stop = () => {
     stopped = true;
-    if (turn) void fetch('/api/assistant/turns/' + turn, { method: 'DELETE' }).catch(() => undefined);
+    if (turn) void ownerFetch('/api/assistant/turns/' + turn, { method: 'DELETE' }).catch(() => undefined);
   };
   const done = (async (): Promise<TurnEnd> => {
-    const response = await fetch('/api/assistant/turns', {
+    const response = await ownerFetch('/api/assistant/turns', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(request),
@@ -61,23 +55,25 @@ export function runTurn(request: TurnRequest, events: TurnEvents): { done: Promi
     for (;;) {
       const { value, done: ended } = await reader.read();
       if (ended) break;
-      buffered += value.replaceAll('\r\n', '\n');
+      const chunk = value.replaceAll('\r\n', '\n');
+      buffered += chunk;
+      // An event's end is in what just came, or straddles it: what came before holds none.
+      let from = Math.max(0, buffered.length - chunk.length - 1);
       let at: number;
-      while ((at = buffered.indexOf('\n\n')) >= 0) {
+      while ((at = buffered.indexOf('\n\n', from)) >= 0) {
         const { name, data } = parse(buffered.slice(0, at));
         buffered = buffered.slice(at + 2);
+        from = 0;
         const value = data ? (JSON.parse(data) as Record<string, unknown>) : {};
         if (name === 'turn' && typeof value.turn === 'string') {
           turn = value.turn;
           if (stopped) stop();
         } else if (name === 'text' && typeof value.text === 'string') events.text?.(value.text);
-        else if (name === 'tool') {
-          events.tool?.({
-            tool: typeof value.tool === 'string' ? value.tool : '',
-            summary: typeof value.summary === 'string' ? value.summary : '',
-          });
-        } else if (name === 'open' && typeof value.url === 'string') events.open?.(value.url);
-        else if (name === 'session' && typeof value.session === 'string') events.session?.(value.session);
+        else if (name === 'open' && typeof value.url === 'string') events.open?.(value.url);
+        else if (name === 'view') {
+          const view = readView(value);
+          if (view) events.view?.(view);
+        } else if (name === 'session' && typeof value.session === 'string') events.session?.(value.session);
         else if (name === 'done') return value as TurnEnd;
       }
     }

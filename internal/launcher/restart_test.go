@@ -57,7 +57,7 @@ func TestTheOwnerAloneRestartsSkalet(t *testing.T) {
 	if w.Code != http.StatusAccepted || strings.TrimSpace(w.Body.String()) != `{"restarting":true}` || asked != 1 {
 		t.Fatalf("the owner's program: %d %q, asked %d", w.Code, w.Body.String(), asked)
 	}
-	// A fetch that says Sec-Fetch-Mode (Node's, Electron's) names the launcher's own origin, as the desktop app does.
+	// A fetch that says Sec-Fetch-Mode names the launcher's own origin.
 	r := httptest.NewRequestWithContext(context.Background(), http.MethodPost, RestartPath, nil)
 	r.Host = "127.0.0.1:4100"
 	r.Header.Set(owner.Header, token)

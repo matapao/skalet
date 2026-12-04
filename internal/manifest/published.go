@@ -1,8 +1,8 @@
 package manifest
 
-// What an app publishes for agents and clients to read, beside running: its tools (tools.go), its skills (skills) and
-// the formats of its Spaces payloads (spaces.formats). Skalet checks them when the app is installed and serves them
-// under the app's own name, and Spaces never parses a payload, these formats included.
+// What an app publishes for agents and clients to read, beside its pages: its skills (skills) and the formats of its
+// Spaces payloads (spaces.formats). Skalet checks them when the app is installed and serves them under the app's own
+// name, and Spaces never parses a payload, these formats included.
 
 import (
 	"fmt"
@@ -45,11 +45,8 @@ type Skill struct {
 	Files       []string
 }
 
-// refinePublished makes the checks of tools and skills that need nothing but the manifest.
-func (m *Manifest) refinePublished(static bool) error {
-	if err := m.refineTools(static); err != nil {
-		return err
-	}
+// refinePublished makes the checks of skills that need nothing but the manifest.
+func (m *Manifest) refinePublished() error {
 	names := map[string]bool{}
 	for _, folder := range m.Skills {
 		name := path.Base(folder)
@@ -61,21 +58,8 @@ func (m *Manifest) refinePublished(static bool) error {
 	return nil
 }
 
-// skaletsOwn says whether a path is one a front answers itself, whatever the app.
-func skaletsOwn(p string) bool {
-	for _, own := range []string{"/.skalet", "/.well-known"} {
-		if p == own || strings.HasPrefix(p, own+"/") {
-			return true
-		}
-	}
-	return false
-}
-
-// checkPublished holds the tools' inputs, the skills and the formats against the package.
+// checkPublished holds the skills and the formats against the package.
 func (m *Manifest) checkPublished(root fs.FS) error {
-	if err := m.checkTools(root); err != nil {
-		return err
-	}
 	for _, folder := range m.Skills {
 		if err := checkSkill(root, folder); err != nil {
 			return err

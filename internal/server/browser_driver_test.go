@@ -1,0 +1,113 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"os"
+	"strings"
+	"testing"
+	"time"
+)
+
+// driver is a WebDriver session in Chrome on the test runner, at the workspace. All page scripts execute in the browser.
+type driver struct {
+	call func(method, path string, body any) json.RawMessage
+	at   string
+	t    *testing.T
+}
+
+// openWorkspace starts a session and opens the workspace with the launcher's ticket. It ends with the test.
+func openWorkspace(t *testing.T, ctx context.Context, address, ticket string) *driver {
+	t.Helper()
+	endpoint := os.Getenv("WEBDRIVER_URL")
+	if endpoint == "" {
+		endpoint = "http://127.0.0.1:9515"
+	}
+	base, err := url.Parse(endpoint)
+	if err != nil || base.Scheme != "http" || base.Hostname() != "127.0.0.1" {
+		t.Fatal("WEBDRIVER_URL must be a loopback HTTP endpoint")
+	}
+	client := http.Client{Timeout: 20 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	call := func(method, path string, body any) json.RawMessage {
+		t.Helper()
+		b, err := json.Marshal(body)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r, err := http.NewRequestWithContext(ctx, method, strings.TrimRight(endpoint, "/")+path, bytes.NewReader(b)) // #nosec G704 -- validated loopback WebDriver endpoint with redirects disabled.
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.Header.Set("Content-Type", "application/json")
+		res, err := client.Do(r) // #nosec G704 -- validated loopback WebDriver endpoint with redirects disabled.
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = res.Body.Close() }()
+		data, err := io.ReadAll(io.LimitReader(res.Body, 1<<20))
+		if err != nil {
+			t.Fatal(err)
+		}
+		var packet struct{ Value json.RawMessage }
+		if res.StatusCode != 200 || json.Unmarshal(data, &packet) != nil {
+			t.Fatalf("WebDriver %s %s: HTTP %d", method, path, res.StatusCode)
+		}
+		return packet.Value
+	}
+	desired := map[string]any{"browserName": "chrome", "goog:chromeOptions": map[string]any{"args": []string{"--headless", "--window-size=1120,760"}}}
+	var session struct{ SessionID string }
+	if json.Unmarshal(call("POST", "/session", map[string]any{"capabilities": map[string]any{"alwaysMatch": desired}}), &session) != nil || session.SessionID == "" {
+		t.Fatal("missing WebDriver session")
+	}
+	at := "/session/" + url.PathEscape(session.SessionID)
+	t.Cleanup(func() { call("DELETE", at, nil) })
+	call("POST", at+"/url", map[string]string{"url": address + "/#ticket=" + url.QueryEscape(ticket)})
+	return &driver{call: call, at: at, t: t}
+}
+
+// script runs body in the current frame, with wait, get and click, and fails the test with what it threw.
+func (d *driver) script(body string) {
+	d.t.Helper()
+	src := `const done=arguments[arguments.length-1],wait=async f=>{const until=performance.now()+6000;while(performance.now()<until){const result=f();if(result)return result;await new Promise(r=>setTimeout(r,20))}throw Error("element did not appear")},get=s=>wait(()=>document.querySelector(s)),click=async s=>(await get(s)).click();(async()=>{` + body + `})().then(()=>done("ok"),e=>done(String(e)))`
+	got := d.call("POST", d.at+"/execute/async", map[string]any{"script": src, "args": []any{}})
+	if string(got) != `"ok"` {
+		d.t.Fatalf("browser assertion: %s", got)
+	}
+}
+
+// frame enters the frame sel finds in the current one; top goes back to the page.
+func (d *driver) frame(sel string) {
+	d.t.Helper()
+	ref := d.call("POST", d.at+"/element", map[string]string{"using": "css selector", "value": sel})
+	d.call("POST", d.at+"/frame", map[string]any{"id": ref})
+}
+func (d *driver) top() { d.call("POST", d.at+"/frame", map[string]any{"id": nil}) }
+
+func exerciseWorkspace(t *testing.T, ctx context.Context, address, ticket string) {
+	t.Helper()
+	d := openWorkspace(t, ctx, address, ticket)
+	call, at, script, frame := d.call, d.at, d.script, d.frame
+	script(`await get('#apps .tile-open');if(location.hash)throw Error('ticket remained');
+const m=await(await fetch((await get('link[rel=manifest]')).href)).json();if(m.display!=='standalone')throw Error('invalid manifest');
+await click('#settings-button');await wait(()=>document.querySelector('#settings')?.innerText.includes('Workspace address'));
+await wait(()=>Array.from(document.links).find(a=>a.textContent===location.origin+'/'));
+(await wait(()=>Array.from(document.querySelectorAll('#settings button')).find(b=>b.textContent.trim()==='Close'||b.getAttribute('aria-label')==='Close'))).click();
+(await wait(()=>Array.from(document.querySelectorAll('button')).find(b=>b.textContent.trim()==='Sample analysis'))).click();`)
+	call("POST", at+"/timeouts", map[string]int{"implicit": 6000})
+	frame(`iframe[title="Orders"]`)
+	frame(`iframe[title="View content"]`)
+	script(`await click('[data-action=total]');await wait(()=>document.body.innerText.includes('Order total 42'))`)
+	call("POST", at+"/frame", map[string]any{"id": nil})
+	script(`(await wait(()=>Array.from(document.querySelectorAll('#view-window button')).find(b=>b.textContent.trim()==='Close'||b.getAttribute('aria-label')==='Close'))).click();
+await click('#apps .tile-open');await get('iframe.workspace-frame');`)
+	frame("iframe.workspace-frame")
+	script(`await wait(()=>document.body.innerText.includes('Hello from a static app'))`)
+	call("POST", at+"/frame", map[string]any{"id": nil})
+	call("POST", at+"/refresh", map[string]any{})
+	script(fmt.Sprintf(`await wait(()=>location.origin=== %q && !location.hash);await get('#app-menu')`, address))
+}

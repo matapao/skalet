@@ -4,15 +4,13 @@ package server
 
 import (
 	"context"
-	"maps"
 
-	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/engine"
 	"skalet.app/skalet/internal/inference"
 )
 
 // The inference part: endpoints the owner adds for the runtimes' models (internal/inference), the launcher's routes
-// for them, and SKALET_INFERENCE with each endpoint's key for the apps the owner allowed it for. Nothing outside its
+// for them, and SKALET_INFERENCE with each endpoint's key for the turns of the apps the owner allowed it for. Nothing outside its
 // files names it.
 type inferencePart struct {
 	s     *Server
@@ -21,11 +19,14 @@ type inferencePart struct {
 
 func newInference() *Part {
 	p := &inferencePart{}
-	return &Part{prepare: p.prepare, open: p.open, appEnv: p.appEnv, appChanged: p.appChanged}
+	return &Part{prepare: p.prepare, open: p.open, appChanged: p.appChanged,
+		runtimeEnv: func(ctx context.Context, id string, runtimes []string) map[string]string {
+			return p.store.RuntimeEnv(ctx, id, runtimes)
+		}}
 }
 
-// prepare reads the endpoints (state/inference.json, their keys in the account folder), before any app's service
-// starts and asks for them.
+// prepare reads the endpoints (state/inference.json, their keys in the account folder), before any turn asks for
+// them.
 func (p *inferencePart) prepare(s *Server) error {
 	store, err := inference.Open(s.Data.State("inference.json"), s.Account, inference.NewChecker())
 	if err != nil {
@@ -39,14 +40,6 @@ func (p *inferencePart) prepare(s *Server) error {
 func (p *inferencePart) open(_ context.Context, s *Server) error {
 	inference.Routes(s.Launcher, p.store, p.apps)
 	return nil
-}
-
-// appEnv hands an app the endpoints the owner allowed its runtimes (SKALET_INFERENCE, and their keys in variables of
-// their own).
-func (p *inferencePart) appEnv(a *apps.App, env map[string]string) {
-	if p.store != nil {
-		maps.Copy(env, p.store.Env(a.ID(), a.Manifest.Runtimes))
-	}
 }
 
 // appChanged forgets what a removed app's runtimes could use.

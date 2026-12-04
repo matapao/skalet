@@ -4,21 +4,20 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/web"
 	"skalet.app/skalet/schemas"
 )
 
 // Routes adds the runtimes' API to the launcher, the owner's alone: each runtime's status, its install with its
 // maker's own installer, its sign-in, and where its program is. No answer carries a credential.
-func Routes(l *launcher.Launcher, h *Runtimes) {
-	l.Handle("GET /api/runtimes", func(w http.ResponseWriter, r *http.Request) {
-		web.Reply(w, http.StatusOK, map[string]any{"runtimes": h.List(r.Context())})
+func Routes(handle func(string, http.HandlerFunc), h *Runtimes) {
+	handle("GET /api/runtimes", func(w http.ResponseWriter, r *http.Request) {
+		ReplyList(w, r, h.List(r.Context()), "")
 	})
-	l.Handle("GET /api/runtimes/{id}", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
-		web.Reply(w, http.StatusOK, h.Status(r.Context(), d))
+	handle("GET /api/runtimes/{id}", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
+		replyStatus(w, r, h.Status(r.Context(), d))
 	}))
-	l.Handle("POST /api/runtimes/{id}/install", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
+	handle("POST /api/runtimes/{id}/install", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
 		var body struct{}
 		if err := read(r, "runtime-install", &body); err != nil {
 			web.ReplyError(w, err)
@@ -30,7 +29,7 @@ func Routes(l *launcher.Launcher, h *Runtimes) {
 		}
 		web.Reply(w, http.StatusAccepted, h.Status(r.Context(), d))
 	}))
-	l.Handle("POST /api/runtimes/{id}/sign-in", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
+	handle("POST /api/runtimes/{id}/sign-in", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
 		var body struct {
 			Elsewhere bool `json:"elsewhere"`
 		}
@@ -44,7 +43,7 @@ func Routes(l *launcher.Launcher, h *Runtimes) {
 		}
 		web.Reply(w, http.StatusOK, h.Status(r.Context(), d))
 	}))
-	l.Handle("POST /api/runtimes/{id}/sign-in/code", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
+	handle("POST /api/runtimes/{id}/sign-in/code", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
 		var body struct {
 			Code string `json:"code"`
 		}
@@ -58,14 +57,14 @@ func Routes(l *launcher.Launcher, h *Runtimes) {
 		}
 		w.WriteHeader(http.StatusNoContent)
 	}))
-	l.Handle("DELETE /api/runtimes/{id}/sign-in", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
+	handle("DELETE /api/runtimes/{id}/sign-in", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
 		if err := h.Cancel(d); err != nil {
 			web.ReplyError(w, err)
 			return
 		}
 		web.Reply(w, http.StatusOK, h.Status(r.Context(), d))
 	}))
-	l.Handle("PUT /api/runtimes/{id}/program", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
+	handle("PUT /api/runtimes/{id}/program", one(func(w http.ResponseWriter, r *http.Request, d *Driver) {
 		var body struct {
 			Program *string `json:"program"`
 		}

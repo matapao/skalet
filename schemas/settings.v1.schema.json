@@ -13,13 +13,13 @@
     },
     "lan": {
       "type": "boolean",
-      "description": "whether guests on the network reach the door and apps' lan listeners"
+      "description": "whether guests on the network reach the door and apps' lan listeners; off when absent"
     },
     "suggestions": {
       "type": "boolean",
       "description": "whether the launcher shows suggestions at its bottom"
     }
   },
-  "required": ["version", "name", "lan"],
+  "required": ["version", "name"],
   "additionalProperties": false
 }

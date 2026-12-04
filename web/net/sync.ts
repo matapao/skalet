@@ -91,7 +91,7 @@ class Sync extends Emitter<SessionEvents> implements Session, Ctx {
     this.app = app;
     this.o = o;
     this.mode = o.mode ?? 'snapshot';
-    if (!MODES.includes(this.mode)) throw new RangeError('@skalet/net: sync() modes are ' + MODES.join(', '));
+    if (!MODES.includes(this.mode)) throw new RangeError('net.js: sync() modes are ' + MODES.join(', '));
     const base = o.json ? json : pack,
       drawn = o.f32 && !o.json && (this.mode === 'snapshot' || this.mode === 'predict') ? pack32 : base;
     this.codec = { state: o.codecs?.state ?? drawn, input: o.codecs?.input ?? drawn, action: o.codecs?.action ?? base };
@@ -138,7 +138,7 @@ class Sync extends Emitter<SessionEvents> implements Session, Ctx {
   }
 
   act(action: unknown): void {
-    if (!this.#m.act) throw new RangeError('@skalet/net: act() is for the actions and events modes');
+    if (!this.#m.act) throw new RangeError('net.js: act() is for the actions and events modes');
     if (!this.plays(this.id)) return; // an observer watches
     this.#m.act(action);
   }

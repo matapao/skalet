@@ -1,0 +1,1 @@
+["exec", "--json", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check"]

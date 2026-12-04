@@ -54,12 +54,9 @@ func standInSystem(t *testing.T, admin bool) *standIn {
 	t.Helper()
 	h := &standIn{}
 	layout, look, host, read, health, was := systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged
-	regular := systemRegular
 	t.Cleanup(func() {
 		systemLayout, systemLook, systemHost, systemRead, systemHealth, privileged = layout, look, host, read, health, was
-		systemRegular = regular
 	})
-	systemRegular = func(path string) bool { return path == "/opt/Skalet/skalet-desktop" }
 	systemLayout = func() system.Layout { return system.LayoutFor("linux", func(string) string { return "" }) }
 	systemLook = func(l system.Layout, asked system.Asked) system.State {
 		h.asked = asked
@@ -129,6 +126,9 @@ func TestSystemInstallAndUninstallAsAnAdministrator(t *testing.T) {
 		!strings.Contains(strings.Join(h.did, "\n"), "token /home/me/.config/Skalet/owner-token") {
 		t.Errorf("did %q", h.did)
 	}
+	if !strings.Contains(out.String(), "127.0.0.1:4100") || !strings.Contains(out.String(), "install it from your browser") {
+		t.Fatal(out.String())
+	}
 	h.did = nil
 	out.Reset()
 	if code := run([]string{"system", "uninstall", "--purge"}, &out, &errs); code != 0 {
@@ -157,7 +157,7 @@ func TestSystemStatusAndItsMistakes(t *testing.T) {
 	}
 }
 
-// serve --announce writes the record of a Skalet that runs, as the desktop app already reads one, for anyone to read.
+// serve --announce writes the record of a Skalet that runs, for anyone to read.
 func TestTheLauncherRecordIsTheStartLineOfASkaletThatRuns(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "launcher")
 	var errs bytes.Buffer

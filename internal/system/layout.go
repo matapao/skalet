@@ -35,7 +35,7 @@ type Layout struct {
 	OS    string // linux, darwin or windows
 	User  string
 	Group string
-	// Program is where install copies skalet. It and its own folder are the owner's, so their desktop app replaces it as
+	// Program is where install copies skalet. It and its own folder are the owner's, so they can replace it as
 	// Skalet updates without asking for an administrator; Skalet's own user reads and runs it and never changes it. The
 	// folder that holds its folder is an administrator's, so no one else swaps the folder on the way.
 	Program string
@@ -43,7 +43,7 @@ type Layout struct {
 	// beside the program, whose folder is the owner's.
 	Record string
 	// SetupLog is what the last install or uninstall said, step by step (--keep-log): no secret, readable by anyone,
-	// for the desktop app to say why a setup failed.
+	// for diagnostics to say why a setup failed.
 	SetupLog string
 	// Home is the user's home: HOME for the runtimes, whose own folders and sign-ins live under it.
 	Home string

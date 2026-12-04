@@ -1,4 +1,4 @@
-# One text style for every editor, agent and formatter here: Prettier, gofmt, ruff and shfmt read it too.
+# One text style for every editor and agent here.
 root = true
 
 [*]
@@ -11,9 +11,3 @@ indent_size = 2
 
 [*.go]
 indent_style = tab
-
-[{Makefile,*.mk}]
-indent_style = tab
-
-[*.py]
-indent_size = 4

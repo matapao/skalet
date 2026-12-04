@@ -1,0 +1,3 @@
+# A reading session on Codex's own sign-in works in the asker's folder (reading.go), where its tools only read: this
+# line follows codex-own.toml's and replaces it.
+permissions.task.filesystem = { ":minimal" = "read", ":workspace_roots" = { "." = "read", "**/.codex" = "deny", "**/.codex/**" = "deny", "**/.agents" = "deny", "**/.agents/**" = "deny", "**/.claude" = "deny", "**/.claude/**" = "deny", "**/.mcp.json" = "deny", "**/.config/codex" = "deny", "**/.config/codex/**" = "deny", "**/.config/claude" = "deny", "**/.config/claude/**" = "deny" } }

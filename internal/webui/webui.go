@@ -1,5 +1,5 @@
 // Package webui serves the web build embedded in the binary: the launcher's page and those of the build's parts, and
-// the modules every app's front serves at /.skalet/ (spaces.js, net.js). pnpm build writes dist/<variant>/ from web/,
+// the modules every app's front serves at /.skalet/ (spaces.js, net.js). skalet-build web writes dist/<variant>/ from web/,
 // and the build is committed so `go install` makes a whole Skalet; each variant embeds its own folder only
 // (dist_full.go, dist_first.go).
 package webui
@@ -39,6 +39,9 @@ func load() {
 		}
 		sum := sha256.Sum256(data)
 		kind := mime.TypeByExtension(path.Ext(name))
+		if path.Ext(name) == ".webmanifest" {
+			kind = "application/manifest+json"
+		}
 		if kind == "" {
 			kind = "application/octet-stream"
 		}

@@ -7,7 +7,6 @@ import (
 	"time"
 
 	"skalet.app/skalet/internal/jsonrpc"
-	"skalet.app/skalet/internal/spaces/rules"
 )
 
 // Act passes a participant's action to the space's rules, in order: an action at or below the member's ack is stale.
@@ -36,16 +35,7 @@ func (s *Space) Act(m *Member, seq int64, action json.RawMessage) {
 	}
 	m.ack = seq
 	s.activity = time.Now()
-	if s.remote != nil && !s.remote.alive() {
-		reject("unavailable", "The app's rules aren't running.")
-		return
-	}
-	var outcome rules.Outcome
-	if sequenced, ok := s.rules.(rules.Sequenced); ok {
-		outcome = sequenced.ActSeq(m.ID, seq, action)
-	} else if s.rules != nil {
-		outcome = s.rules.Act(m.ID, action)
-	}
+	outcome := s.rules.Act(m.ID, action)
 	if outcome.Reject != nil {
 		reject(outcome.Reject.Code, outcome.Reject.Message)
 		s.sendState(m, s.membersJSON(), s.snapshot())
@@ -73,7 +63,7 @@ func (s *Space) Send(m *Member, to json.RawMessage, channel int, data json.RawMe
 }
 
 // targets are the members a message to "all", "leader" or n reaches. "all" is everyone but the sender; the leader
-// and a member's number name one member, the sender too when it is that one, as the SDK's local space has it.
+// and a member's number name one member, the sender too when it is that one, as the browser client's solo space has it.
 func (s *Space) targets(from *Member, to json.RawMessage) []*Member {
 	var word string
 	var n int
@@ -107,33 +97,9 @@ func (s *Space) Resync(m *Member) map[string]any {
 	return map[string]any{"tick": s.tick, "ack": m.ack, "members": json.RawMessage(s.membersJSON()), "state": s.snapshot()}
 }
 
-// Publish is a new state from the rules in the app's service.
-func (s *Space) Publish(state json.RawMessage) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.closed {
-		return
-	}
-	s.state = state
-	s.broadcast()
-}
-
-// Reject is a refusal from the rules in the app's service, for one member's action.
-func (s *Space) Reject(memberID string, seq int64, r rules.Rejection) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if m := s.members[memberID]; m != nil {
-		s.send(m, jsonrpc.Notification("space.rejected", map[string]any{"seq": seq, "code": r.Code, "message": r.Message}))
-		s.sendState(m, s.membersJSON(), s.snapshot())
-	}
-}
-
 // snapshot is the state now; s.mu is held.
 func (s *Space) snapshot() json.RawMessage {
-	switch {
-	case s.remote != nil && s.state != nil:
-		return s.state
-	case s.rules != nil && s.remote == nil:
+	if s.rules != nil {
 		return s.rules.Snapshot()
 	}
 	return json.RawMessage("null")

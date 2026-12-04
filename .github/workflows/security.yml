@@ -1,7 +1,4 @@
 name: Security
-# Every push to main, pull request and merge: the checks that give the same answer for the same code. Daily, and before
-# a release (a release workflow calls it with live: true), also the advisory databases, the registry and the actions as
-# they are now, and govulncheck through `pnpm check:go --live`. Its job, Security, is a required check.
 on:
   push:
     branches: [main]
@@ -13,11 +10,6 @@ on:
         description: Also the checks that read advisory databases and the registry now
         type: boolean
         default: true
-  workflow_call:
-    inputs:
-      live:
-        type: boolean
-        default: false
   schedule:
     - cron: '17 5 * * *' # daily: new advisories arrive without a push
 permissions:
@@ -39,22 +31,6 @@ jobs:
         with:
           fetch-depth: 0 # every commit, for the secrets scan
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      # pnpm audit signatures and the licence check read the installed packages.
-      - run: pnpm install --frozen-lockfile
-      # The licence check reads each folder that ships (SHIPPING in scripts/check-security.mjs) in its own installed tree,
-      # where a package not installed has no licence to read, which fails it. Production packages only; none of their
-      # scripts run.
-      - name: What ships, each from its own lockfile
-        run: |
-          set -euo pipefail
-          for folder in core ui sdk desktop engine; do
-            pnpm --dir "$folder" install --frozen-lockfile --prod --ignore-scripts
-          done
-
       - name: Tools, each checked against its release's checksum
         run: |
           set -euo pipefail
@@ -84,10 +60,15 @@ jobs:
         env:
           # Semgrep 1.183.0, at its image's digest.
           SEMGREP_IMAGE: semgrep/semgrep@sha256:2e45517a85e13a9cca14a2a00df6bb48affd66b8ebfae1b0991cd57578362fb0
-          # For zizmor's online audits, which read the actions' own repositories (--live only).
-          GH_TOKEN: ${{ github.token }}
-        run: pnpm check:security --strict ${MODE:+"$MODE"}
-      # zizmor's stricter auditor persona on every workflow, offline, on top of the shared script's default reading.
+        run: |
+          betterleaks git --config .gitleaks.toml .
+          actionlint
+          hadolint Dockerfile
+          if [ "$MODE" = '--live' ]; then
+            osv-scanner scan source -r .
+            docker run --rm -v "$PWD:/src:ro" -w /src "$SEMGREP_IMAGE" semgrep scan --error --metrics=off --config p/default --config p/typescript --config p/golang .
+          fi
+      # zizmor's stricter auditor persona on every workflow, offline.
       - name: zizmor, auditor persona
         run: zizmor --offline --persona=auditor .github/workflows
 
@@ -96,7 +77,7 @@ jobs:
         if: env.MODE == '--live'
         with:
           go-version-file: go.mod
-          cache: false # the module is stdlib-only; tools are pinned in scripts/
+          cache: false # the module is stdlib-only; tools are independently pinned
       - name: Go, with govulncheck (live only)
         if: env.MODE == '--live'
-        run: pnpm check:go --live
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.10.0 ./...

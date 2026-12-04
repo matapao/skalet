@@ -29,16 +29,15 @@ type Options struct {
 	Status func(status map[string]any)
 	// Changed applies what the parts' fields of an update ask, once the update is kept; nil for none.
 	Changed func(ctx context.Context, update settings.Update) error
-	// Busy is the apps' work in progress, which the desktop shell asks about before it quits.
-	Busy func() int
 	// Owner asks every request for the owner's token while Skalet runs as its own user; nil when it runs as the person.
-	Owner *owner.Gate
+	Browsers *owner.Browsers
+	Owner    *owner.Gate
 	// Restart has Skalet stop as on a signal and start again from its program (RestartPath); nil where it can't.
 	Restart func()
 }
 
 // RestartPath is where the owner asks Skalet to start again from its program: POST, with the owner's token where Skalet
-// runs as its own user, once their desktop app replaced the program with a newer one. It answers 202, then stops.
+// runs as its own user, once the owner replaced the program with a newer one. It answers 202, then stops.
 const RestartPath = "/api/owner/restart"
 
 // Launcher is the owner's handler. Other parts of Skalet add their API routes to it with Handle.
@@ -54,14 +53,24 @@ type Health struct {
 	Boot   string `json:"boot"`
 	PID    int    `json:"pid"`
 	Name   string `json:"name"`
-	Busy   int    `json:"busy"`
 }
 
 // New makes the launcher.
 func New(o Options) *Launcher {
 	l := &Launcher{o: o, mux: http.NewServeMux()}
+	l.browserRoutes()
+	l.mux.HandleFunc("GET /.skalet/view-host", viewHost)
+	l.mux.HandleFunc("GET /workspace-worker.js", func(w http.ResponseWriter, r *http.Request) { webui.Serve(w, r, "launcher/worker.js") })
 	l.mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("content-security-policy", web.PagePolicy)
+		if strings.HasPrefix(strings.ToLower(r.Host), "localhost:") {
+			target := web.Loopback(o.Port()) + "/"
+			if r.URL.RawQuery != "" {
+				target += "?" + r.URL.RawQuery
+			}
+			http.Redirect(w, r, target, http.StatusTemporaryRedirect) // #nosec G710 -- the target origin is the canonical loopback launcher and the path is fixed.
+			return
+		}
+		w.Header().Set("content-security-policy", web.LauncherPolicy)
 		webui.Serve(w, r, "launcher/index.html")
 	})
 	l.mux.HandleFunc("GET /launcher/{file}", func(w http.ResponseWriter, r *http.Request) {
@@ -69,11 +78,7 @@ func New(o Options) *Launcher {
 	})
 	l.mux.HandleFunc("GET "+discovery.Path, discovery.Handler(func() string { return o.Settings.Get().Name }))
 	l.mux.HandleFunc("GET /api/health", func(w http.ResponseWriter, _ *http.Request) {
-		busy := 0
-		if o.Busy != nil {
-			busy = o.Busy()
-		}
-		web.Reply(w, http.StatusOK, Health{version.Version, o.Boot, os.Getpid(), o.Settings.Get().Name, busy})
+		web.Reply(w, http.StatusOK, Health{version.Version, o.Boot, os.Getpid(), o.Settings.Get().Name})
 	})
 	l.mux.HandleFunc("GET "+owner.ProofPath, l.prove)
 	l.mux.HandleFunc("GET /api/settings", func(w http.ResponseWriter, _ *http.Request) {
@@ -169,7 +174,7 @@ func (l *Launcher) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, tokened := l.tokened.Load(r.URL.Path)
-	if !tokened && !open(r) && !l.o.Owner.Allows(r) {
+	if !tokened && !open(r) && !publicShell(r) && !l.o.Owner.Allows(r) && !l.browserAllows(r) {
 		owner.Refuse(w)
 		return
 	}

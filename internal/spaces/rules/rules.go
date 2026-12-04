@@ -1,6 +1,6 @@
 // Package rules is the interface a space's rules implement: they interpret what members send as actions, and own the
 // space's state. Skalet's kernel calls a space's rules one call at a time, with the space's lock held; it never reads
-// an action itself. Rules are built in (sharedstate) or run in an app's own service, over the local socket.
+// an action itself. Rules are built in (sharedstate).
 package rules
 
 import (
@@ -42,9 +42,3 @@ type Rules interface {
 
 // Factory makes a space's rules from the config the space was opened with, validated by the rules themselves.
 type Factory func(config json.RawMessage) (Rules, error)
-
-// Sequenced rules hear each action's sequence number too, as rules in an app's own service must, to refuse that one
-// action later.
-type Sequenced interface {
-	ActSeq(id string, seq int64, action json.RawMessage) Outcome
-}

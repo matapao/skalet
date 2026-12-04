@@ -25,7 +25,13 @@ func TestAskingSkaletInTheSidebar(t *testing.T) {
 	if a := ask("Static Hello"); a.Open == nil {
 		t.Fatalf("an app's name alone didn't open it: %+v", a)
 	}
-	if a := ask("stop the weather app"); a.Open != nil || !strings.Contains(a.Reply, "No app here is called “weather app”") {
+	if a := ask("open the weather app"); a.Open != nil || !strings.Contains(a.Reply, "No app here is called “weather app”") {
+		t.Fatalf("%+v", a)
+	}
+	if a := ask("stop static"); a.Open != nil || !strings.Contains(a.Reply, "No app here is called “stop static”") {
+		t.Fatalf("Skalet stops no app: %+v", a)
+	}
+	if a := ask("open"); a.Open != nil || !strings.HasPrefix(a.Reply, "Which app?") {
 		t.Fatalf("%+v", a)
 	}
 	if a := ask("help"); !strings.HasPrefix(a.Reply, help) {

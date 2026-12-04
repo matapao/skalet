@@ -7,7 +7,7 @@ import type { BinaryTo } from './types.ts';
 const OFFLINE_BYTES = 1 << 20;
 
 /** A JSON-RPC message (an act has its seq and action text), or a reliable binary message. */
-export type Waiting =
+type Waiting =
   | { readonly text: string; readonly size: number; readonly seq?: number; readonly action?: string }
   | { readonly to: BinaryTo; readonly channel: number; readonly bytes: Uint8Array; readonly size: number };
 
@@ -18,7 +18,7 @@ interface Sent {
   readonly action: string;
 }
 
-/** The SDK's name for a peer byte. */
+/** The client's name for a peer byte. */
 export function toOf(peer: number): BinaryTo {
   if (peer === PEER.all) return 'all';
   if (peer === PEER.leader) return 'leader';

@@ -29,9 +29,3 @@ func TestDefaultNames(t *testing.T) {
 		}
 	}
 }
-
-func TestMemoryIsKnownHere(t *testing.T) {
-	if MemoryMB() < 0 {
-		t.Fatal("negative memory")
-	}
-}

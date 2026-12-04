@@ -56,7 +56,7 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 	}
 	add(Step{What: "Give it the rights of Program Files again, with no one else's added",
 		Command: run("icacls.exe", programs, "/reset", "/T", "/C", "/Q")})
-	add(Step{What: "Let " + s.Person.Name + " change Skalet's program there, so their desktop app updates it with no " +
+	add(Step{What: "Let " + s.Person.Name + " change Skalet's program there, so they can update it with no " +
 		"administrator; skalet, as every user, only reads and runs it",
 		Command: run("icacls.exe", programs, "/grant:r", s.Person.Name+":(OI)(CI)M", "/C", "/Q")})
 	if !s.UserExists {
@@ -80,8 +80,8 @@ func windowsInstall(l Layout, s State) (Plan, error) {
 		Command: run("icacls.exe", l.Run, "/inheritance:r", "/grant:r", l.User+":(OI)(CI)M",
 			sidSystem+":(OI)(CI)F", sidAdmins+":(OI)(CI)F", sidUsers+":(OI)(CI)RX")})
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{})...)
-	add(Step{What: "Write the task's definition" + s.Node.said(), Write: &Write{Path: l.Service, Mode: 0o644,
-		Data: WindowsTask(l, s.Node), UTF16: true}})
+	add(Step{What: "Write the task's definition", Write: &Write{Path: l.Service, Mode: 0o644,
+		Data: WindowsTask(l), UTF16: true}})
 	add(Step{What: "Have Windows start Skalet as skalet at every boot, with its password, which only Windows keeps",
 		Command: run("schtasks.exe", "/Create", "/TN", taskName, "/XML", l.Service, "/RU", l.User, "/RP", password, "/F")})
 	add(Step{What: "Start it now", Command: run("schtasks.exe", "/Run", "/TN", taskName)})
@@ -122,14 +122,7 @@ func windowsUninstall(l Layout, s State) Plan {
 // never stopped for running long. Its folders are
 // the defaults in skalet's own profile, which Windows loads for the task: a task can't set the environment, so n goes
 // in serve's arguments, each path in quotes, as Windows' command lines take them.
-func WindowsTask(l Layout, n Node) []byte {
-	args := ""
-	if n.Program != "" {
-		args = ` --node "` + xmlText(n.Program) + `"`
-		if n.Electron {
-			args += " --node-electron"
-		}
-	}
+func WindowsTask(l Layout) []byte {
 	return []byte(`<?xml version="1.0" encoding="UTF-16"?>
 <Task version="1.2" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
   <RegistrationInfo>
@@ -163,7 +156,7 @@ func WindowsTask(l Layout, n Node) []byte {
   <Actions Context="Skalet">
     <Exec>
       <Command>` + l.Program + `</Command>
-      <Arguments>serve --announce "` + l.Launcher + `"` + args + `</Arguments>
+      <Arguments>serve --announce "` + l.Launcher + `"</Arguments>
       <WorkingDirectory>` + l.Base + `</WorkingDirectory>
     </Exec>
   </Actions>

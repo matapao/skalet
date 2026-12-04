@@ -1,7 +1,8 @@
 // spaces.open() and spaces.info(), the HTTP side on the page's own front: the body open() posts, the link it gives and
-// joining it, info() with this page's credential in the Authorization header, and Skalet's refusals.
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
+// joining it, info() with this page's credential in the Authorization header, the frame's secret on an owner front, and
+// Skalet's refusals.
+import assert from '../testing/assert.ts';
+import { test } from '../testing/runner.ts';
 import { setEnvironment, type FetchLike } from './env.ts';
 import { spaces, SpaceError } from './index.ts';
 import { SpacesServer } from './testing/server.ts';
@@ -73,6 +74,12 @@ test('open() posts the space to /.skalet/spaces and gives its link; info() asks 
     ['Kari'],
   );
   assert.equal(calls[2]?.headers.authorization, 'Bearer ' + storage.getItem('skalet.space.' + opened.space));
+  assert.equal(calls[2]?.headers['x-skalet-frame'], undefined);
+
+  // On an owner front, the secret the launcher's frame keeps for the tab goes with what the page opens.
+  storage.setItem('skalet-frame', 'FRAMESECRET');
+  await spaces.open({ rules: 'shared-state-v1', listener: 'guests' });
+  assert.equal(calls.at(-1)?.headers['x-skalet-frame'], 'FRAMESECRET');
 
   await assert.rejects(spaces.open({ listener: '' }), /needs the listener/);
   await assert.rejects(spaces.open({ rules: 'chess-v1', listener: 'guests' }), (error: unknown) => {

@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"net"
-	"net/netip"
 	"strconv"
 	"sync"
 )
@@ -32,17 +31,6 @@ func Listen(ctx context.Context, bind string, port int) (net.Listener, int, erro
 		return nil, 0, errors.New("the listener has no TCP address")
 	}
 	return socket, address.Port, nil
-}
-
-// Private reports whether a remote address ("host:port", as http.Request.RemoteAddr has it) is this device, or on a
-// private or link-local network: loopback, 10/8, 172.16/12, 192.168/16, 169.254/16, fc00::/7, fe80::/10.
-func Private(remote string) bool {
-	address, err := netip.ParseAddrPort(remote)
-	if err != nil {
-		return false
-	}
-	ip := address.Addr().Unmap()
-	return ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast()
 }
 
 // Limit caps a listener's open connections at n, closing the rest at once rather than queueing them.

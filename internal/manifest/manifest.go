@@ -31,9 +31,9 @@ type Manifest struct {
 	Run         Run                 `json:"run"`
 	Listeners   map[string]Listener `json:"listeners"`
 	Open        string              `json:"open,omitempty"`
+	Door        bool                `json:"door,omitempty"`
 	Runtimes    []string            `json:"runtimes,omitempty"`
 	Spaces      *Spaces             `json:"spaces,omitempty"`
-	Tools       *Tools              `json:"tools,omitempty"`
 	Skills      []string            `json:"skills,omitempty"`
 	BasedOn     *BasedOn            `json:"basedOn,omitempty"`
 }
@@ -43,10 +43,9 @@ type Requires struct {
 	Skalet string `json:"skalet"`
 }
 
-// Run says how the app runs: static files Skalet serves, or a service Skalet starts.
+// Run says how the app runs: static files Skalet serves.
 type Run struct {
-	Static  *Static `json:"static,omitempty"`
-	Service []Way   `json:"service,omitempty"`
+	Static Static `json:"static"`
 }
 
 // Static is a folder of files with an index.html at its top.
@@ -54,24 +53,9 @@ type Static struct {
 	Root string `json:"root"`
 }
 
-// Way is one way to run a service: a Node entry, or a native program per platform.
-type Way struct {
-	Node        *Node             `json:"node,omitempty"`
-	Native      map[string]string `json:"native,omitempty"`
-	Args        []string          `json:"args,omitempty"`
-	MinMemoryMB int               `json:"minMemoryMB,omitempty"`
-}
-
-// Node is a Node entry and the Node it needs.
-type Node struct {
-	Entry  string `json:"entry"`
-	Engine string `json:"engine"`
-}
-
 // Listener is one of the app's listeners: its own port, so its own origin, for one audience.
 type Listener struct {
 	Audience string `json:"audience"`
-	Health   string `json:"health,omitempty"`
 }
 
 // The audiences.
@@ -83,7 +67,6 @@ const (
 // Spaces is what the app does with Spaces.
 type Spaces struct {
 	Builtin []string          `json:"builtin,omitempty"`
-	Rules   []string          `json:"rules,omitempty"`
 	Binary  bool              `json:"binary,omitempty"`
 	Open    []string          `json:"open,omitempty"`
 	Join    map[string]string `json:"join,omitempty"`
@@ -114,6 +97,13 @@ type BasedOn struct {
 // Reserved ids are Skalet's own names.
 var reserved = []string{"skalet", "launcher", "door", "accounts", "api"}
 
+// reservedTools are names no function an app's turn offers takes: approving, sending, committing and handing over are
+// Skalet's or the person's, never an agent's call to an app.
+var reservedTools = []string{"approve", "send", "commit", "hand_over"}
+
+// ReservedTool says no function an app's turn offers, or a node of its graph, may take name.
+func ReservedTool(name string) bool { return slices.Contains(reservedTools, name) }
+
 // Parse reads a manifest and makes every check that needs nothing but the manifest.
 func Parse(data []byte) (*Manifest, error) {
 	if _, err := schemas.Parse("app.v0", data); err != nil {
@@ -136,27 +126,15 @@ func (m *Manifest) refine() error {
 	if len(m.Runtimes) == 2 && m.Runtimes[0] == m.Runtimes[1] {
 		return errors.New("skalet.json: runtimes names one runtime twice")
 	}
-	static := m.Run.Static != nil
-	for name, listener := range m.Listeners {
-		if static && listener.Health != "" {
-			return fmt.Errorf("skalet.json: listener %s of a static app has a health path", name)
-		}
-	}
-	if static && len(m.Runtimes) > 0 {
-		return errors.New("skalet.json: a static app has no process to hand runtimes to")
-	}
 	if m.Open != "" {
 		if listener, ok := m.Listeners[m.Open]; !ok || listener.Audience != Owner {
 			return fmt.Errorf("skalet.json: open names %q, which is not an owner listener", m.Open)
 		}
 	}
-	if err := m.refinePublished(static); err != nil {
+	if err := m.refinePublished(); err != nil {
 		return err
 	}
 	if s := m.Spaces; s != nil {
-		if static && len(s.Rules) > 0 {
-			return errors.New("skalet.json: a static app has no service to provide rules")
-		}
 		for name := range s.Join {
 			if listener, ok := m.Listeners[name]; !ok || listener.Audience != LAN {
 				return fmt.Errorf("skalet.json: spaces.join names %q, which is not a lan listener", name)
@@ -210,27 +188,12 @@ func (m *Manifest) Check(root fs.FS) error {
 			return fmt.Errorf("skalet.json: icon %q is over 256 KB", m.Icon)
 		}
 	}
-	if m.Run.Static != nil {
-		info, err := fs.Stat(root, m.Run.Static.Root)
-		if err != nil || !info.IsDir() {
-			return fmt.Errorf("skalet.json: run.static.root %q is not a folder in the package", m.Run.Static.Root)
-		}
-		if err := file(path.Join(m.Run.Static.Root, "index.html"), "run.static.root's index.html"); err != nil {
-			return err
-		}
-		return m.checkPublished(root)
+	info, err := fs.Stat(root, m.Run.Static.Root)
+	if err != nil || !info.IsDir() {
+		return fmt.Errorf("skalet.json: run.static.root %q is not a folder in the package", m.Run.Static.Root)
 	}
-	for _, way := range m.Run.Service {
-		if way.Node != nil {
-			if err := file(way.Node.Entry, "node.entry"); err != nil {
-				return err
-			}
-		}
-		for platform, program := range way.Native {
-			if err := file(program, "native."+platform); err != nil {
-				return err
-			}
-		}
+	if err := file(path.Join(m.Run.Static.Root, "index.html"), "run.static.root's index.html"); err != nil {
+		return err
 	}
 	return m.checkPublished(root)
 }

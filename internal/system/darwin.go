@@ -3,7 +3,6 @@ package system
 import (
 	"errors"
 	"strconv"
-	"strings"
 )
 
 // The programs macOS's own steps take, where macOS keeps them.
@@ -17,7 +16,7 @@ const (
 // in a terminal. On macOS 26.5 a root process elevated through osascript's "with administrator privileges" could make
 // a user's record but neither change nor delete it, so Skalet never goes that way. macOS's Installer may: the script of
 // an installer package, which its package_script_service runs as root, made a group and a user with every attribute,
-// changed one later, and deleted both (macOS 26.5, 2026-11-30). That is how the desktop app sets Skalet up on a Mac:
+// changed one later, and deleted both (macOS 26.5, 2026-11-30). That is how the installer sets Skalet up on a Mac:
 // an installer package of its own whose script runs skalet system install --owner. Terminal with sudo is the other
 // way, perhaps only once Terminal has Full Disk Access. It names the whole command and this step's own.
 func macRefused(action string, command []string) string {
@@ -44,6 +43,9 @@ func macID(s State) (int, error) {
 }
 
 func darwinInstall(l Layout, s State) (Plan, error) {
+	if s.IdentityProblem != "" {
+		return Plan{}, errors.New(s.IdentityProblem)
+	}
 	if err := refuseTakeover(l, s); err != nil {
 		return Plan{}, err
 	}
@@ -86,8 +88,8 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 	add(Step{What: "Make the folder of the launcher's address, which anyone on this Mac may read",
 		Command: []string{macInstall, "-d", "-m", "0755", "-o", l.User, "-g", l.Group, l.Run}})
 	p.Steps = append(p.Steps, ownerSteps(l, s.Person, Owner{User: strconv.Itoa(id), Group: strconv.Itoa(gid)})...)
-	add(Step{What: "Write the LaunchDaemon" + s.Node.said(), Write: &Write{Path: l.Service, Mode: 0o644,
-		Data: MacPlist(l, s.Node)}})
+	add(Step{What: "Write the LaunchDaemon", Write: &Write{Path: l.Service, Mode: 0o644,
+		Data: MacPlist(l)}})
 	add(Step{What: "Stop Skalet if it runs, to start it with this program", MayFail: true,
 		Command: []string{macLaunchctl, "bootout", "system/" + macLabel}})
 	add(Step{What: "Start Skalet now and at every boot",
@@ -130,18 +132,14 @@ func darwinUninstall(l Layout, s State, purge bool) Plan {
 	return p
 }
 
-// desktopApp is the desktop app's bundle identifier (its appId): the LaunchDaemon names it, so macOS's notice of a new
+// openShortcut is the Open Skalet shortcut’s bundle identifier: the LaunchDaemon names it, so macOS's notice of a new
 // background item, and Login Items in System Settings, show the app rather than a bare program.
-const desktopApp = "app.skalet.desktop"
+const openShortcut = "app.skalet.open"
 
 // MacPlist is the LaunchDaemon: Skalet as its own user, given n, its folders in its environment (HOME among them, so
 // the runtimes' folders and sign-ins live under Skalet's own home, not /var/empty), started at boot and again if it
 // ends by failing. Umask 63 is 0077: what it makes is its own.
-func MacPlist(l Layout, n Node) []byte {
-	var args strings.Builder
-	for _, arg := range n.args() {
-		args.WriteString("\n\t\t<string>" + xmlText(arg) + "</string>")
-	}
+func MacPlist(l Layout) []byte {
 	return []byte(`<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -153,11 +151,11 @@ func MacPlist(l Layout, n Node) []byte {
 		<string>` + l.Program + `</string>
 		<string>serve</string>
 		<string>--announce</string>
-		<string>` + l.Launcher + `</string>` + args.String() + `
+		<string>` + l.Launcher + `</string>` + `
 	</array>
 	<key>AssociatedBundleIdentifiers</key>
 	<array>
-		<string>` + desktopApp + `</string>
+		<string>` + openShortcut + `</string>
 	</array>
 	<key>UserName</key>
 	<string>` + l.User + `</string>

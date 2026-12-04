@@ -74,7 +74,7 @@ func (a *actor) limit() int {
 // connect dials the member's front and says hello: "" once it holds a place, else the word Skalet refused it with.
 func (a *actor) connect(address, origin string, params map[string]any) string {
 	a.t.Helper()
-	conn, err := ws.Dial(context.Background(), address, origin, []string{a.protocol}, 2<<20)
+	conn, err := ws.Dial(context.Background(), address, origin, []string{a.protocol}, 2<<20, nil)
 	if err != nil {
 		a.t.Fatalf("%s: dial: %v", a.key, err)
 	}
@@ -216,7 +216,7 @@ func (a *actor) call(method string, params any) json.RawMessage {
 	answer := make(chan json.RawMessage, 1)
 	a.answers[id] = answer
 	a.mu.Unlock()
-	if err := conn.Write(jsonrpc.Request(id, method, params), time.Now().Add(time.Second)); err != nil {
+	if err := conn.Write(rpcRequest(id, method, params), time.Now().Add(time.Second)); err != nil {
 		a.t.Fatalf("%s: %s: %v", a.key, method, err)
 	}
 	select {
@@ -257,7 +257,7 @@ func (a *actor) tool(name string, arguments any) (map[string]json.RawMessage, bo
 	a.t.Helper()
 	a.nextID++
 	request, err := http.NewRequestWithContext(context.Background(), http.MethodPost, a.door.URL,
-		bytes.NewReader(jsonrpc.Request(a.nextID, "tools/call", map[string]any{"name": name, "arguments": arguments})))
+		bytes.NewReader(rpcRequest(a.nextID, "tools/call", map[string]any{"name": name, "arguments": arguments})))
 	if err != nil {
 		a.t.Fatal(err)
 	}

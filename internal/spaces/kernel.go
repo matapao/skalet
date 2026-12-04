@@ -20,18 +20,17 @@ var builtin = map[string]rules.Factory{sharedstate.ID: sharedstate.New}
 
 // Kernel holds every open space on the device.
 type Kernel struct {
-	mu        sync.Mutex
-	spaces    map[string]*Space
-	providers map[string]*provider // each app's rules connection, by app id
-	grants    map[string]*Grant
-	wrong     map[string][]time.Time // wrong codes by the address that typed them
-	stop      chan struct{}
-	done      chan struct{}
+	mu     sync.Mutex
+	spaces map[string]*Space
+	grants map[string]*Grant
+	wrong  map[string][]time.Time // wrong codes by the address that typed them
+	stop   chan struct{}
+	done   chan struct{}
 }
 
 // New starts the kernel and its tick.
 func New() *Kernel {
-	k := &Kernel{spaces: map[string]*Space{}, providers: map[string]*provider{}, grants: map[string]*Grant{},
+	k := &Kernel{spaces: map[string]*Space{}, grants: map[string]*Grant{},
 		wrong: map[string][]time.Time{}, stop: make(chan struct{}), done: make(chan struct{})}
 	go k.run()
 	return k
@@ -44,7 +43,7 @@ type App struct {
 	Listeners map[string]manifest.Listener
 }
 
-// Open is a space's opening, as a page, the app's service or the owner asks for it.
+// Open is a space's opening, as a page, the app's own server or the owner asks for it.
 type Open struct {
 	Rules        *string         `json:"rules"`
 	Config       json.RawMessage `json:"config,omitempty"`
@@ -56,7 +55,7 @@ type Open struct {
 }
 
 // OpenCode is whether a space gets a code: Picked for one Skalet picks, or Chosen, the code itself (four of
-// codeAlphabet), which only the app's service may choose: an app with codes of its own picks them all from one set,
+// codeAlphabet), which only the app's own server may choose: an app with codes of its own picks them all from one set,
 // and Skalet's never collide with its own.
 type OpenCode struct {
 	Picked bool
@@ -85,7 +84,7 @@ func (k *Kernel) Open(app App, o Open, by string) (*Space, *jsonrpc.Error) {
 	}
 	if chosen := o.Code.Chosen; chosen != "" {
 		if by != "app" {
-			return nil, fail("forbidden", "Only the app's own service chooses a space's code.")
+			return nil, fail("forbidden", "Only the app's own server chooses a space's code.")
 		}
 		if len(chosen) != 4 || strings.Trim(chosen, codeAlphabet) != "" {
 			return nil, fail("protocol", "A code is four of "+codeAlphabet+".")
@@ -110,9 +109,6 @@ func (k *Kernel) Open(app App, o Open, by string) (*Space, *jsonrpc.Error) {
 		return nil, err
 	}
 	if err := k.admit(space, by, perApp, o.Code); err != nil {
-		if space.remote != nil {
-			space.remote.dispose(space.ID) // the rules the app's service made for it
-		}
 		return nil, err
 	}
 	return space, nil
@@ -142,29 +138,15 @@ func (k *Kernel) makeRules(app App, space *Space, id string, config json.RawMess
 	if id == "" {
 		return nil
 	}
-	declared := app.Spaces != nil && (slices.Contains(app.Spaces.Builtin, id) || slices.Contains(app.Spaces.Rules, id))
-	if !declared {
+	factory, ok := builtin[id]
+	if !ok || app.Spaces == nil || !slices.Contains(app.Spaces.Builtin, id) {
 		return fail("forbidden", "The app's manifest doesn't name the rules "+id+".")
 	}
-	if factory, ok := builtin[id]; ok && slices.Contains(app.Spaces.Builtin, id) {
-		made, err := factory(config)
-		if err != nil {
-			return fail("protocol", err.Error())
-		}
-		space.rules = made
-		return nil
-	}
-	k.mu.Lock()
-	p := k.providers[app.ID]
-	k.mu.Unlock()
-	if p == nil || !p.serves(id) {
-		return fail("unavailable", "The app's service doesn't provide the rules "+id+" now.")
-	}
-	made, err := p.create(space, id, config, nil)
+	made, err := factory(config)
 	if err != nil {
-		return err
+		return fail("protocol", err.Error())
 	}
-	space.rules, space.remote = made, p
+	space.rules = made
 	return nil
 }
 
@@ -258,9 +240,6 @@ func (s *Space) close(reason, message string) {
 			m.conn = nil
 		}
 	}
-	if s.remote != nil {
-		s.remote.dispose(s.ID)
-	}
 }
 
 // Dispose closes every space and stops the tick.
@@ -315,7 +294,7 @@ func (s *Space) step(now time.Time) bool {
 			return false
 		}
 	}
-	if s.rules != nil && s.rules.Tick(tickInterval) && s.remote == nil {
+	if s.rules != nil && s.rules.Tick(tickInterval) {
 		s.broadcast()
 	}
 	return true

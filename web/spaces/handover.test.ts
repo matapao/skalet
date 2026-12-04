@@ -1,8 +1,8 @@
 // space.handover() and space.proof() (handover.v1, proof.v1): requests on the member's own connection, made only where
 // the hello's result turned the feature on. A local space has neither, and a framed page never gets them
 // (bridge.test.ts).
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { spaces, type Space } from './index.ts';
 import { SpacesServer } from './testing/server.ts';
 import { memorySockets, type MemorySocket } from './testing/socket.ts';

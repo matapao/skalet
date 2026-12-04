@@ -1,14 +1,140 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/assistant-turn.json",
-  "title": "POST /api/assistant/turns: the owner's request in the sidebar, for a runtime through Skalet's engine",
+  "title": "A turn for a runtime through Skalet's engine: the owner's request in the sidebar (POST /api/assistant/turns), or an app session's, which alone may bring the app's own instructions",
   "type": "object",
   "properties": {
     "runtime": { "enum": ["claude-code", "codex"] },
-    "prompt": { "type": "string", "minLength": 1, "maxLength": 8000, "x-skalet-prepare": "trim" },
+    "prompt": { "type": "string", "minLength": 1, "maxLength": 65536, "x-skalet-prepare": "trim" },
+    "instructions": {
+      "description": "An app's own instructions for its turn, never on a runtime's command line: Claude Code's appended system prompt, from a file in the task; for Codex, the turn's input ahead of the prompt. Skalet's own turns refuse them. Bytes are held to tasksandbox's limits too.",
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1, "maxLength": 32768 }
+    },
     "model": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,64}$" },
     "effort": { "type": "string", "pattern": "^[a-z]{0,16}$" },
-    "session": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,128}$" }
+    "task": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "tools": {
+      "description": "The tools granted for the turn, by name. An app's turn may give a connector tool its own mode: ask holds each call for the person (held-call), never sending it until approved.",
+      "type": "array",
+      "maxItems": 128,
+      "items": {
+        "anyOf": [
+          { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,160}$" },
+          {
+            "type": "object",
+            "properties": {
+              "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,160}$" },
+              "mode": { "enum": ["on", "ask"] },
+              "wait": {
+                "description": "With mode ask: seconds the agent's call waits for the person's decision, whose outcome is then the call's answer. Without one in time, the call answers that it is held.",
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 600
+              }
+            },
+            "required": ["name"],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session": { "type": "string", "pattern": "^[A-Za-z0-9._:-]{0,128}$" },
+    "functions": {
+      "description": "Functions an app's turn offers its agent and answers itself, from the request that started the turn: each call comes as an event on its stream, and the answer goes to /answer. Named, described and hinted as MCP tools are; input is the JSON Schema of an object.",
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "properties": {
+          "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+          "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "input": { "type": "object" },
+          "output": {
+            "description": "The JSON Schema of an object every answer holds to, given the agent as the function's outputSchema: the structure the page draws.",
+            "type": "object"
+          },
+          "annotations": {
+            "type": "object",
+            "properties": {
+              "readOnlyHint": { "type": "boolean" },
+              "destructiveHint": { "type": "boolean" },
+              "idempotentHint": { "type": "boolean" }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": ["name", "description", "input"],
+        "additionalProperties": false
+      }
+    },
+    "graph": {
+      "description": "An app's turn may arrange what its agents work with in nodes. A node is a combination of context (title, description, instructions), the tools, resources and nodes it exports, and a runtime that answers for it (run), holding at least one of them. The graph renders what exists for each agent: the turn's agent starts in entry, is told the outline in the app's own words, and lists every tool and resource it sees, however many; how it finds among them is its runtime's. Instructions flow down: an agent gets those of every node above its own, its node's, then those of the nodes it sees. An export the turn doesn't give is left out.",
+      "type": "object",
+      "required": ["entry", "nodes"],
+      "additionalProperties": false,
+      "properties": {
+        "entry": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$" },
+        "nodes": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "items": {
+            "type": "object",
+            "required": ["id"],
+            "additionalProperties": false,
+            "properties": {
+              "id": { "type": "string", "pattern": "^[A-Za-z0-9_.-]{1,128}$" },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "Left out, the node is no line of the outline of its own: what it holds is told at its place."
+              },
+              "description": { "type": "string", "maxLength": 2000 },
+              "instructions": {
+                "description": "The node's words for the agents at it, under it, and that see it: the turn's agent gets the entry's and those of the nodes it sees ahead of the turn's own, and a node's own agent those of every node above it, the node's, then those of the nodes it sees.",
+                "type": "array",
+                "maxItems": 8,
+                "items": { "type": "string", "minLength": 1, "maxLength": 32768 }
+              },
+              "exports": {
+                "description": "Tools by name, other nodes by id, and a connection's resources: skalet://connections/<id> for all of them, or skalet://connections/<id>/<address> for one.",
+                "type": "array",
+                "maxItems": 128,
+                "items": { "type": "string", "minLength": 1, "maxLength": 256 }
+              },
+              "run": {
+                "description": "Makes the node answer on its own: its own agent, on this runtime, model and effort, in a new session, reading the calling turn's folder as its working folder and writing nothing there, works with what the node exports, and an agent that sees the node calls it as one of the app's tools, <app>__<id>, described by the node's title and description, without seeing inside. Such a node needs a title or description, an id as a function's name, and isn't the entry.",
+                "type": "object",
+                "required": ["runtime"],
+                "additionalProperties": false,
+                "properties": {
+                  "runtime": { "enum": ["claude-code", "codex"] },
+                  "model": { "enum": ["fast", "balanced", "strong"] },
+                  "effort": { "type": "string", "pattern": "^[a-z]{0,16}$" }
+                }
+              },
+              "input": {
+                "description": "The JSON Schema of the object a caller gives a node that answers on its own, given its agent as its prompt, as JSON. Left out, the caller gives a question.",
+                "type": "object"
+              }
+            }
+          }
+        },
+        "mostAsks": {
+          "description": "The turn's own limit on its calls of nodes that answer on their own, by all its agents together, below Skalet's 16.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 16
+        }
+      }
+    },
+    "folder": {
+      "description": "none: a turn with no folder of its own, in a new scratch folder removed after, with no tools, task or session.",
+      "enum": ["none"]
+    }
   },
   "required": ["runtime", "prompt"],
   "additionalProperties": false

@@ -1,6 +1,6 @@
 {
   "about": "Alone in a space: what goes to everyone else reaches nobody; what goes to the leader, or to the member's own number, comes back from it, on both lanes.",
-  "runners": ["go", "sdk", "solo"],
+  "runners": ["go", "browser", "solo"],
   "space": { "rules": null, "binary": true },
   "steps": [
     { "join": "a", "name": "A", "lane": "bin" },

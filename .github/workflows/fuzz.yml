@@ -1,7 +1,4 @@
 name: Fuzz
-# Every Go fuzz target (`func FuzzXxx` in a _test.go file) fuzzed for 60 seconds, weekly and when asked. `go test` in
-# `pnpm test` runs only their seeds, so it gives the same answer every time; this is where they look for new inputs. An
-# input that fails is kept as an artifact: put it in that package's testdata/fuzz/<target>/ and `go test` reruns it.
 on:
   schedule:
     - cron: '37 2 * * 0'

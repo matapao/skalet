@@ -78,10 +78,25 @@ func Look(l Layout, executable string, look Lookups) State {
 	case "darwin":
 		s.UserID, s.UserExists = dsID(look.Run, "/Users/"+l.User, "UniqueID")
 		s.GroupID, s.GroupExists = dsID(look.Run, "/Groups/"+l.Group, "PrimaryGroupID")
+		if !s.UserExists && look.User != nil {
+			if id, ok := look.User(l.User); ok {
+				s.UserID, _ = strconv.Atoi(id)
+				s.UserExists = true
+			}
+		}
+		if !s.GroupExists && look.Group != nil {
+			if id, ok := look.Group(l.Group); ok {
+				s.GroupID, _ = strconv.Atoi(id)
+				s.GroupExists = true
+			}
+		}
 		s.UsedIDs = map[int]bool{}
 		for _, list := range [][]string{{"/Users", "UniqueID"}, {"/Groups", "PrimaryGroupID"}} {
 			out, err := look.Run([]string{macDscl, ".", "-list", list[0], list[1]})
 			if err != nil {
+				if !s.UserExists || !s.GroupExists {
+					s.IdentityProblem = "cannot verify available macOS service account IDs in Directory Services"
+				}
 				continue
 			}
 			for line := range strings.SplitSeq(out, "\n") {
@@ -178,6 +193,9 @@ func (Machine) Password() (string, error) { return newPassword() }
 // OwnerToken makes the owner's token and places it in the person's file, and only its SHA-256 in Skalet's, each its
 // owner's as it is written (place.go).
 func (Machine) OwnerToken(t OwnerToken) error {
+	if existing := placedCredential(t.Token); len(existing) == 43 && owner.HashOf(existing) == placedCredential(t.Hash) {
+		return nil
+	}
 	token, hash, err := owner.NewToken()
 	if err != nil {
 		return err
@@ -202,7 +220,7 @@ func absolute(path string) bool {
 	return strings.HasPrefix(path, "/") || (len(path) > 2 && path[1] == ':' && path[2] == '\\')
 }
 
-// KeepLog keeps what an install or uninstall said, whole, at Layout.SetupLog, where the desktop app reads why a setup
+// KeepLog keeps what an install or uninstall said, whole, at Layout.SetupLog, where the owner can read why a setup
 // failed: readable by anyone (0644), as no step prints a secret. Its folder is made where it is missing; one that is a
 // link is refused, as an administrator writes there.
 func KeepLog(l Layout, said []byte) error {

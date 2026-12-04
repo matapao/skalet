@@ -1,8 +1,8 @@
 // A network space across lost links: reconnecting with the resume token, the status events, what waited while the link
 // was down, a reload resuming from session storage, a refused resume, the close codes that end a space, and giving up
 // after the eighth attempt.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { setEnvironment } from './env.ts';
 import { spaces, type Closed, type JoinOptions, type Space } from './index.ts';
 import { SpacesServer, type OpenRequest } from './testing/server.ts';
@@ -164,6 +164,7 @@ test('the page coming back online tries again at once', async (t) => {
   assert.ok(performance.now() - began < 300, 'well before the 450 ms attempt');
 });
 
+const scheduleTask = globalThis.setTimeout.bind(globalThis);
 test('after eight failed attempts, 450 ms × the attempt apart, the space ends as lost', async (t) => {
   const { server, join } = setup(t);
   const space = await join();
@@ -171,7 +172,7 @@ test('after eight failed attempts, 450 ms × the attempt apart, the space ends a
   t.mock.timers.enable({ apis: ['setTimeout'] });
   server.refusing = true;
   newest(server.sockets).kill();
-  const settle = () => new Promise((done) => setImmediate(done));
+  const settle = () => new Promise((done) => scheduleTask(done, 0));
   await settle();
   assert.deepEqual(seen, [['status', 'reconnecting']]);
   const before = server.attempts;

@@ -1,0 +1,13 @@
+{{define "door"}}
+<div data-slot="apps"><select aria-label="Filter by app" name="app"><option value="">All apps</option>{{range .Apps}}<option value="{{.}}" {{if eq . $.App}}selected{{end}}>{{.}}</option>{{end}}</select></div>
+<section data-slot="held" aria-label="Calls held for you">{{range .Held}}<article class="held-call">
+<p><strong>{{.Connector}} · {{.Name}}</strong> · {{.App}}{{with .Task}} · {{.}}{{end}} · {{.Status}}</p><pre><code>{{pretty .Arguments}}</code></pre>
+{{if eq .Status "pending"}}<button type="button" data-held="approve" data-id="{{.ID}}">Send it once</button> <button type="button" data-held="decline" data-id="{{.ID}}">Decline</button>{{end}}
+{{if eq .Status "uncertain"}}<p>It may have arrived: check at {{.Connector}} before you say.</p><button type="button" data-held="arrived" data-id="{{.ID}}">It arrived</button> <button type="button" data-held="lost" data-id="{{.ID}}">It didn't arrive</button>{{end}}
+</article>{{end}}</section>
+<div class="door-entries" data-slot="entries">{{range .Rows}}<button type="button" data-entry="{{.ID}}">{{if eq .Direction "in"}}In{{else}}Out{{end}} · {{.App}} · {{.Peer}} · {{.Operation}} · {{.State}}</button>{{else}}<p>No transfers for this selection.</p>{{end}}</div>
+{{if not .SamePacket}}<section aria-label="Transfer details" data-slot="detail" {{if not .Detail}}hidden{{end}}>{{with .Detail}}<h3>{{.Operation}}</h3><p>{{.Peer}} · {{.Bytes}} bytes</p><code>{{.Digest}}</code>
+{{with $.Packet}}<p>{{if eq .Encoding "base64"}}Binary packet (base64){{else}}Packet{{end}}</p><pre><code>{{.Value}}</code></pre>
+<button type="button" data-decision="allow" data-id="{{$.Detail.ID}}" data-digest="{{$.Detail.Digest}}">Allow {{$.Detail.Direction}}</button>
+<button type="button" data-decision="decline" data-id="{{$.Detail.ID}}" data-digest="{{$.Detail.Digest}}">Decline</button>{{end}}{{end}}</section>{{end}}
+{{end}}

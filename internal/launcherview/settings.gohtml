@@ -1,0 +1,35 @@
+{{define "settings"}}
+<section class="group"><h3>Runtimes</h3><p class="muted">Claude Code and Codex run agents for the apps that ask for them. Sign in to each once, here.</p><div data-runtimes><p class="muted">Looking for them…</p></div></section>
+<section class="group" data-install>
+  <h3>Workspace address</h3><p>The Skalet service runs on the workspace computer. This browser reaches it at <a href="/">this address</a>. Closing this window leaves the service running.</p>
+  <p data-installed hidden>Skalet is installed as a web app. Its window and a browser tab open the same workspace.</p>
+  <p data-install-help>Bookmark this address to open a tab, or use your browser’s install command for an app window. In Safari on Mac, choose File → Add to Dock.</p>
+  <button type="button" hidden>Install Skalet</button>
+</section>
+<section class="group"><h3>Connectors</h3><div class="group" data-connectors>{{template "connectors" .Connectors}}</div>
+<details><summary>Add or update a connector</summary><form class="group" data-discover>
+<label>Connector ID <input required name="id" pattern="[a-z][a-z0-9\-]{0,23}" placeholder="records" maxlength="24"></label>
+<label>Transport <select name="kind"><option value="http">MCP over HTTP</option><option value="sse">MCP over SSE</option><option value="rest">REST JSON POST</option><option value="api">REST API from its description</option></select></label>
+<label data-kind="endpoint">Endpoint <input type="url" required name="url" placeholder="https://" maxlength="2048"></label>
+<label data-kind="endpoint">Bearer token (optional) <input type="password" name="bearer" autocomplete="off" maxlength="4096"></label>
+<label data-kind="api" hidden>Description (JSON) <textarea name="api" rows="8" spellcheck="false" disabled placeholder="{&quot;name&quot;: …, &quot;api&quot;: {&quot;baseUrl&quot;: …, &quot;operations&quot;: […]}}"></textarea></label>
+<label data-kind="api" hidden>Or its file <input type="file" name="file" accept=".json,application/json" disabled></label>
+<button type="submit">Discover tools</button></form></details><p role="status" class="muted" data-connector-status></p></section>
+<section class="group"><h3>Suggestions</h3><p class="muted">What to do next, at the bottom of the launcher: Skalet’s own, and each app’s.</p>
+{{range .Suggestions}}<label class="switch"><span>{{.Name}}</span><input type="checkbox" id="suggestions-{{if .ID}}{{.ID}}{{else}}skalet{{end}}" role="switch" data-suggestion="{{.ID}}" {{if .On}}checked{{end}}></label>{{end}}</section>
+{{block "extra-settings" .}}{{end}}
+{{end}}
+{{define "connectors"}}{{range $c := .}}<section class="group" data-id="{{.ID}}" data-revision="{{.Revision}}">
+<strong>{{.ID}}</strong><small>{{.URL}}</small><span>{{if .Enabled}}On{{else}}Off{{end}}{{if .HasSignIn}} · {{if or .API .SignIn}}Signed in{{else}}Signed in with token{{end}}{{else if .SignIn}} · Not signed in{{end}}</span>
+{{with .Form}}<p>{{.Name}}{{with .Description}} · <span class="muted">{{.}}</span>{{end}}{{with .Docs}} · <a href="{{.}}" target="_blank" rel="noopener noreferrer">Documentation</a>{{end}}{{with .ClientPage}} · <a href="{{.}}" target="_blank" rel="noopener noreferrer">Make your own client</a>{{end}}</p>
+{{if .Inputs}}<form class="group" data-inputs>{{range .Inputs}}<label>{{.Label}} <input name="{{.Name}}" maxlength="4096" autocomplete="off"{{if .Secret}} type="password" data-secret placeholder="{{if .Filled}}Saved, type to replace it{{else}}{{.Example}}{{end}}"{{else}} value="{{.Value}}" placeholder="{{.Example}}"{{end}}{{with .Pattern}} pattern="{{.}}"{{end}}>{{with .Hint}}<small class="muted">{{.}}</small>{{end}}</label>{{end}}
+<button type="submit">Save</button></form>{{end}}
+{{if .Browser}}<div>{{if $c.HasSignIn}}<button type="button" data-action="sign-out">Sign out</button>{{else}}<button type="button" data-sign-in>Sign in</button>{{end}}</div>{{end}}{{end}}
+{{with .SignIn}}<p class="muted">This server asks you to sign in. Skalet registers itself with its provider, or uses a client you made there: give that client this redirect address, <code>{{.Redirect}}</code>.</p>
+<form class="group" data-client><label>Your own client ID (optional) <input name="clientId" value="{{.ClientID}}" maxlength="512" autocomplete="off"></label>
+<label>Its secret (optional) <input name="clientSecret" type="password" data-secret maxlength="1024" autocomplete="off"{{if .HasSecret}} placeholder="Saved, type to replace it"{{end}}></label>
+<label>Redirect host <select name="redirectHost"><option value="127.0.0.1"{{if ne .RedirectHost "localhost"}} selected{{end}}>127.0.0.1</option><option value="localhost"{{if eq .RedirectHost "localhost"}} selected{{end}}>localhost</option></select></label>
+<button type="submit">Save</button></form>
+<div>{{if $c.HasSignIn}}<button type="button" data-action="sign-out">Sign out</button>{{else}}<button type="button" data-sign-in>Sign in</button>{{end}}</div>{{end}}
+<details><summary>{{len .Tools}} tools</summary>{{range .Tools}}{{$rule := $c.Rule .Name}}<details><summary>{{.Name}} <select data-tool="{{.Name}}" aria-label="Rule for {{.Name}}"><option value="on" {{if eq $rule "on"}}selected{{end}}>On</option><option value="ask" {{if eq $rule "ask"}}selected{{end}}>Ask me first</option><option value="off" {{if eq $rule "off"}}selected{{end}}>Off</option></select></summary><p>{{.Description}}</p><pre>{{pretty .Input}}</pre></details>{{end}}</details>
+<div>{{if .Enabled}}<button type="button" data-action="disable">Turn off</button>{{else}}<button type="button" data-action="enable">Turn on</button>{{end}} <button type="button" data-action="remove">Remove</button></div></section>{{else}}<p class="muted">No connectors added.</p>{{end}}{{end}}

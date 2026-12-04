@@ -11,13 +11,12 @@ import (
 	"testing"
 	"time"
 
-	"skalet.app/skalet/internal/jsonrpc"
 	"skalet.app/skalet/internal/manifest"
 )
 
 func mcpCall(t *testing.T, url, grant string, id int64, method string, params any) map[string]any {
 	t.Helper()
-	request, err := http.NewRequestWithContext(context.Background(), "POST", url, bytes.NewReader(jsonrpc.Request(id, method, params)))
+	request, err := http.NewRequestWithContext(context.Background(), "POST", url, bytes.NewReader(rpcRequest(id, method, params)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -86,7 +85,7 @@ func TestAnAgentTakesItsPlaceThroughTheMCPDoor(t *testing.T) {
 	if left, isError := tool(t, server.URL, grant, "space_leave", map[string]any{}); isError || left["left"] != true {
 		t.Fatal(left)
 	}
-	request, err := http.NewRequestWithContext(context.Background(), "POST", server.URL, bytes.NewReader(jsonrpc.Request(4, "ping", nil)))
+	request, err := http.NewRequestWithContext(context.Background(), "POST", server.URL, bytes.NewReader(rpcRequest(4, "ping", nil)))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,76 +1,47 @@
 package admin
 
-// What apps publish, as Skalet's MCP server gives it: each app's tools, its skills as resources and its payload
-// formats' addresses, all through the launcher's API. An app writes no MCP: its tools are functions it declares, which
-// this server offers as <app>__<tool> for the apps the owner turned them on for, and calls through the launcher, which
-// holds each input to the tool's schema and calls the app as the owner's agent.
+// What apps publish, as Skalet's MCP server gives it: each app's skills as resources and its payload formats'
+// addresses; and the connectors' tools the owner offers, named gw___<connector>__<tool>, called through the launcher,
+// which holds each input to the tool's schema. All through the launcher's API.
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"net/http"
-	"regexp"
 	"strings"
 
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/manifest"
 )
 
-// appTool is an app's tool as this server names it: the app's id, two underscores (an id has none), and the tool's
-// name, within MCP's 128 characters.
-var appTool = regexp.MustCompile(`^([a-z0-9][a-z0-9-]{0,62})__([a-z][a-z0-9_]{0,62})$`)
+// connectorPrefix begins every connector's tool's name, as the launcher names them.
+const connectorPrefix = "gw___"
 
-// appToolList are the tools of every app the owner turned them on for, each named after its app: none when no Skalet
-// runs here, or none is on.
-func (s *Server) appToolList(ctx context.Context) []map[string]any {
-	ids, err := s.appIDs(ctx)
-	if err != nil {
+// connectorToolList are the connectors' tools the owner offers: none when no Skalet runs here.
+func (s *Server) connectorToolList(ctx context.Context) []map[string]any {
+	var connectors struct{ Tools []map[string]any }
+	if s.fetch(ctx, http.MethodGet, "/api/connector-tools", nil, &connectors) != nil {
 		return nil
 	}
-	list := []map[string]any{}
-	for _, id := range ids {
-		var view apps.ToolsView
-		if s.fetch(ctx, http.MethodGet, "/api/apps/"+id+"/tools", nil, &view) != nil || !view.On {
-			continue
-		}
-		for _, tool := range view.Tools {
-			annotations := map[string]any{"title": id + ": " + tool.Name}
-			if a := tool.Annotations; a != nil {
-				annotations["readOnlyHint"], annotations["destructiveHint"] = a.ReadOnlyHint, a.DestructiveHint
-				annotations["idempotentHint"] = a.IdempotentHint
-			}
-			list = append(list, map[string]any{"name": id + "__" + tool.Name, "title": id + ": " + tool.Name,
-				"description": "The app " + view.Name + "'s (" + id + "): " + tool.Description,
-				"inputSchema": tool.Input, "annotations": annotations})
-		}
-	}
-	return list
+	return connectors.Tools
 }
 
-// callAppTool calls one app's tool through the launcher: its answer as text, and as structured content when it is an
-// object; a refusal in Skalet's words.
-func (s *Server) callAppTool(ctx context.Context, name string, args json.RawMessage) map[string]any {
-	parts := appTool.FindStringSubmatch(name)
-	if parts == nil {
-		return failed("No tool " + name + ": tools/list says which there are.")
+// callConnectorTool calls one connector's tool through the launcher: its result as the connector gave it; a refusal
+// in Skalet's words.
+func (s *Server) callConnectorTool(ctx context.Context, name string, args json.RawMessage) map[string]any {
+	if len(args) == 0 {
+		args = json.RawMessage("{}")
 	}
-	var answer json.RawMessage
-	if err := s.fetch(ctx, http.MethodPost, "/api/apps/"+parts[1]+"/tools/"+parts[2], args, &answer); err != nil {
-		if words, ok := errors.AsType[said](err); ok {
-			return failed(words.text)
-		}
-		return failed(name + " didn't work.")
+	if !json.Valid(args) {
+		return failed("Invalid connector arguments.")
 	}
-	var pretty bytes.Buffer
-	if json.Indent(&pretty, answer, "", "  ") != nil {
-		return failed(name + " didn't answer JSON.")
+	reply, err := s.asking(ctx, "/api/connector-tools", map[string]any{"name": name, "arguments": args})
+	if err != nil {
+		return failed(err.Error())
 	}
-	result := map[string]any{"content": []map[string]any{{"type": "text", "text": pretty.String()}}}
-	var object map[string]any
-	if json.Unmarshal(answer, &object) == nil && object != nil {
-		result["structuredContent"] = object
+	var result map[string]any
+	if json.Unmarshal(reply, &result) != nil || result == nil {
+		return failed(name + " didn't answer a tool's result.")
 	}
 	return result
 }

@@ -1,8 +1,8 @@
 // A whole state in chunks, as a newcomer puts it together: in order it completes, and one that can't complete, or
 // would grow past its limit, is dropped with its bytes.
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import fc from 'fast-check';
+import assert from '../testing/assert.ts';
+import { test } from '../testing/runner.ts';
+import fc from '../testing/vendor/fast-check.js';
 import { Reader, Writer } from './codec.ts';
 import { Assembler, TRANSFER_BYTES } from './transfer.ts';
 

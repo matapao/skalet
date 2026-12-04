@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/held-call.json",
+  "title": "A connector call an app's page holds for the person (POST /.skalet/host/held): kept, never sent, until approved",
+  "type": "object",
+  "properties": {
+    "tool": { "type": "string", "pattern": "^gw___[A-Za-z0-9_-]{1,59}$" },
+    "arguments": { "type": "object" },
+    "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },
+    "task": { "type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$" },
+    "key": {
+      "description": "The app's own name for the call: held again under the same key, it is the call already held.",
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._:-]{1,128}$"
+    }
+  },
+  "required": ["tool", "arguments"],
+  "additionalProperties": false
+}

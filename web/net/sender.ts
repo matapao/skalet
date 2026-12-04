@@ -1,6 +1,6 @@
 /**
- * The sending half of a connection. Messages go to the Spaces SDK's binary lane, which sends what one task sent as one
- * frame, reliable messages first. A message to yourself goes round through the loopback queue; before the space is
+ * The sending half of a connection. Messages go to the Spaces client's binary lane, which sends what one task sent as
+ * one frame, reliable messages first. A message to yourself goes round through the loopback queue; before the space is
  * joined, and with autoFlush off, messages wait here until flush().
  */
 import type { BinaryLane, BinaryTo } from '../spaces/index.ts';
@@ -17,7 +17,7 @@ interface Held {
   readonly unreliable: boolean;
 }
 
-/** The SDK's name for a destination. */
+/** The Spaces client's name for a destination. */
 function dest(to: number): BinaryTo {
   if (to === ALL) return 'all';
   if (to === LEADER) return 'leader';
@@ -29,7 +29,7 @@ export abstract class Sender extends Emitter<ConnectionEvents> {
   leaderId = 0;
   connected = false;
   maxMsg: number = LIMITS.message;
-  /** The SDK's binary lane, once in the space. */
+  /** The Spaces client's binary lane, once in the space. */
   protected bin: BinaryLane | null = null;
   /** stream() messages this side dropped, offline. */
   protected dropped = 0;
@@ -83,10 +83,10 @@ export abstract class Sender extends Emitter<ConnectionEvents> {
 
   #app(to: number, channel: number, data: Payload | undefined, unreliable: boolean): void {
     if (!Number.isInteger(channel) || channel < 0 || channel > MAX_CHANNEL) {
-      throw new RangeError('@skalet/net: a channel is 0 to ' + MAX_CHANNEL);
+      throw new RangeError('net.js: a channel is 0 to ' + MAX_CHANNEL);
     }
     if (!Number.isInteger(to) || to < 0 || to > 255) {
-      throw new RangeError('@skalet/net: to must be ALL, LEADER, RULES or a member');
+      throw new RangeError('net.js: to must be ALL, LEADER, RULES or a member');
     }
     let b: Uint8Array;
     if (typeof data === 'string') {
@@ -97,7 +97,7 @@ export abstract class Sender extends Emitter<ConnectionEvents> {
     } else b = toBytes(data);
     const self = this.id !== 0 && (to === this.id || (to === LEADER && this.id === this.leaderId));
     if (b.length > this.maxMsg && !self) {
-      throw new RangeError(`@skalet/net: a message of ${b.length} bytes is over the space's limit of ${this.maxMsg}`);
+      throw new RangeError(`net.js: a message of ${b.length} bytes is over the space's limit of ${this.maxMsg}`);
     }
     if (unreliable && b.length > LIMITS.unreliablePayload) unreliable = false;
     if (this.#loopback && (self || to === ALL)) this.#lb.push({ to, channel, bytes: b.slice(), unreliable });
@@ -105,7 +105,7 @@ export abstract class Sender extends Emitter<ConnectionEvents> {
       const bin = this.bin;
       if (unreliable && !this.connected) this.dropped++;
       else if (bin && this.#autoFlush && !this.#held.length) {
-        // The SDK copies the bytes into its frame: the caller's writer may be reused at once.
+        // The Spaces client copies the bytes into its frame: the caller's writer may be reused at once.
         if (unreliable) bin.stream(dest(to), channel, b);
         else bin.send(dest(to), channel, b);
       } else {

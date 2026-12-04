@@ -93,13 +93,12 @@ func Equal(a, b any) bool {
 	return a == b
 }
 
-// The limits of checking one value, each with its reason. The SDK's validator (sdk/src/schema.ts) counts the same way,
-// to the same limits.
+// The limits of checking one value, each with its reason.
 const (
-	// validationSteps bounds the schemas applied to a value and its parts, each one a step. A tool's input, within
-	// apps.ToolInputMax, holds at most about half a million values, each checked by a schema or a few; anyOf and oneOf
-	// within each other can multiply that without end, and a schema that needs more steps than this is one no input is
-	// held to.
+	// validationSteps bounds the schemas applied to a value and its parts, each one a step. A tool's input, within the
+	// megabyte a call may be, holds at most about half a million values, each checked by a schema or a few; anyOf and
+	// oneOf within each other can multiply that without end, and a schema that needs more steps than this is one no
+	// input is held to.
 	validationSteps = 1 << 22
 	// validationDepth bounds how deep schemas apply within each other at once: a reference, an option of anyOf or oneOf,
 	// a property's or an item's schema each one deeper. A tool's input nested a few hundred deep is no agent's, and the

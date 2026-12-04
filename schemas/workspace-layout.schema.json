@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/workspace-layout.json",
+  "type": "object",
+  "properties": {
+    "layout": { "type": "object" },
+    "pages": { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 4096 } },
+    "visible": { "type": "boolean" }
+  },
+  "required": ["layout", "pages", "visible"],
+  "additionalProperties": false
+}

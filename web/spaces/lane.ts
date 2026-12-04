@@ -63,7 +63,7 @@ class Batch {
   }
 }
 
-export interface Message {
+interface Message {
   readonly channel: number;
   readonly peer: number;
   readonly unreliable: boolean;

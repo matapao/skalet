@@ -1,13 +1,10 @@
-node_modules/
 *.log
 .DS_Store
 .env
 .env.*
-!.env.example
 *.tgz
-!test/fixtures/**/*.tgz
 
-# Built binaries; the web build in internal/webui/dist is committed (scripts/build.mjs --check holds it current).
+# Built binaries; the web build in internal/webui/dist is committed (go run ./cmd/skalet-build web --check holds it current).
 bin/
 /skalet
 /skalet.exe
@@ -17,18 +14,6 @@ bin/
 service.json
 auth.json
 /runtimes/
-
-# The desktop app's builds.
-desktop/dist/
-desktop/out/
-
-# The core's, the UI's and the SDK's builds, test builds and coverage.
-core/dist/
-core/coverage/
-ui/dist/
-ui/out/
-ui/coverage/
-sdk/dist/
 
 # Coding agents' own files: never part of the repository.
 .claude/

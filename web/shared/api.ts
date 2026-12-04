@@ -1,5 +1,7 @@
 // The pages' calls to their own Skalet: JSON both ways, and the error message Skalet sends on failure.
 
+import { ownerFetch } from './browser.ts';
+
 class ApiError extends Error {
   readonly status: number;
 
@@ -31,6 +33,6 @@ export function readAnswer(status: number, text: string): unknown {
 export async function api<T>(path: string, body?: unknown, method = body === undefined ? 'GET' : 'POST'): Promise<T> {
   const init: RequestInit = { method, headers: body === undefined ? {} : { 'content-type': 'application/json' } };
   if (body !== undefined) init.body = JSON.stringify(body);
-  const response = await fetch(path, init);
+  const response = await ownerFetch(path, init);
   return readAnswer(response.status, await response.text()) as T;
 }

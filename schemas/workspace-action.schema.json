@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/workspace-action.json",
+  "type": "object",
+  "properties": {
+    "scope": {
+      "type": "string"
+    },
+    "do": {
+      "type": "string"
+    },
+    "legacy": {
+      "type": "object"
+    },
+    "setup": {
+      "pattern": "^w[1-9][0-9]{0,2}$",
+      "type": "string"
+    },
+    "pane": {
+      "pattern": "^p[1-9][0-9]{0,5}$",
+      "type": "string"
+    },
+    "split": {
+      "pattern": "^s[1-9][0-9]{0,5}$",
+      "type": "string"
+    },
+    "url": {
+      "type": "string",
+      "maxLength": 4096
+    },
+    "origin": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "maxLength": 4096
+        }
+      ]
+    },
+    "view": {
+      "type": "string",
+      "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$"
+    },
+    "side": {
+      "enum": ["up", "down", "left", "right"]
+    },
+    "ratio": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "exclusiveMaximum": 1
+    },
+    "kind": {
+      "enum": ["single", "multi"]
+    },
+    "to": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 8
+    },
+    "by": {
+      "enum": [-1, 1]
+    },
+    "at": {
+      "enum": ["top", "bottom"]
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "start": {
+      "type": "string",
+      "pattern": "^(last|w[1-9][0-9]{0,2})$"
+    }
+  },
+  "required": ["scope", "do"],
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": {
+        "scope": {
+          "const": "workspace"
+        },
+        "do": {
+          "enum": ["boot", "sync"]
+        }
+      }
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "setup"
+        },
+        "do": {
+          "enum": ["show", "remove"]
+        }
+      },
+      "required": ["setup"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "setup"
+        },
+        "do": {
+          "enum": ["move"]
+        }
+      },
+      "required": ["setup", "to"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "setup"
+        },
+        "do": {
+          "enum": ["rename"]
+        }
+      },
+      "required": ["setup", "name"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "setup"
+        },
+        "do": {
+          "enum": ["step"]
+        }
+      },
+      "required": ["by"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "setup"
+        },
+        "do": {
+          "enum": ["start"]
+        }
+      },
+      "required": ["start"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "setup"
+        },
+        "do": {
+          "enum": ["bar"]
+        }
+      },
+      "required": ["at"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "setup"
+        },
+        "do": {
+          "enum": ["add"]
+        }
+      },
+      "required": ["kind"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "page"
+        },
+        "do": {
+          "enum": ["home"]
+        }
+      }
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "page"
+        },
+        "do": {
+          "enum": ["open"]
+        }
+      },
+      "required": ["url"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "page"
+        },
+        "do": {
+          "enum": ["close"]
+        }
+      },
+      "required": ["origin"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["place"]
+        }
+      },
+      "required": ["pane", "url"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["keep"]
+        }
+      },
+      "required": ["url"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["keep-view"]
+        }
+      },
+      "required": ["pane", "view"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["unkeep", "focus"]
+        }
+      },
+      "required": ["pane"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["close"]
+        }
+      }
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["split"]
+        }
+      },
+      "required": ["origin", "side"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["even"]
+        }
+      },
+      "required": ["split"]
+    },
+    {
+      "properties": {
+        "scope": {
+          "const": "tile"
+        },
+        "do": {
+          "enum": ["resize"]
+        }
+      },
+      "required": ["split", "ratio"]
+    }
+  ]
+}

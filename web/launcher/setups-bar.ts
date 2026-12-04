@@ -1,15 +1,15 @@
-// The desktop app's window setups in the launcher's bar (desktop.ts; setups.ts): a quiet dot for each, the one shown
+// The workspace's window setups in the launcher's bar (workspace-pages.ts; setups.ts): a quiet dot for each, the one shown
 // filled, and its name beside them. A dot shows its setup; the name opens Setups, the launcher's own dialog, where each
 // is renamed, moved up or down, or removed (but the last), and new ones are added, single or multi. Switching is also
-// a swipe, Cmd/Ctrl+Shift+[ and ], and Cmd/Ctrl and a setup's number, in the shell (desktop/src/view-menu.ts).
+// a swipe, Cmd/Ctrl+Shift+[ and ], and Cmd/Ctrl and a setup's number (browser-layout.ts).
 import { el } from '../shared/dom.ts';
 import { canAdd, moveBy, NO_SETUPS, type SetupAction, type SetupsView } from './setups.ts';
 
 const KIND_NAMES = { single: 'One app at a time', multi: 'Apps side by side' } as const;
-/** The key a setup's number goes with: Cmd on a Mac, Ctrl elsewhere, as the View menu has it. */
+/** The key a setup's number goes with: Cmd on a Mac, Ctrl elsewhere (browser-layout.ts). */
 const KEY = /Mac/.test(navigator.userAgent) ? '⌘' : 'Ctrl+';
 
-export type SetupsBar = {
+type SetupsBar = {
   /** The dots and the name, to sit in the bar. */
   element: HTMLElement;
   draw(setups: SetupsView): void;
@@ -36,6 +36,16 @@ export function setupsBar(ask: (action: SetupAction) => void): SetupsBar {
       el('div', { class: 'row' }, addSingle, addMulti),
     ),
   );
+  const position = el(
+    'select',
+    { 'aria-label': 'Open app bar' },
+    el('option', { value: 'top' }, 'Top bar'),
+    el('option', { value: 'bottom' }, 'Bottom dock'),
+  );
+  const startup = el('select', { 'aria-label': 'Setup at startup' });
+  position.onchange = () => ask({ do: 'bar', at: position.value === 'bottom' ? 'bottom' : 'top' });
+  startup.onchange = () => ask({ do: 'start', start: startup.value });
+  dialog.append(el('label', {}, 'Open apps ', position), el('label', {}, 'At startup ', startup));
   document.body.append(dialog);
   addSingle.addEventListener('click', () => ask({ do: 'add', kind: 'single' }));
   addMulti.addEventListener('click', () => ask({ do: 'add', kind: 'multi' }));
@@ -90,6 +100,12 @@ export function setupsBar(ask: (action: SetupAction) => void): SetupsBar {
         return dot;
       }),
     );
+    position.value = setups.bar;
+    startup.replaceChildren(
+      el('option', { value: 'last' }, 'Last setup'),
+      ...setups.list.map((s) => el('option', { value: s.id }, s.name)),
+    );
+    startup.value = setups.start;
     name.textContent = setups.list.find((setup) => setup.id === setups.current)?.name ?? '';
     // A row being typed in keeps its text: the list is drawn again only when nothing in it has the focus.
     if (!rows.contains(document.activeElement)) rows.replaceChildren(...setups.list.map(row));

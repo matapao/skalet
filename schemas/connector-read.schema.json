@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-read.json",
+  "title": "A read of one of an MCP connection's resources (resources/read), by a page or the owner: the connection's id, the resource's address as its server gave it, the revision its caller saw, and an answer to the server's question as a call carries one",
+  "type": "object",
+  "properties": {
+    "connection": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9-]{0,23}$"
+    },
+    "uri": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8192
+    },
+    "revision": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,96}$"
+    },
+    "ask": {
+      "type": "boolean"
+    },
+    "requestState": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{16,128}$"
+    },
+    "inputResponses": {
+      "type": "object",
+      "properties": {
+        "elicitation": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "elicitation"
+      ],
+      "additionalProperties": false
+    }
+  },
+  "required": [
+    "connection",
+    "uri"
+  ],
+  "additionalProperties": false
+}

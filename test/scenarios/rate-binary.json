@@ -1,6 +1,6 @@
 {
   "about": "The binary lane's own budget: 241 binary frames in a second close the connection with 1008.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": null, "binary": true },
   "steps": [
     { "join": "a", "name": "A", "lane": "bin" },

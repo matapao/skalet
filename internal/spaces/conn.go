@@ -20,7 +20,6 @@ type Conn interface {
 // Close codes Spaces sends.
 const (
 	CloseLeft     = 1000
-	CloseStopping = 1001
 	ClosePolicy   = 1008
 	CloseReplaced = 4001 // the member connected again elsewhere
 	CloseClosed   = 4002 // the space closed

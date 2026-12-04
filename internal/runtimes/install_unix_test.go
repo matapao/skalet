@@ -81,7 +81,7 @@ func TestAnInstallRunsTheMakersInstallerAndFindsWhatItPut(t *testing.T) {
 	// terminal would.
 	h, bin := missing(t, `env > "$HOME/env.txt"; printf 'Installing\n 40%%\r100%%\n'; mkdir -p "$HOME/.local/bin"; cp "$HOME/claude.fake" "$HOME/.local/bin/claude"; echo "Claude Code installed."`)
 	home := filepath.Dir(filepath.Dir(bin))
-	write(t, filepath.Join(home, "claude.fake"), fakeClaude)
+	vendorFixture(t, filepath.Join(home, "claude.fake"))
 	kinds := noted(h)
 	if status := h.Status(context.Background(), ClaudeCode); status.Program != nil || !status.Installable ||
 		status.Maker != "Anthropic" || status.InstallRun != nil {

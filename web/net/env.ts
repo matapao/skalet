@@ -1,8 +1,8 @@
 /**
- * The parts of the JavaScript environment @skalet/net uses itself, looked up at run time: the page's address (for
+ * The parts of the JavaScript environment net.js uses itself, looked up at run time: the page's address (for
  * ?net=), its document (the overlay, hidden pages), animation frames, timers and the monotonic clock. The same code
- * runs in browsers, workers and Node 24, so it depends on neither the DOM nor Node type declarations. The connection
- * itself is the Spaces SDK's.
+ * runs in pages and workers, so it looks each one up rather than assume it. The connection itself is the Spaces
+ * client's.
  */
 
 interface Listenable {

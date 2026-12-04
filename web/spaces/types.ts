@@ -1,5 +1,6 @@
-// The SDK's public types: a space and its members, the events it emits, its binary lane, and what join() and open()
-// take and give. A space is the same object whether it is on the network, local to the page, or bridged from a parent.
+// The Spaces client's public types: a space and its members, the events it emits, its binary lane, and what join()
+// and open() take and give. A space is the same object whether it is on the network, local to the page, or bridged
+// from a parent.
 import type { WebSocketConstructor } from './env.ts';
 
 /** A JSON value, as it travels. */
@@ -177,7 +178,7 @@ export interface Space {
    */
   handover(): Promise<Handover>;
   /**
-   * A one-time proof that this page is this member (proof.v1), for the app's own service, which asks Skalet whose it is
+   * A one-time proof that this page is this member (proof.v1), for the app's own server, which asks Skalet whose it is
    * (space.member on the local socket). It holds for a minute. Not for a framed page or a local space.
    */
   proof(): Promise<string>;
@@ -214,7 +215,7 @@ export interface JoinOptions {
   readonly rules?: null | 'shared-state-v1';
   /** A local space's shared-state-v1 bound on each value, in UTF-16 units. Default 4096, at most 65536. */
   readonly stateChars?: number;
-  /** A WebSocket class to connect with instead of the page's own, such as @skalet/net's network simulator. */
+  /** A WebSocket class to connect with instead of the page's own, such as net.js's network simulator. */
   readonly WebSocket?: WebSocketConstructor;
 }
 
@@ -224,7 +225,7 @@ export interface OpenOptions {
   /** The listener the space is for: its fronts may join it. */
   readonly listener: string;
   readonly members?: { readonly participants?: number; readonly observers?: number };
-  /** Also give the space a four-character code, which Skalet picks. (An app's service may choose it instead.) */
+  /** Also give the space a four-character code, which Skalet picks. (An app's own server may choose it instead.) */
   readonly code?: boolean;
   /** Let members use the binary lane. */
   readonly binary?: boolean;

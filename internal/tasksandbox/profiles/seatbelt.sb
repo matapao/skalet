@@ -1,0 +1,26 @@
+(version 1)
+(deny default)
+(import "dyld-support.sb")
+; What any program of a runtime needs to start: a session's on an endpoint's model (task.sb) and the runtime's errands
+; (own.sb, callback.sb).
+; The kernel enforces the same policy for the first executable and every descendant.
+(allow process-fork process-exec)
+(allow signal (target self) (target same-sandbox))
+; Other processes stay out of sight: (deny default) alone left another process's details and the whole process list
+; readable here (macOS 26.5). A task still sees itself and what it started in its own sandbox.
+(deny process-info*)
+(allow process-info* (target self) (target same-sandbox))
+(allow file-read* file-map-executable (literal (param "PROGRAM"))
+    (subpath "/System/Library") (subpath "/usr/lib") (subpath "/bin") (subpath "/usr/bin"))
+; A program finds its own place, and the system's links, by the folders on their way, never what else they hold.
+(allow file-read-metadata (path-ancestors (param "PROGRAM")))
+(allow file-read-metadata (literal "/") (literal "/System") (literal "/usr") (literal "/dev")
+    (literal "/etc") (literal "/var") (literal "/tmp") (literal "/private") (literal "/Library"))
+; Claude Code's JavaScript engine reads the system's Unicode data and time zones; both ask who they run as.
+(allow file-read* (subpath "/usr/share/icu") (subpath "/private/var/db/timezone"))
+(allow mach-lookup (global-name "com.apple.system.opendirectoryd.libinfo"))
+(allow file-read* file-write-data (literal "/dev/null"))
+(allow file-read* (literal "/dev/urandom") (literal "/dev/random"))
+(allow sysctl-read (sysctl-name-prefix "hw.") (sysctl-name "kern.ostype")
+    (sysctl-name "kern.osrelease") (sysctl-name "kern.osversion") (sysctl-name "kern.osproductversion")
+    (sysctl-name "kern.boottime") (sysctl-name "kern.usrstack64") (sysctl-name "kern.version") (sysctl-name "kern.hostname"))

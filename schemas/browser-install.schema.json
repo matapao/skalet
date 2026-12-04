@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/browser-install.json",
+  "title": "A browser preparing its installed app's pairing, or the installed app pairing: POST /api/browser/install/prepare or /api/browser/install/redeem on the launcher",
+  "type": "object",
+  "properties": {
+    "selector": { "type": "string", "maxLength": 128, "description": "the pairing a browser prepared before, or an empty one" }
+  },
+  "required": ["selector"],
+  "additionalProperties": false
+}

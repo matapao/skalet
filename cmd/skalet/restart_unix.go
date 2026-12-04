@@ -8,7 +8,7 @@ import (
 )
 
 // restartSelf starts Skalet again from its own program, in this process: the same PID, so launchd, systemd and the
-// desktop app that started it keep it as theirs, and the same arguments and environment. Every file Skalet opened
+// process supervisor keep tracking it, and the same arguments and environment. Every file Skalet opened
 // closes on exec, the data folder's claim with them.
 func restartSelf() error {
 	program, err := os.Executable()

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/discovery.json",
   "title": "GET /.well-known/skalet",
-  "description": "What a Skalet says it is: its version and its name. The npm package skalet's findSkalet() reads it.",
+  "description": "What a Skalet says it is, on every front: its version and its name.",
   "type": "object",
   "properties": {
     "skalet": { "$ref": "#/$defs/version" },

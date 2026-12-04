@@ -1,4 +1,4 @@
-// Shared notes: a list everyone in a space adds to, with the Spaces SDK every front serves at /.skalet/spaces.js.
+// Shared notes: a list everyone in a space adds to, with the Spaces client every front serves at /.skalet/spaces.js.
 // The owner's page opens a space for guests and shows its link and code; a guest's page joins from the link. Each
 // participant's value in shared-state-v1 is its own notes, { notes: [...] }, and the page shows everyone's, by
 // member, in the order they joined. Without a space the page has one of its own, and the notes stay in it. (The

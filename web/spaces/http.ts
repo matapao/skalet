@@ -52,6 +52,16 @@ async function call(url: string, init: Request): Promise<unknown> {
   return value;
 }
 
+/** The secret the launcher's frame keeps for this tab on an owner front, which Skalet asks for with what a page there
+ *  changes (as the page SDK sends it); a guest's page has none. It goes to the page's own front only. */
+function frameSecret(): string | null {
+  try {
+    return env.storage()?.getItem('skalet-frame') ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export async function open(options: OpenOptions): Promise<Opened> {
   if (!record(options) || typeof options.listener !== 'string' || !options.listener) {
     throw new TypeError('Spaces: open() needs the listener the space is for.');
@@ -66,15 +76,17 @@ export async function open(options: OpenOptions): Promise<Opened> {
     ...(o.binary !== undefined ? { binary: o.binary } : {}),
     ...(o.graceSeconds !== undefined ? { graceSeconds: o.graceSeconds } : {}),
   };
+  const url = httpUrl(PATH, env.location()?.href ?? ''),
+    frame = url.startsWith('/') ? frameSecret() : null;
   const r = record(
-    await call(httpUrl(PATH, env.location()?.href ?? ''), {
+    await call(url, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...(frame ? { 'x-skalet-frame': frame } : {}) },
       body: JSON.stringify(body),
     }),
   );
   if (!r || typeof r.space !== 'string' || !SPACE_ID.test(r.space) || typeof r.link !== 'string') {
-    throw new SpaceError('protocol', 'Spaces: Skalet sent an answer this SDK cannot read.');
+    throw new SpaceError('protocol', 'Spaces: Skalet sent an answer this client cannot read.');
   }
   return { space: r.space, link: r.link, ...(typeof r.code === 'string' ? { code: r.code } : {}) };
 }
@@ -91,7 +103,7 @@ export async function info(options: { readonly link?: string } = {}): Promise<Sp
     }),
   );
   if (!r || typeof r.space !== 'string') {
-    throw new SpaceError('protocol', 'Spaces: Skalet sent an answer this SDK cannot read.');
+    throw new SpaceError('protocol', 'Spaces: Skalet sent an answer this client cannot read.');
   }
   return {
     space: r.space,

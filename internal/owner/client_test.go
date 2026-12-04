@@ -171,11 +171,11 @@ func TestAProofServesOnlyItsNonceAndPort(t *testing.T) {
 	}
 }
 
-// proofVector is the proof both implementations give (this and the desktop app's service.ts), as openssl computes it:
+// proofVector is the proof the client and server share, as openssl computes it:
 // HMAC-SHA256 keyed by SHA-256("the-token"), of "skalet owner proof", NUL, the nonce, NUL, "4100".
 const proofVector = "32da960fb619b4ea75e06eca43fa3a56a0352f5ec8227ac946d53cd4fd5e46bc"
 
-func TestAProofIsTheOneTheDesktopAppChecks(t *testing.T) {
+func TestAProofIsTheOneTheClientChecks(t *testing.T) {
 	gate, err := NewGate(HashOf("the-token"))
 	if err != nil {
 		t.Fatal(err)

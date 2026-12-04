@@ -20,8 +20,7 @@ import (
 
 // Package ws is a WebSocket (RFC 6455) on the standard library: no extensions and no compression (it costs a small
 // board CPU for small, frequent messages), text and binary messages, ping and pong, the close handshake, and
-// subprotocol negotiation. Accept is the server's side; Dial, a small client for tests and for one Skalet reaching
-// another.
+// subprotocol negotiation. Accept is the server's side; Dial, a small client for tests.
 
 const (
 	opContinuation = 0x0
@@ -33,23 +32,20 @@ const (
 
 	// Close codes.
 	CloseNormal      = 1000
-	CloseGoingAway   = 1001
 	closeProtocol    = 1002
 	CloseUnsupported = 1003
 	closeNoStatus    = 1005 // a close frame without a code; never sent
 	CloseInvalidData = 1007
-	ClosePolicy      = 1008
 	CloseTooBig      = 1009
 
-	websocketGUID      = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+	websocketGUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+	// closeHandshakeWait bounds a close: how long it waits to send its frame and for the peer's answer, which a peer
+	// still there sends at once, before the connection is dropped all the same.
 	closeHandshakeWait = 5 * time.Second
 )
 
-// The message kinds Read returns.
-const (
-	Text   = opText
-	Binary = opBinary
-)
+// Binary is the kind Read returns for a binary message; a text message's is the other kind it returns.
+const Binary = opBinary
 
 var errClosed = errors.New("websocket closed")
 
@@ -90,14 +86,11 @@ func newConn(conn net.Conn, reader *bufio.Reader, readLimit int64, protocol stri
 }
 
 // PeerCloseCode is the code of the close frame the peer sent: 1005 if it gave
-// none, 0 if it sent no close frame.
+// none, 0 if it sent no close frame. Tests read it of the client Dial opens.
 func (c *Conn) PeerCloseCode() int { return int(c.peerCode.Load()) }
 
 // ErrHandshake is a request that is not a WebSocket opening handshake.
 var ErrHandshake = errors.New("invalid WebSocket handshake")
-
-// ErrNoProtocol means the client offered none of the subprotocols the server speaks.
-var ErrNoProtocol = errors.New("none of the offered subprotocols")
 
 // Offered are the subprotocols a client lists, in its order of preference.
 func Offered(r *http.Request) []string {

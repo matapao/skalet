@@ -322,15 +322,6 @@ func (s *Store) Remove(id string) error {
 	return s.setKey(id, "")
 }
 
-// App is what an app's runtimes may use, by runtime id.
-func (s *Store) App(id string) map[string]RuntimeChoice {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	choices := map[string]RuntimeChoice{}
-	maps.Copy(choices, s.state.Apps[id])
-	return choices
-}
-
 // appUpdate is the body that sets an app's choices (schemas/inference-app.schema.json).
 type appUpdate struct {
 	Runtimes map[string]struct {

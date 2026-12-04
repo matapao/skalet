@@ -5,6 +5,7 @@
 // pops out into a window of its own (/?sidebar), beside the apps.
 import { api } from '../shared/api.ts';
 import { byId, el, showError } from '../shared/dom.ts';
+import { viewWindow } from './view-window.ts';
 import { runTurn } from './assistant.ts';
 import { composerTools, RULES, type Choice } from './composer-tools.ts';
 import type { LauncherPart, Status } from './parts.ts';
@@ -12,7 +13,7 @@ import { mountWorkspace, type WorkspaceMessage } from './workspace.ts';
 
 type Entry = { at: string; kind: string; text: string };
 type Session = { id: string; title: string; updated: string; entries: Entry[] };
-type Answer = { reply: string; open?: string };
+type Answer = { open?: string };
 type App = { name: string };
 
 /** The thread the sidebar opens on: Skalet's own. */
@@ -34,6 +35,7 @@ function roundButton(label: string, text: string) {
 /** Wires the sidebar's button, or, alone, shows the sidebar as its window's whole page. changed runs after a request
  *  that may have changed the apps. */
 export function sidebar(changed: () => void, parts: LauncherPart[] = [], alone = false) {
+  const showView = viewWindow();
   const button = byId('sidebar-button');
   const panel = byId('sidebar');
   // The app each answer opened, by the answer, for its link.
@@ -52,7 +54,7 @@ export function sidebar(changed: () => void, parts: LauncherPart[] = [], alone =
       }
       const answer = await api<Answer>('/api/ask', { text: draft.trim() });
       workspace.setDraft('');
-      if (answer.open) window.open(answer.open, '_blank', 'noopener');
+      if (answer.open) document.dispatchEvent(new CustomEvent('skalet:open-app', { detail: answer.open }));
       const sessions = await show(SKALET);
       const reply = sessions.find((one) => one.id === SKALET)?.entries.findLast((item) => item.kind === 'reply');
       if (answer.open && reply) {
@@ -72,9 +74,8 @@ export function sidebar(changed: () => void, parts: LauncherPart[] = [], alone =
     const { sessions } = await api<{ sessions: Session[] }>('/api/sessions');
     const before = (sessions.find((one) => one.id === SKALET)?.entries ?? []).map(message);
     const sent: WorkspaceMessage = { id: 'sent', role: 'user', text };
-    const notes: WorkspaceMessage[] = [];
     let reply: WorkspaceMessage = { id: 'reply', role: 'assistant', text: '…' };
-    const draw = () => workspace.setMessages([...before, sent, ...notes, reply]);
+    const draw = () => workspace.setMessages([...before, sent, reply]);
     draw();
     const kept = 'skalet.sidebar.session.' + choice.runtime;
     const session = localStorage.getItem(kept);
@@ -92,13 +93,10 @@ export function sidebar(changed: () => void, parts: LauncherPart[] = [], alone =
           reply = { ...reply, text: said };
           draw();
         },
-        tool: ({ tool, summary }) => {
-          notes.push({ id: 'tool' + notes.length, role: 'note', text: summary || tool });
-          draw();
-        },
+        view: showView,
         open: (url) => {
           openedNow = url;
-          window.open(url, '_blank', 'noopener');
+          document.dispatchEvent(new CustomEvent('skalet:open-app', { detail: url }));
         },
         session: (id) => localStorage.setItem(kept, id),
       },

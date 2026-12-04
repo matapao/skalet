@@ -46,7 +46,7 @@ func ask(l *Launcher, method, path, token string) *httptest.ResponseRecorder {
 
 func TestTheLauncherOfSkaletsOwnUserAsksForTheOwnersToken(t *testing.T) {
 	l, token := gated(t)
-	for _, path := range []string{"/", "/api/settings", "/launcher/main.js"} {
+	for _, path := range []string{"/api/settings", "/api/apps", "/api/connectors"} {
 		if w := ask(l, http.MethodGet, path, ""); w.Code != http.StatusUnauthorized || w.Body.Len() != 0 {
 			t.Fatalf("%s without the token: %d %q", path, w.Code, w.Body.String())
 		}
@@ -57,7 +57,7 @@ func TestTheLauncherOfSkaletsOwnUserAsksForTheOwnersToken(t *testing.T) {
 	if w := ask(l, http.MethodGet, "/api/settings", token); w.Code != http.StatusOK {
 		t.Fatalf("the settings with the token: %d %s", w.Code, w.Body.String())
 	}
-	for _, path := range []string{"/api/health", "/.well-known/skalet"} {
+	for _, path := range []string{"/", "/launcher/manifest.webmanifest", "/api/health", "/.well-known/skalet"} {
 		if w := ask(l, http.MethodGet, path, ""); w.Code != http.StatusOK {
 			t.Fatalf("%s, which holds nothing of the owner's: %d", path, w.Code)
 		}
@@ -109,5 +109,14 @@ func TestTheLauncherOfSkaletsOwnUserProvesItHoldsTheHashBeforeAnyoneSendsTheToke
 		if w := ask(l, http.MethodGet, owner.ProofPath+"?nonce="+bad, ""); w.Code != http.StatusBadRequest {
 			t.Fatalf("a nonce that isn't one, %q: %d", bad, w.Code)
 		}
+	}
+}
+
+func TestViewHostContainsOnlyItsFixedRenderer(t *testing.T) {
+	l, token := gated(t)
+	response := ask(l, http.MethodGet, "/.skalet/view-host", token)
+	policy := response.Header().Get("Content-Security-Policy")
+	if response.Code != http.StatusOK || !strings.Contains(policy, "frame-src data:") || !strings.Contains(policy, "connect-src 'none'") || !strings.Contains(policy, "script-src 'sha256-") || !strings.Contains(response.Body.String(), `<iframe sandbox="allow-scripts"`) {
+		t.Fatalf("view host: %d %s", response.Code, policy)
 	}
 }

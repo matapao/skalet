@@ -9,7 +9,7 @@ import (
 )
 
 // Person is who runs skalet system install: the person whose account folder gets the owner's token, which their
-// desktop app, their skalet command and their skalet mcp send to Skalet's service (internal/owner).
+// CLI and their skalet mcp send to Skalet's service (internal/owner).
 type Person struct {
 	Name string
 	// UID and GID own the token and its folder on Unix; empty on Windows, where the installing person writes their own.
@@ -18,9 +18,6 @@ type Person struct {
 	// account folder in it, as internal/paths finds it for them.
 	Home, Account string
 }
-
-// Token is the owner's token file in the person's account folder.
-func (p Person) Token() string { return join(p.Account, owner.TokenFile) }
 
 // placed is a file in the person's account folder, or the folder itself (""), placed from their home.
 func (p Person) placed(name string) Placed {
@@ -53,7 +50,7 @@ func ownerHash(l Layout, skalet Owner) Placed {
 }
 
 // Asked is who install or uninstall was told the owner is: --owner, by login name, and on Windows --owner-local, that
-// person's LOCALAPPDATA. The desktop app says both, so the token goes to the person who asked for Skalet, whoever
+// person's LOCALAPPDATA. A caller can supply both, so the token goes to the person who asked for Skalet, whoever
 // typed an administrator's password for it: macOS's Installer runs its script as root, and Windows' elevation may be
 // another account's.
 type Asked struct{ Name, Local string }

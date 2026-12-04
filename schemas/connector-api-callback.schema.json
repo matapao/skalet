@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-api-callback.json",
+  "title": "The query a provider sends the owner's browser back with, once they signed a connection in (an api connector's or an MCP server's) or declined: each parameter once",
+  "type": "object",
+  "properties": {
+    "state": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,256}$" },
+    "code": { "type": "string", "minLength": 1, "maxLength": 4096, "pattern": "^[!-~]+$" },
+    "error": { "type": "string", "maxLength": 256 },
+    "error_description": { "type": "string", "maxLength": 2048 },
+    "error_uri": { "type": "string", "maxLength": 2048 },
+    "iss": { "type": "string", "maxLength": 2048 }
+  },
+  "additionalProperties": { "type": "string", "maxLength": 4096 },
+  "maxProperties": 24,
+  "required": ["state"]
+}

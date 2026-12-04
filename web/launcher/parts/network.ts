@@ -1,34 +1,29 @@
-// The network part in the launcher: its switch and the door's address in the settings, its words in Skalet's thread,
-// and an app's guests' address in its menu. Only the full variant's entry carries it.
-import { el } from '../../shared/dom.ts';
-import { group, toggle } from '../controls.ts';
-import type { LauncherPart, Status } from '../parts.ts';
-
-const doorOf = (status: Status) => (typeof status.door === 'string' ? status.door : null);
-
-function doorLine(status: Status) {
-  const door = doorOf(status);
-  return door
-    ? el('p', { class: 'muted' }, 'Guests open ', el('a', { href: door, target: '_blank', rel: 'noopener' }, door), '.')
-    : el('p', { class: 'muted' }, 'Only this device reaches Skalet.');
-}
-
-/** The part; its section keeps the door's line, which a save draws again. */
+import { showError } from '../../shared/dom.ts';
+import type { LauncherPart } from '../parts.ts';
 export function network(): LauncherPart {
-  let line: HTMLElement | null = null;
   return {
-    settings: ({ status, save }) => {
-      line = doorLine(status);
-      return group(
-        'This network',
-        toggle('lan', 'Let devices on this network open guest apps', status.lan === true, (lan) => save({ lan })),
-        line,
-      );
-    },
-    saved: (status) => {
-      const next = doorLine(status);
-      line?.replaceWith(next);
-      line = next;
+    settings: (panel, save) => {
+      const input = panel.querySelector<HTMLInputElement>('#lan')!;
+      const guests = panel.querySelector<HTMLElement>('[data-guests]')!;
+      const local = panel.querySelector<HTMLElement>('[data-local]')!;
+      input.onchange = async () => {
+        input.disabled = true;
+        try {
+          const status = await save({ lan: input.checked });
+          const door = typeof status.door === 'string' ? status.door : '';
+          input.checked = status.lan === true;
+          guests.hidden = !door;
+          local.hidden = !!door;
+          const link = guests.querySelector('a')!;
+          link.href = door;
+          link.textContent = door;
+        } catch (err) {
+          input.checked = !input.checked;
+          showError(err);
+        } finally {
+          input.disabled = false;
+        }
+      };
     },
     asks: (status) => [status.lan === true ? 'Keep guests out' : 'Let guests in'],
     appActions: (app) =>

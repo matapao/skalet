@@ -1,8 +1,8 @@
 // The binary lane over the test server: routing to everyone else, the leader, one member or the rules, each message
 // tagged with its sender; one frame per task, reliable messages first, cut past 64 KiB; an away member's reliable
 // queue and its missed unreliable messages; drops behind a backlog; and order across both lanes.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { spaces, type Space } from './index.ts';
 import { SpacesServer } from './testing/server.ts';
 import { binaries, newest, until, wait } from './testing/util.ts';

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"sync"
@@ -23,11 +24,22 @@ const statusTime = 3 * time.Second
 // Options are what the runtimes' drivers need of Skalet.
 type Options struct {
 	Account paths.Account
-	// Node runs npm's wrapper of a runtime's program, a .js file: the Node apps run on, its program and its variables.
-	Node func(ctx context.Context) (program string, env []string, ok bool)
 	// Note records what happened, for the launcher's sessions: kind is signed-in, sign-in-failed, installed or
 	// install-failed.
 	Note func(kind, text string)
+	// Sandbox, where Skalet runs as its own user, is the task runner's (internal/tasksandbox): every program of a
+	// runtime Skalet starts there (its version, its sign-in's status, its sign-in) runs in it, in the runtime's own
+	// folder, and installers, which run outside any sandbox, aren't offered. Without one, Skalet runs them as the
+	// person's own programs.
+	Sandbox Sandbox
+}
+
+// Sandbox starts a runtime's programs confined to the runtime's own folder.
+type Sandbox interface {
+	// Program is the program a runtime's place names, as the sandbox would run it, or why it won't.
+	Program(candidate string) (string, error)
+	// Errand is a runtime's program with args, confined to its folder, not yet started.
+	Errand(ctx context.Context, runtime, program, folder string, args []string) (*exec.Cmd, error)
 }
 
 // Runtimes are the drivers at work: the statuses checked, the sign-ins and the installs under way.
@@ -129,7 +141,7 @@ func (h *Runtimes) forget(d *Driver) {
 // check finds a runtime's program, asks its version, and asks it whether the owner is signed in.
 func (h *Runtimes) check(ctx context.Context, d *Driver) Status {
 	status := Status{ID: d.ID, Name: d.Name, Install: d.Install, Maker: d.installer.maker,
-		Installable: installable(runtime.GOOS), Elsewhere: d.elsewhere != nil}
+		Installable: installable(runtime.GOOS) && h.o.Sandbox == nil, Elsewhere: d.elsewhere != nil}
 	problem := func(text string) Status {
 		status.Problem = &text
 		return status
@@ -143,6 +155,11 @@ func (h *Runtimes) check(ctx context.Context, d *Driver) Status {
 		return problem(d.Name + " isn't on this device.")
 	}
 	status.Program, status.Chosen = &program, chosen
+	if h.o.Sandbox != nil {
+		if _, err := h.o.Sandbox.Program(program); err != nil {
+			return problem(err.Error() + ".")
+		}
+	}
 	version, err := h.version(ctx, d, program, folder)
 	if err != nil {
 		return problem(err.Error() + ".")
@@ -163,6 +180,15 @@ func (h *Runtimes) version(ctx context.Context, d *Driver, program, folder strin
 	return string(bytes.TrimSpace(first)), nil
 }
 
+// Folder is a runtime's own folder in the account folder, ready as it needs it: where it keeps its own sign-in.
+func (h *Runtimes) Folder(id string) (string, error) {
+	d := Find(id)
+	if d == nil {
+		return "", fmt.Errorf("unknown runtime %q", id)
+	}
+	return h.prepare(d)
+}
+
 // prepare makes a runtime's folder in the account folder, private to this user, as the runtime needs it.
 func (h *Runtimes) prepare(d *Driver) (string, error) {
 	folder := d.folder(h.o.Account)
@@ -172,28 +198,7 @@ func (h *Runtimes) prepare(d *Driver) (string, error) {
 	return folder, d.ready(folder)
 }
 
-// HandOver is what an app's service gets of the runtimes its manifest asks for: each one's folder and, once found,
-// its program. An app that asks for none gets nothing of them.
-func (h *Runtimes) HandOver(ids []string) map[string]string {
-	env := map[string]string{}
-	for _, id := range ids {
-		d := Find(id)
-		if d == nil {
-			continue
-		}
-		folder, err := h.prepare(d)
-		if err != nil {
-			continue // never a folder that isn't private
-		}
-		env[d.folderVar] = folder
-		if program, _ := h.find(d); program != "" {
-			env[d.pathVar] = program
-		}
-	}
-	return env
-}
-
-// chosen is where the owner showed Skalet a driver's program, kept by its full path, as the core's chosenPrograms.
+// chosen is where the owner showed Skalet a driver's program, kept by its full path.
 func (h *Runtimes) chosen(d *Driver) string {
 	data, err := os.ReadFile(h.o.Account.Programs())
 	if err != nil {
@@ -223,6 +228,15 @@ func (h *Runtimes) Choose(ctx context.Context, d *Driver, program string) (Statu
 			return Status{}, web.Fail(http.StatusBadRequest, err.Error()+".")
 		}
 	}
+	if err := h.saveChoice(d, program); err != nil {
+		return Status{}, err
+	}
+	return h.Status(ctx, d), nil
+}
+
+func (h *Runtimes) saveChoice(d *Driver, program string) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
 	programs := map[string]string{}
 	if data, err := os.ReadFile(h.o.Account.Programs()); err == nil {
 		_ = json.Unmarshal(data, &programs)
@@ -233,10 +247,10 @@ func (h *Runtimes) Choose(ctx context.Context, d *Driver, program string) (Statu
 		programs[d.Program] = program
 	}
 	if err := files.WriteJSON(h.o.Account.Programs(), programs); err != nil {
-		return Status{}, err
+		return err
 	}
-	h.forget(d)
-	return h.Status(ctx, d), nil
+	delete(h.checked, d.ID)
+	return nil
 }
 
 func (h *Runtimes) note(kind, text string) {

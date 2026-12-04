@@ -1,15 +1,9 @@
 name: Checks
-# Every push to main, pull request and merge: `pnpm check --coverage` (the one gate, as people and agents run it), the
-# committed web build, the binaries for every target and the container, the Go tests on Windows, and the desktop shell,
-# the core and the UI. No job runs on macOS, whose runners cost about ten times Linux's: `pnpm check:mac` runs those
-# checks on a Mac before a push to main or a release tag (AGENTS.md). The last job, Checks, is the one required check:
-# it fails unless every other job passed.
 on:
   push:
     branches: [main]
   pull_request:
   merge_group:
-  workflow_call:
   workflow_dispatch:
 permissions:
   contents: read # checkout only
@@ -19,365 +13,100 @@ concurrency:
 
 jobs:
   check:
-    name: pnpm check
+    name: Go checks
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false # the module is stdlib-only; tools are pinned in scripts/
-      - run: pnpm install --frozen-lockfile
-      # The lint's knip reads every project (knip.json's workspaces): the core, the UI and the SDK are installed for it,
-      # and the core built, whose own tests import it by its name. The SDK's contract test (test/sdk.test.ts) runs on its
-      # sources, as Node takes them.
-      - name: The core, the UI and the SDK, installed; the core built
-        run: |
-          pnpm --dir core install --frozen-lockfile
-          pnpm --dir core build
-          pnpm --dir ui install --frozen-lockfile
-          pnpm --dir sdk install --frozen-lockfile
-      - run: pnpm check --coverage
-      - name: The committed web build is web/'s, every variant's
-        run: pnpm build --check
-
-  # The first variant, which people use first, built with its parts only (the build tag first): vetted and tested on
-  # its own, its binary built. The full variant, main's own set, is the rest of these checks.
-  first:
-    name: The first variant
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
-      - run: go vet -tags first ./...
-      - run: go test -race -shuffle=on -count=1 -tags first ./...
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm build:binaries --variant first linux/amd64
+      - run: go run ./cmd/skalet-check --coverage --extended
+      - run: go run ./cmd/skalet-check --first
+
+  browser:
+    name: Browser contracts
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go install github.com/evanw/esbuild/cmd/esbuild@v0.28.2
+      - run: go run ./cmd/skalet-build web --check
+      - run: go run ./cmd/skalet-build browser-tests
+        env:
+          CHROME: google-chrome
+      - name: Test the installed workspace through WebDriver
+        run: |
+          chromedriver --port=9515 > "$RUNNER_TEMP/chromedriver.log" 2>&1 &
+          driver_pid=$!
+          trap 'kill "$driver_pid"' EXIT
+          curl -fsS --retry 10 --retry-connrefused http://127.0.0.1:9515/status
+          SKALET_TEST_BROWSER=1 go test -run '^TestInstalledWebWorkspace$' ./internal/server
 
   build:
-    name: Binaries and the container
+    name: Linux installer and cross-platform binaries
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
           cache: false
-      - name: Every target
-        run: pnpm build:binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
-      - name: The container
-        run: |
-          docker build --check .
-          docker build --tag skalet-check .
-          docker run --rm skalet-check version
-          # It serves from its volume as nonroot, and its own command reaches it inside the container.
-          docker run --detach --name skalet-serve skalet-check
-          timeout 30 sh -c 'until docker logs skalet-serve 2>&1 | grep -q "\"launcher\""; do sleep 1; done'
-          docker exec skalet-serve skalet list
-          docker stop --time 10 skalet-serve
+      - run: go install github.com/evanw/esbuild/cmd/esbuild@v0.28.2
+      - run: go run ./cmd/skalet-build binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
+      - run: go run ./cmd/skalet-build installer
+      - run: docker build --check .
+      - run: docker build --tag skalet-check . && docker run --rm skalet-check version
+
+  macos:
+    name: macOS Go tests and installer
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go test -race -shuffle=on -count=1 ./...
+      - run: go install github.com/evanw/esbuild/cmd/esbuild@v0.28.2
+      - run: go run ./cmd/skalet-build installer
 
   systems:
-    name: Go tests (Windows)
+    name: Windows service and installer
     runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      # The tests run Node services, and the sidebar's engine, on the Node Skalet supports, not the runner's own.
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: go vet ./...
-      - run: go test -shuffle=on -count=1 ./...
-
-  # Skalet set up as its own OS user for real, attached to as its owner, restarted from its own program and taken
-  # away again (scripts/test-system.mjs), on runners that are throwaway computers. macOS's goes through the desktop
-  # app's installer on a Mac.
-  system-user:
-    name: Its own user (Linux)
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: go build -o bin/ ./cmd/skalet
-      - run: node scripts/test-system.mjs
-
-  # Windows' own: its task runs with skalet's password, which only Windows keeps, once skalet may log on as a batch job.
-  system-user-windows:
-    name: Its own user (Windows)
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: go build -o bin/ ./cmd/skalet
-      - run: node scripts/test-system.mjs
-
-  # Its windows and its packed app are driven on a Mac, by `pnpm check:mac`.
-  desktop:
-    name: Desktop shell
-    runs-on: ubuntu-24.04
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      # The repository's tools lint the shell (its lint runs the root's oxlint), and the shell runs bin/skalet.
-      - name: The binary the shell runs
-        run: |
-          pnpm install --frozen-lockfile
-          go build -o bin/skalet ./cmd/skalet
-      - name: Typecheck, lint and test, with the coverage floors
-        working-directory: desktop
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm typecheck
-          pnpm lint
-          pnpm test:coverage
-
-  engine:
-    name: Sidebar engine
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      # The repository's tools lint the engine: its lint runs the root's oxlint. The engine links the core (link:../core),
-      # so the core is installed and built first.
-      - run: pnpm install --frozen-lockfile
-      - name: The core, built
-        working-directory: core
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm build
-      - name: Typecheck, lint and test, with the coverage floors
-        working-directory: engine
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm typecheck
-          pnpm lint
-          pnpm test:coverage
-      # What Skalet embeds and installs is the committed bundle, so it must be engine/'s build, byte for byte, of the
-      # core built here, as the web build is web/'s.
-      - name: The committed engine build is engine/'s
-        working-directory: engine
-        run: pnpm build --check
-
-  # Each agent's sandbox settings are a system's own: Linux's run here, macOS's in `pnpm check:mac`.
-  core:
-    name: Core
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      # The repository's tools lint the core: its lint runs the root's oxlint.
-      - run: pnpm install --frozen-lockfile
-      - name: Typecheck, lint and test, with the coverage floors, and the package as npm gets it
-        working-directory: core
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm typecheck
-          pnpm lint
-          pnpm test:coverage
-          pnpm check:package
-
-  core-node24:
-    name: Core on Electron 45's Node
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: '24.22.3' # Electron 45's, the oldest a host runs the core on (engines.node)
-      - name: Test
-        working-directory: core
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm test
-
-  ui:
-    name: UI
-    runs-on: ubuntu-24.04
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
-          node-version-file: .nvmrc
-      # The repository's tools lint the UI: its lint runs the root's oxlint.
-      - run: pnpm install --frozen-lockfile
-      - name: Typecheck, lint and test in Node and Chromium (the renderer), with the coverage floors; the packed SDK in a consumer
-        working-directory: ui
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm browsers --with-deps
-          pnpm typecheck
-          pnpm lint
-          pnpm test:coverage
-          pnpm test:package
-          pnpm check:package
-
-  # The UI is built with the toolchain, then run on the Node its hosts run: the oldest it supports (engines.node), and
-  # Electron 45's, with the whole suite.
-  ui-runtime:
-    name: UI's provider on Node ${{ matrix.runtime }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runtime: '22.0.0'
-            suite: false
-          - runtime: '24.22.3'
-            suite: true
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      - run: pnpm install --frozen-lockfile
-        working-directory: ui
-      - run: pnpm browsers --with-deps
-        working-directory: ui
-        if: matrix.suite
-      - run: pnpm build:test
-        working-directory: ui
-      - name: Switch to Node ${{ matrix.runtime }}
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: ${{ matrix.runtime }}
-      - run: node --test scripts/test-runtime.mjs
-        working-directory: ui
-      - name: The UI's tests on Node ${{ matrix.runtime }}
-        if: matrix.suite
-        working-directory: ui
-        run: node node_modules/vitest/vitest.mjs run
-
-  sdk:
-    name: SDK
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version-file: .nvmrc
-      # The repository's tools lint the SDK: its lint runs the root's oxlint. It links the core and the UI
-      # (link:../core, link:../ui), which are installed and built first.
-      - run: pnpm install --frozen-lockfile
-      - name: The core and the UI, built
-        run: |
-          pnpm --dir core install --frozen-lockfile
-          pnpm --dir core build
-          pnpm --dir ui install --frozen-lockfile
-          pnpm --dir ui build
-      - name: Typecheck, lint and test, with the coverage floors, and the package's build
-        working-directory: sdk
-        run: |
-          pnpm install --frozen-lockfile
-          pnpm typecheck
-          pnpm lint
-          pnpm test:coverage
-          pnpm build
+          go-version-file: go.mod
+          cache: false
+      - run: go test -race -shuffle=on -count=1 ./...
+      - run: go install github.com/evanw/esbuild/cmd/esbuild@v0.28.2
+      - run: go run ./cmd/skalet-build installer
 
   checks:
     name: Checks
     if: always()
     needs:
-      [
-        check,
-        first,
-        build,
-        systems,
-        system-user,
-        system-user-windows,
-        desktop,
-        engine,
-        core,
-        core-node24,
-        ui,
-        ui-runtime,
-        sdk,
-      ]
+      [check, browser, build, macos, systems]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/browser-redeem.json",
+  "title": "A browser redeeming the one-use ticket Open Skalet gave it: POST /api/browser/redeem on the launcher",
+  "type": "object",
+  "properties": {
+    "ticket": { "type": "string", "minLength": 1, "maxLength": 128 }
+  },
+  "required": ["ticket"],
+  "additionalProperties": false
+}

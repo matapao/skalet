@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-mcp-server.json",
+  "title": "An authorization server's metadata (RFC 8414, or OpenID Connect discovery's), as Skalet's gateway reads it to sign an MCP connection in: its issuer, its endpoints and what it supports, among fields Skalet ignores",
+  "type": "object",
+  "properties": {
+    "issuer": { "$ref": "#/$defs/address" },
+    "authorization_endpoint": { "$ref": "#/$defs/address" },
+    "token_endpoint": { "$ref": "#/$defs/address" },
+    "registration_endpoint": { "$ref": "#/$defs/address" },
+    "revocation_endpoint": { "$ref": "#/$defs/address" },
+    "code_challenge_methods_supported": { "$ref": "#/$defs/names" },
+    "response_types_supported": { "$ref": "#/$defs/names" },
+    "token_endpoint_auth_methods_supported": { "$ref": "#/$defs/names" },
+    "authorization_response_iss_parameter_supported": { "type": "boolean" }
+  },
+  "required": ["issuer", "authorization_endpoint", "token_endpoint"],
+  "maxProperties": 128,
+  "$defs": {
+    "address": { "type": "string", "minLength": 1, "maxLength": 2048 },
+    "names": { "type": "array", "maxItems": 64, "items": { "type": "string", "maxLength": 128 } }
+  }
+}

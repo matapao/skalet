@@ -10,7 +10,7 @@ import (
 )
 
 // frontmatter is a skill's head, as a runtime reads it: its name and description.
-var frontmatter = regexp.MustCompile(`(?s)\A---\nname: (skalet-[a-z]+)\ndescription: (.{40,})\n---\n`)
+var frontmatter = regexp.MustCompile(`(?s)\A---\nname: (skalet-[a-z]+(?:-[a-z]+)*)\ndescription: (.{40,})\n---\n`)
 
 // link is a Markdown link to another file of the skills, not to an address.
 var link = regexp.MustCompile(`\]\(([^)#:\s]+\.md)(?:#[^)]*)?\)`)
@@ -64,7 +64,7 @@ func TestEveryFileOfEverySkillIsServedWithWhatItIsFor(t *testing.T) {
 		t.Errorf("%d files served, %d described", len(served), len(described))
 	}
 	spaces := served["skalet://skills/spaces/SKILL.md"]
-	if !strings.Contains(spaces, `"basedOn"`) || !strings.Contains(served["skalet://skills/spaces/rules.md"], "rules.provide") {
+	if !strings.Contains(spaces, `"basedOn"`) || !strings.Contains(spaces, "app.hello") {
 		t.Error("the Spaces skill's files aren't as written")
 	}
 }

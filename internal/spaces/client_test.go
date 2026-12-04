@@ -67,7 +67,7 @@ func dial(t *testing.T, r *rig, protocols ...string) *client {
 	if len(protocols) == 0 {
 		protocols = []string{ProtocolJSON}
 	}
-	conn, err := ws.Dial(context.Background(), r.address, r.origin, protocols, 2<<20)
+	conn, err := ws.Dial(context.Background(), r.address, r.origin, protocols, 2<<20, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -104,9 +104,18 @@ func dial(t *testing.T, r *rig, protocols ...string) *client {
 	return c
 }
 
+// rpcRequest is a request's bytes, as a member or an app's own server sends one.
+func rpcRequest(id int64, method string, params any) []byte {
+	data, err := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": id, "method": method, "params": params})
+	if err != nil {
+		panic(err) // every value a test sends encodes
+	}
+	return data
+}
+
 func (c *client) request(method string, params any) {
 	c.id++
-	if err := c.conn.Write(jsonrpc.Request(c.id, method, params), time.Now().Add(time.Second)); err != nil {
+	if err := c.conn.Write(rpcRequest(c.id, method, params), time.Now().Add(time.Second)); err != nil {
 		c.t.Fatal(err)
 	}
 }

@@ -1,0 +1,3 @@
+Skalet installs a background service on this computer and adds Open Skalet to your applications. The service starts automatically.
+
+Open Skalet opens your workspace in your browser. Its usual local address is http://127.0.0.1:4100/. The shortcut finds the active address and authorizes the browser using your OS account.

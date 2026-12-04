@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/held-decision.json",
+  "title": "The person's answer to a held call, from the app's page (POST /.skalet/host/held/decision): approved, it goes once, as sent when given",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
+    "approve": { "type": "boolean" },
+    "sent": { "description": "What goes in place of the arguments asked for; only with an approval.", "type": "object" }
+  },
+  "required": ["id", "approve"],
+  "additionalProperties": false
+}

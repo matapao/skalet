@@ -2,6 +2,7 @@ package owner
 
 import (
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"strconv"
@@ -42,6 +43,15 @@ func (c *Client) Do(r *http.Request, credential bool) (*http.Response, error) {
 		r.Header.Set(Header, c.token)
 	}
 	return c.http.Do(r) // #nosec G704 -- a Skalet's launcher on loopback, found by its claim or its announcement
+}
+
+// DoVerified sends a private owner payload only after this launcher proves its identity.
+func (c *Client) DoVerified(r *http.Request) (*http.Response, error) {
+	if c.token == "" || r.URL.Hostname() != "127.0.0.1" || !c.proves(r) {
+		return nil, errors.New("this operation requires the verified dedicated Skalet service and its native owner token")
+	}
+	r.Header.Set(Header, c.token)
+	return c.http.Do(r) // #nosec G704 -- local launcher authenticated by a fresh proof, redirects disabled.
 }
 
 // proves is whether the Skalet at r's origin holds the hash of the token: asked with a new nonce for every request

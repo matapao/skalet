@@ -9,23 +9,12 @@ import (
 // FormatsPath is where every front of an app serves its payload formats: <FormatsPath><name>.json.
 const FormatsPath = "/.skalet/spaces/formats/"
 
-// Resources is what an app publishes for agents and clients (GET /api/apps/{id}/resources): its tools, and whether the
-// owner's agents may use them, its skills, and its payload formats at its fronts. An app's are read from its own
-// installed folder only, so no app sees another's.
+// Resources is what an app publishes for agents and clients (GET /api/apps/{id}/resources): its skills, and its
+// payload formats at its fronts. An app's are read from its own installed folder only, so no app sees another's.
 type Resources struct {
 	ID      string       `json:"id"`
-	ToolsOn bool         `json:"toolsOn"`
-	Tools   []ToolBrief  `json:"tools"`
 	Skills  []SkillView  `json:"skills"`
 	Formats []FormatView `json:"formats"`
-}
-
-// ToolBrief is one of an app's tools, as a list of what the app publishes names it: GET /api/apps/{id}/tools gives
-// its input too.
-type ToolBrief struct {
-	Name        string                    `json:"name"`
-	Description string                    `json:"description"`
-	Annotations *manifest.ToolAnnotations `json:"annotations,omitempty"`
 }
 
 // SkillView is one of an app's skills: its name, what it is for, its files, and each file's resource address.
@@ -47,13 +36,8 @@ type FormatView struct {
 // Resources is what the app publishes, as the launcher's owner sees it.
 func (a *App) Resources() Resources {
 	m := a.Manifest
-	r := Resources{ID: m.ID, Tools: []ToolBrief{}, Skills: []SkillView{}, Formats: []FormatView{}}
+	r := Resources{ID: m.ID, Skills: []SkillView{}, Formats: []FormatView{}}
 	open := a.openListeners()
-	if m.Tools != nil {
-		for _, tool := range m.Tools.List {
-			r.Tools = append(r.Tools, ToolBrief{Name: tool.Name, Description: tool.Description, Annotations: tool.Annotations})
-		}
-	}
 	for _, skill := range m.PublishedSkills(os.DirFS(a.Dir)) {
 		view := SkillView{Name: skill.Name, Description: skill.Description, Files: skill.Files, Resources: []string{}}
 		for _, file := range skill.Files {
@@ -82,11 +66,6 @@ func (a *App) openListeners() map[string]bool {
 		open[name] = true
 	}
 	return open
-}
-
-// SkillTexts are every file of the app's skills, as an MCP server serves them.
-func (a *App) SkillTexts() []manifest.SkillText {
-	return a.Manifest.SkillTexts(os.DirFS(a.Dir))
 }
 
 // SkillFile is one file of one of the app's skills: only a file that skill has.

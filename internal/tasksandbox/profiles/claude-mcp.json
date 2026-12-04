@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "skalet": {
+      "type": "http",
+      "url": "${SKALET_TASK_GATEWAY}/mcp",
+      "headers": { "Authorization": "Bearer ${SKALET_TASK_TOKEN}" }
+    }
+  }
+}

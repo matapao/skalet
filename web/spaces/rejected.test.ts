@@ -1,8 +1,8 @@
 // Actions Skalet refuses, and what a page may not send at all: an observer's act, a value over shared-state-v1's
 // bounds, a space without rules, a stale seq; and act, send and the binary lane refusing non-JSON, bad destinations
 // and channels, and messages over the space's limits, before anything leaves the page.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { spaces, type JoinOptions, type Rejection } from './index.ts';
 import { SpacesServer, type OpenRequest } from './testing/server.ts';
 import { record, until } from './testing/util.ts';

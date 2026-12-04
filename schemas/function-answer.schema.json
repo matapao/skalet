@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/function-answer.json",
+  "title": "An app's answer to a call of a function its turn offered (POST /.skalet/host/session/answer, or the session gateway's /answer): its result, or what went wrong",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
+    "result": { "description": "Any JSON: the agent reads it as text, and an object as structured content too." },
+    "error": { "type": "string", "minLength": 1, "maxLength": 4096 }
+  },
+  "required": ["id"],
+  "oneOf": [{ "required": ["result"] }, { "required": ["error"] }],
+  "additionalProperties": false
+}

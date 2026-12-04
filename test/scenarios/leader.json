@@ -1,6 +1,6 @@
 {
   "about": "The leader role: the first participant holds it, never an observer; when the leader leaves, the next participant takes it, and when the leader is away 2.5 s, the lowest connected participant does; with no participant left, there is none.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": null },
   "steps": [
     { "join": "o", "name": "O", "role": "observer" },

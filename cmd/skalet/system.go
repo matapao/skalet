@@ -21,12 +21,11 @@ import (
 
 // What skalet system works on: this computer, or a test's stand-ins.
 var (
-	systemLayout              = func() system.Layout { return system.LayoutFor(runtime.GOOS, os.Getenv) }
-	systemLook                = lookHere
-	systemHost    system.Host = system.Machine{}
-	systemRead                = os.ReadFile
-	systemHealth              = system.Health
-	systemRegular             = regularFile
+	systemLayout             = func() system.Layout { return system.LayoutFor(runtime.GOOS, os.Getenv) }
+	systemLook               = lookHere
+	systemHost   system.Host = system.Machine{}
+	systemRead               = os.ReadFile
+	systemHealth             = system.Health
 )
 
 // lookHere is what this computer has now, found by read-only means; asked is who the owner is, where install was told.
@@ -65,29 +64,19 @@ func lookHere(l system.Layout, asked system.Asked) system.State {
 	})
 }
 
-// regularFile is whether a program is there: a regular file, following links.
-func regularFile(path string) bool {
-	info, err := os.Stat(path)
-	if err != nil {
-		return false
-	}
-	return info.Mode().IsRegular()
-}
-
 const systemUsage = "skalet system install|uninstall|status [--dry-run] [--purge] [--owner NAME] [--owner-local DIR] " +
-	"[--node PATH] [--node-electron] [--keep-log]: Skalet as a service of its own OS user, started at boot"
+	"[--keep-log]: Skalet as a service of its own OS user, started at boot"
 
 // systemFlags are skalet system's flags.
 type systemFlags struct {
-	dryRun, purge, keepLog, electron bool
-	asked                            system.Asked
-	node                             string
+	dryRun, purge, keepLog bool
+	asked                  system.Asked
 }
 
 // systemCommand is skalet system: install and uninstall need an administrator, and say every step before they take
 // it; --dry-run prints them and changes nothing; status needs no one's rights. With --keep-log, what install or
-// uninstall says goes to Skalet's setup log too, whole, its last line the failure where there is one, for the desktop
-// app that ran it through the system's own prompt to say why.
+// uninstall says goes to Skalet's setup log too, including the failure when a step stops, for the owner to read why
+// the installer that ran it failed.
 func systemCommand(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		return errors.New(systemUsage)
@@ -116,7 +105,7 @@ func systemCommand(args []string, stdout, stderr io.Writer) error {
 	return err
 }
 
-// systemFlagsOf reads an action's flags: --purge for uninstall alone, --node and --node-electron for install alone.
+// systemFlagsOf reads the service action flags. Only uninstall accepts --purge.
 func systemFlagsOf(action string, args []string, stderr io.Writer) (systemFlags, error) {
 	flags := flag.NewFlagSet("system "+action, flag.ContinueOnError)
 	flags.SetOutput(stderr)
@@ -126,17 +115,13 @@ func systemFlagsOf(action string, args []string, stderr io.Writer) (systemFlags,
 	flags.StringVar(&f.asked.Name, "owner", "", "the person who gets the owner's token, by login name (by default "+
 		"who ran sudo or pkexec, else you)")
 	flags.StringVar(&f.asked.Local, "owner-local", "", "on Windows, with --owner: that person's LOCALAPPDATA")
-	flags.StringVar(&f.node, "node", "", "install: the Node Skalet runs its engine and Node apps on, outside every "+
-		"home folder (by default the node on its PATH)")
-	flags.BoolVar(&f.electron, "node-electron", false, "install: --node is Electron, run as Node")
 	flags.BoolVar(&f.keepLog, "keep-log", false, "install and uninstall: keep what this says in Skalet's setup log "+
-		"too, for the desktop app")
+		"too, for diagnostics")
 	if err := flags.Parse(args); err != nil {
 		return f, err
 	}
 	known := action == "install" || action == "uninstall" || action == "status"
-	if flags.NArg() > 0 || !known || (f.purge && action != "uninstall") ||
-		((f.node != "" || f.electron) && action != "install") {
+	if flags.NArg() > 0 || !known || (f.purge && action != "uninstall") {
 		return f, errors.New(systemUsage)
 	}
 	return f, nil
@@ -148,9 +133,6 @@ func systemChange(action string, f systemFlags, layout system.Layout, out io.Wri
 	var plan system.Plan
 	var err error
 	if action == "install" {
-		if state.Node, err = system.CheckNode(layout.OS, f.node, f.electron, state.Person, systemRegular); err != nil {
-			return err
-		}
 		plan, err = system.InstallPlan(layout, state)
 	} else {
 		plan, err = system.UninstallPlan(layout, state, f.purge)
@@ -167,11 +149,24 @@ func systemChange(action string, f systemFlags, layout system.Layout, out io.Wri
 			"(sudo skalet system %s; on Windows, from a terminal run as administrator). --dry-run shows each step first",
 			action, action)
 	}
-	return system.Apply(plan, systemHost, out)
+	if err := system.Apply(plan, systemHost, out); err != nil {
+		return err
+	}
+	if action == "install" {
+		_, _ = fmt.Fprintln(out, "Skalet is installed as a local background service. Use Open Skalet from your applications or run skalet open from your login to authorize your browser.")
+		status := system.ReadStatus(layout, state, systemRead, systemHealth)
+		if status.Answers {
+			_, _ = fmt.Fprintln(out, "Workspace address:", status.Launcher)
+		} else {
+			_, _ = fmt.Fprintf(out, "The usual localhost address is %s. Open Skalet finds the active port. Use skalet address to print it.\n", web.Loopback(server.DefaultPort))
+		}
+		_, _ = fmt.Fprintln(out, "Bookmark the workspace to use a tab, or install it from your browser for a separate app window. Both use the same service.")
+	}
+	return nil
 }
 
 // announce writes the launcher's address where --announce says, once it listens, as the record of a Skalet that
-// already runs (schemas/start.schema.json): the file the person's desktop app reads to reach Skalet's service.
+// already runs (schemas/start.schema.json): the file the CLI reads to reach Skalet's service.
 func announce(path string, stderr io.Writer) func(*server.Server) {
 	if path == "" {
 		return nil

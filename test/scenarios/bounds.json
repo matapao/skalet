@@ -1,6 +1,6 @@
 {
   "about": "shared-state-v1's bounds: nested 9 deep, or longer than the space's stateChars, a value is rejected as invalid-action and the state stays; at the bounds it is taken.",
-  "runners": ["go", "sdk", "solo"],
+  "runners": ["go", "browser", "solo"],
   "space": { "rules": "shared-state-v1", "config": { "stateChars": 24 } },
   "steps": [
     { "join": "a", "name": "A" },

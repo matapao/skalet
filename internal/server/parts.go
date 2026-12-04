@@ -8,7 +8,6 @@ import (
 	"slices"
 	"strings"
 
-	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/settings"
 )
 
@@ -31,8 +30,8 @@ type Part struct {
 	status func(status map[string]any)
 	// changed applies what its fields of a settings' update ask (the fields its schema fragment adds), once kept.
 	changed func(ctx context.Context, update map[string]json.RawMessage) error
-	// appEnv adds to what an app's service is handed.
-	appEnv func(a *apps.App, env map[string]string)
+	// runtimeEnv gives the task engine, for one turn, only the runtime settings the owner chose for that app's runtimes.
+	runtimeEnv func(ctx context.Context, id string, runtimes []string) map[string]string
 	// appChanged follows an app updated or removed.
 	appChanged func(id string, removed bool)
 	// suggest is what it suggests: for every app, or for the one just opened ("" for Skalet's own).

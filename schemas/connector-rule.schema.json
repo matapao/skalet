@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-rule.json",
+  "title": "The owner's rule for one tool of a connector (POST /api/connectors/{id}/rules): on, ask (every call held for the owner, in Skalet's Door) or off (offered to no one)",
+  "type": "object",
+  "properties": {
+    "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },
+    "tool": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{1,64}$" },
+    "rule": { "enum": ["on", "ask", "off"] }
+  },
+  "required": ["revision", "tool", "rule"],
+  "additionalProperties": false
+}

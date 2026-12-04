@@ -1,0 +1,9 @@
+Package: skalet
+Version: @VERSION@
+Architecture: @ARCH@
+Section: web
+Priority: optional
+Maintainer: Skalet <bjstr@users.noreply.github.com>
+Depends: systemd-sysv, passwd, pkexec | policykit-1, util-linux
+Description: Local service and installable browser workspace for web apps
+ Choose Open Skalet to open the service in your browser.

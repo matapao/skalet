@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/resource-grant.json",
+  "type": "object",
+  "properties": {
+    "method": {"enum": ["GET", "POST"]},
+    "url": {"type": "string", "maxLength": 2048},
+    "folder": {
+      "type": "object",
+      "properties": {
+        "port": {"type": "integer", "minimum": 1, "maximum": 65535},
+        "certificate": {"type": "string", "minLength": 1, "maxLength": 2048},
+        "secret": {"type": "string", "pattern": "^[A-Za-z0-9]{26,128}$"},
+        "write": {"type": "boolean"}
+      },
+      "required": ["port", "certificate", "secret", "write"],
+      "additionalProperties": false
+    }
+  },
+  "oneOf": [{"required": ["method", "url"]}, {"required": ["folder"]}],
+  "additionalProperties": false
+}

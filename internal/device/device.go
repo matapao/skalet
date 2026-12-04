@@ -1,5 +1,4 @@
-// Package device says what Skalet runs on: its platform as manifests name it, its memory, and a default name for this
-// Skalet.
+// Package device says what Skalet runs on: its platform, and a default name for this Skalet.
 package device
 
 import (
@@ -8,7 +7,7 @@ import (
 	"strings"
 )
 
-// Platform is this system as manifests name it: linux-arm64, darwin-arm64, win32-x64 and so on.
+// Platform is this system as Skalet names it: linux-arm64, darwin-arm64, win32-x64 and so on.
 func Platform() string { return platform(runtime.GOOS, runtime.GOARCH) }
 
 func platform(goos, goarch string) string {

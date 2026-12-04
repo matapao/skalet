@@ -108,8 +108,8 @@ func call(t *testing.T, method, address, body string, header map[string]string) 
 	return response.StatusCode, string(data)
 }
 
-// service is the app's own service on the kernel's local socket.
-func service(t *testing.T, started Started) func(method string, params any) map[string]any {
+// appServer is the app's own server on the kernel's local socket.
+func appServer(t *testing.T, started Started) func(method string, params any) map[string]any {
 	t.Helper()
 	network, address, _ := strings.Cut(started.Socket, ":") // unix:<path>, or tcp:127.0.0.1:<port> on Windows
 	conn, err := (&net.Dialer{}).DialContext(context.Background(), network, address)
@@ -144,16 +144,16 @@ func TestAnAppHostsItsOwnSpaces(t *testing.T) {
 	}
 	// Only through the app's proxy, by one of its listeners.
 	if status, _ := call(t, "GET", started.Spaces+"/.skalet/spaces.js", "", nil); status != 403 {
-		t.Fatal("the SDK without the app's token:", status)
+		t.Fatal("the Spaces client without the app's token:", status)
 	}
 	if status, _ := call(t, "GET", started.Spaces+"/.skalet/spaces.js", "", proxied(started, "nowhere")); status != 403 {
 		t.Fatal("a listener the app hasn't:", status)
 	}
 	if status, body := call(t, "GET", started.Spaces+"/.skalet/net.js", "", proxied(started, "player")); status != 200 || !strings.Contains(body, "sync") {
-		t.Fatal("the SDK through the proxy:", status, len(body))
+		t.Fatal("net.js through the proxy:", status, len(body))
 	}
-	// The service opens a session; its link is the player listener's, as the proxy forwarded its host.
-	ask := service(t, started)
+	// The app's server opens a session; its link is the player listener's, as the proxy forwarded its host.
+	ask := appServer(t, started)
 	if reply := ask("app.hello", map[string]any{"token": started.Token, "protocol": 1}); reply["error"] != nil {
 		t.Fatal(reply)
 	}
@@ -170,7 +170,7 @@ func TestAnAppHostsItsOwnSpaces(t *testing.T) {
 	for name, value := range proxied(started, "player") {
 		header.Set(name, value)
 	}
-	conn, err := ws.DialHeader(context.Background(), strings.Replace(started.Spaces, "http:", "ws:", 1)+"/.skalet/spaces",
+	conn, err := ws.Dial(context.Background(), strings.Replace(started.Spaces, "http:", "ws:", 1)+"/.skalet/spaces",
 		"http://192.168.1.10:4174", []string{"skalet.spaces.v1.json"}, 1<<20, header)
 	if err != nil {
 		t.Fatal(err)

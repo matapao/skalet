@@ -6,7 +6,7 @@
 import { checkChannel, checkTo, isMemberNumber, jsonText, utf8Length } from './checks.ts';
 import { SpaceClock } from './clock.ts';
 import { Emitter } from './emitter.ts';
-import { env, unref, type WebSocketConstructor } from './env.ts';
+import { env, type WebSocketConstructor } from './env.ts';
 import { Lane, type LaneSink } from './lane.ts';
 import { Outbox, toOf } from './outbox.ts';
 import { clearToken, loadToken, saveToken, socketUrl, type Link } from './link.ts';
@@ -249,7 +249,6 @@ export class RemoteSpace implements Space {
         return;
       }
       const timer = setTimeout(() => socket.close(GAVE_UP, 'no hello in time'), HELLO_MS);
-      unref(timer);
     });
   }
 

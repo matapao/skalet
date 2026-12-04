@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-mcp-registration.json",
+  "title": "An authorization server's answer to Skalet's dynamic client registration (RFC 7591), for an MCP connection's sign-in: the client it registered, with a secret when it issues one, among fields Skalet ignores",
+  "type": "object",
+  "properties": {
+    "client_id": { "type": "string", "minLength": 1, "maxLength": 512, "pattern": "^[ -~]+$" },
+    "client_secret": { "type": "string", "minLength": 1, "maxLength": 1024, "pattern": "^[!-~]+$" },
+    "client_secret_expires_at": { "type": "integer", "minimum": 0, "maximum": 99999999999 },
+    "token_endpoint_auth_method": { "type": "string", "maxLength": 128 }
+  },
+  "required": ["client_id"],
+  "maxProperties": 64
+}

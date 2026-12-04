@@ -12,7 +12,7 @@ import (
 	"sync"
 	"time"
 
-	"skalet.app/skalet/internal/device"
+	"skalet.app/skalet/internal/appdoor"
 	"skalet.app/skalet/internal/front"
 	"skalet.app/skalet/internal/install"
 	"skalet.app/skalet/internal/manifest"
@@ -23,24 +23,24 @@ import (
 
 // Options are what the manager reads from the running Skalet.
 type Options struct {
-	Data    paths.Data
-	Account paths.Account
-	Version string
-	Name    func() string // this Skalet's name, for /.well-known/skalet on every front
-	// Env adds to an app's environment: the runtime hand-over, Spaces' local socket.
-	Env func(a *App) map[string]string
+	Browsers       *owner.Browsers
+	BrowserAPI     func(*App) http.Handler
+	LauncherOrigin string
+	Door           *appdoor.Gate
+	Data           paths.Data
+	Account        paths.Account // where a removal with its data finds the private folder an earlier Skalet gave the app
+	Version        string
+	Name           func() string // this Skalet's name, for /.well-known/skalet on every front
 	// Spaces serves /.skalet/spaces on every front, once Spaces runs.
 	Spaces func(a *App, audience, listener string) http.Handler
 	// Changed follows an app that is updated or removed: its spaces close.
 	Changed func(id string, removed bool)
-	// Note records what happened to an app, for the launcher's sessions: kind is installed, updated, removed, started,
-	// stopped or crashed.
+	// Note records what happened to an app, for the launcher's sessions: kind is installed, updated or removed.
 	Note func(id, name, kind, text string)
-	// System are the ids of Skalet's own apps, as its engine: InstallSystem installs them, from Skalet's own bundle.
-	// No package installs over one, and none is removed, listed or given a front: Skalet reaches its backend itself.
+	// System are the ids of Skalet's own apps, as its engine: InstallSystem installs them, as Skalet's binary writes them.
+	// No package installs over one, and none is removed, listed or given a front.
 	System []string
-	// Offline: only installs and removes, with no fronts and no processes, as the skalet command does when no Skalet
-	// runs.
+	// Offline: only installs and removes, with no fronts, as the skalet command does when no Skalet runs.
 	Offline bool
 	// Owner asks the owner's fronts for the owner's token while Skalet runs as its own user; nil when it runs as the
 	// person.
@@ -60,18 +60,13 @@ type Manager struct {
 	servedMu sync.Mutex
 	// serving is held through a whole Serve or Withdraw, so two at once apply one after the other.
 	serving sync.Mutex
-	status  map[string]Status // what each app says of itself as it runs (app.status)
-
-	nodeOnce sync.Once
-	node     Node
-	hasNode  bool
 }
 
 // Open reads the installed apps and opens their owner fronts.
 func Open(ctx context.Context, o Options) (*Manager, error) {
 	m := &Manager{o: o, records: appsFile{Version: 1, Apps: map[string]Record{}},
 		ports: portsFile{Version: 1, Ports: map[string]map[string]int{}}, apps: map[string]*App{},
-		status: map[string]Status{}, served: map[string]front.Audience{}}
+		served: map[string]front.Audience{}}
 	if err := readState(o.Data.State("apps.json"), "state-apps", &m.records); err != nil {
 		return nil, err
 	}
@@ -86,14 +81,19 @@ func Open(ctx context.Context, o Options) (*Manager, error) {
 	for _, id := range ids {
 		record := m.records.Apps[id]
 		dir := o.Data.App(id, record.Version)
-		read, err := install.Read(dir)
+		read, err := recorded(dir, id, record.Version)
 		if err != nil && m.system(id) {
 			// Skalet's own apps come from its binary, which installs them again after this (InstallSystem): a copy
 			// an earlier Skalet left, which this one can't read, never stops Skalet. Its record and ports stay.
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("the installed %s %s can't be read: %w", id, record.Version, err)
+			// An app an earlier Skalet took, which this one can't read, never stops Skalet: it stays listed with
+			// what's wrong, opens nothing, and is updated or removed as any app is.
+			m.apps[id] = &App{m: m, Manifest: &manifest.Manifest{ID: id, Name: id, Version: record.Version}, Dir: dir,
+				Ports: map[string]int{}, fronts: map[string]*front.Front{},
+				frontErr: "This Skalet can't read it (" + err.Error() + "): install a version made for it, or remove it."}
+			continue
 		}
 		app, err := m.newApp(ctx, read, dir)
 		if err != nil {
@@ -103,11 +103,21 @@ func Open(ctx context.Context, o Options) (*Manager, error) {
 			app.frontErr = err.Error() // the app stays installed and says why it can't be reached
 		}
 		m.apps[id] = app
-		if record.Always && !o.Offline {
-			go func() { _ = app.Ensure(context.WithoutCancel(ctx)) }()
-		}
 	}
 	return m, nil
+}
+
+// recorded is the app Skalet's record names, read from its folder: an error when it can't be read, or isn't the app
+// and version the record names.
+func recorded(dir, id, version string) (*manifest.Manifest, error) {
+	read, err := install.Read(dir)
+	if err != nil {
+		return nil, err
+	}
+	if read.ID != id || read.Version != version {
+		return nil, errors.New("its manifest does not match Skalet's record of it")
+	}
+	return read, nil
 }
 
 func (m *Manager) newApp(ctx context.Context, read *manifest.Manifest, dir string) (*App, error) {
@@ -115,27 +125,8 @@ func (m *Manager) newApp(ctx context.Context, read *manifest.Manifest, dir strin
 	if err != nil {
 		return nil, err
 	}
-	log, err := openLog(m.o.Data.Logs(), read.ID)
-	if err != nil {
-		return nil, err
-	}
-	return &App{m: m, Manifest: read, Dir: dir, Ports: ports, log: log, state: Stopped, fronts: map[string]*front.Front{}}, nil
-}
-
-// device is what choosing a way to run needs: the platform, the memory, and the Node there is.
-func (m *Manager) device(ctx context.Context) manifest.Device {
-	node, ok := m.findNode(ctx)
-	d := manifest.Device{Platform: device.Platform(), MemoryMB: device.MemoryMB()}
-	if ok {
-		d.Node = node.Version
-	}
-	return d
-}
-
-func (m *Manager) findNode(ctx context.Context) (Node, bool) {
-	// Found once for every app: a start that is stopped as it looks never leaves Skalet without Node.
-	m.nodeOnce.Do(func() { m.node, m.hasNode = FindNode(context.WithoutCancel(ctx)) })
-	return m.node, m.hasNode
+	return &App{m: m, frameID: randomToken()[:24], Manifest: read, Dir: dir, Ports: ports,
+		fronts: map[string]*front.Front{}}, nil
 }
 
 // EngineID is Skalet's engine's id: Skalet's own whatever a manager is told, so no package takes it, offline either.
@@ -175,7 +166,19 @@ func (m *Manager) openFronts(ctx context.Context, a *App) error {
 }
 
 func (a *App) openFront(ctx context.Context, name, audience string, who front.Audience) error {
-	o := front.Options{Name: a.m.o.Name, Owner: a.m.o.Owner}
+	o := front.Options{Name: a.m.o.Name, Owner: a.m.o.Owner, Browsers: a.m.o.Browsers, LauncherOrigin: a.m.o.LauncherOrigin, FrameScope: a.FrameScope(name)}
+	if who.OwnerOnly {
+		o.Siblings = a.ownerSiblings(name)
+	}
+	if a.m.o.BrowserAPI != nil && who.OwnerOnly && name == a.Manifest.OpenListener() {
+		o.BrowserAPI = a.m.o.BrowserAPI(a)
+	}
+	if a.Manifest.Door && audience != "owner" {
+		if a.m.o.Door == nil {
+			return errors.New("this app needs a Door for its external listener")
+		}
+		o.Door = a.m.o.Door
+	}
 	if a.m.o.Spaces != nil {
 		o.Spaces = a.m.o.Spaces(a, audience, name)
 	}
@@ -188,6 +191,29 @@ func (a *App) openFront(ctx context.Context, name, audience string, who front.Au
 	a.fronts[name] = f
 	a.mu.Unlock()
 	return nil
+}
+
+// ownerSiblings are the origins of the app's owner listeners other than name.
+func (a *App) ownerSiblings(name string) []string {
+	origins := []string{}
+	for _, other := range a.Manifest.ListenerNames() {
+		if origin, ok := a.OwnerOrigins()[other]; ok && other != name {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
+}
+
+// OwnerOrigins are the app's owner listeners that have a port, by name: what its page may frame or link to, each
+// opened with it (the launcher authorizes them all when it opens the app).
+func (a *App) OwnerOrigins() map[string]string {
+	origins := map[string]string{}
+	for name, l := range a.Manifest.Listeners {
+		if l.Audience == "owner" && a.Ports[name] != 0 {
+			origins[name] = web.Loopback(a.Ports[name])
+		}
+	}
+	return origins
 }
 
 func (a *App) closeFronts(ctx context.Context, audience string) {
@@ -285,8 +311,8 @@ func (m *Manager) note(id, name, kind, text string) {
 	}
 }
 
-// Remove stops an app and removes it. Its data moves to removed-app-data/, unless purge removes it too. Its ports stay
-// its own.
+// Remove closes an app's fronts and removes it. Its data moves to removed-app-data/, unless purge removes it too. Its
+// ports stay its own.
 func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	if m.system(id) {
 		return web.Fail(http.StatusForbidden, id+" is Skalet's own: it goes with Skalet.")
@@ -300,11 +326,8 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	if m.o.Changed != nil {
 		m.o.Changed(id, true)
 	}
-	_ = app.Stop(ctx)
 	app.closeFronts(ctx, "")
-	app.log.close()
 	delete(m.apps, id)
-	delete(m.status, id)
 	m.note(id, app.Manifest.Name, "removed", "Removed; its data is kept aside.")
 	if purge {
 		m.note(id, app.Manifest.Name, "removed", "Its data is removed too.")
@@ -319,8 +342,12 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	}
 	data := m.o.Data.AppData(id)
 	if purge {
-		_ = os.RemoveAll(m.o.Account.AppPrivate(id)) // #nosec G703 -- an installed app's id
-		return os.RemoveAll(data)                    // #nosec G703 -- an installed app's id
+		if m.o.Account != "" {
+			if err := os.RemoveAll(m.o.Account.AppPrivate(id)); err != nil { // #nosec G703 -- an installed app's id
+				return err
+			}
+		}
+		return os.RemoveAll(data) // #nosec G703 -- an installed app's id
 	}
 	if _, err := os.Stat(data); errors.Is(err, os.ErrNotExist) { // #nosec G703 -- an installed app's id
 		return nil
@@ -332,56 +359,14 @@ func (m *Manager) Remove(ctx context.Context, id string, purge bool) error {
 	return os.Rename(data, aside) // #nosec G703 -- an installed app's id
 }
 
-// Status is what an app says of itself as it runs (app.status over the local socket), which the launcher shows as its
-// dot: Busy, its work in progress (Working); Needs, what waits for the person, a question or an approval (Needs you).
-type Status struct {
-	Busy  int `json:"busy"`
-	Needs int `json:"needs"`
-}
-
-// SetStatus records what an app says of itself; an app that says nothing is neither working nor waiting.
-func (m *Manager) SetStatus(id string, s Status) {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	if s == (Status{}) {
-		delete(m.status, id)
-		return
-	}
-	m.status[id] = s
-}
-
-// StatusOf is what an app last said of itself, while it runs.
-func (m *Manager) StatusOf(id string) Status {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.status[id]
-}
-
-// Busy is the work in progress of every app: what the desktop shell asks about before it quits.
-func (m *Manager) Busy() int {
-	m.mu.Lock()
-	defer m.mu.Unlock()
-	total := 0
-	for _, s := range m.status {
-		total += s.Busy
-	}
-	return total
-}
-
-// Close stops every app, Skalet's own too, and closes every front and log.
+// Close closes every app's fronts.
 func (m *Manager) Close(ctx context.Context) {
 	m.mu.Lock()
 	all := m.sorted()
 	m.mu.Unlock()
 	var wait sync.WaitGroup
 	for _, a := range all {
-		wait.Add(1)
-		go func(a *App) {
-			defer wait.Done()
-			_ = a.Stop(ctx)
-			a.closeFronts(ctx, "")
-			a.log.close()
-		}(a)
+		wait.Go(func() { a.closeFronts(ctx, "") })
 	}
 	wait.Wait()
 }

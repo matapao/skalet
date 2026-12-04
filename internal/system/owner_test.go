@@ -35,6 +35,9 @@ func accountsOf(current func() (string, string, string, error)) Accounts {
 	}
 }
 
+// tokenFile is the owner's token file in the person's account folder.
+func tokenFile(p Person) string { return join(p.Account, owner.TokenFile) }
+
 func never() (string, string, string, error) { return "", "", "", errors.New("not asked") }
 
 func TestThePersonIsWhoSudoRanInstallFor(t *testing.T) {
@@ -46,8 +49,8 @@ func TestThePersonIsWhoSudoRanInstallFor(t *testing.T) {
 	if err != nil || p != want {
 		t.Fatalf("macOS: %+v %v", p, err)
 	}
-	if p.Token() != want.Account+"/owner-token" {
-		t.Fatalf("the token's file: %s", p.Token())
+	if tokenFile(p) != want.Account+"/owner-token" {
+		t.Fatalf("the token's file: %s", tokenFile(p))
 	}
 	linux := a
 	linux.Home = func(string) (string, error) { return "/home/me", nil }
@@ -115,8 +118,8 @@ func TestTheOwnerAskedForAndPkexecsPerson(t *testing.T) {
 func TestOnWindowsThePersonIsThisProcesssUserOrTheOneAskedFor(t *testing.T) {
 	env := map[string]string{"LOCALAPPDATA": `C:\Users\me\AppData\Local\`, "USERNAME": "me"}
 	p, err := FindPerson("windows", Asked{}, func(k string) string { return env[k] }, Accounts{})
-	if err != nil || p.Account != `C:\Users\me\AppData\Local\Skalet` || p.Token() != p.Account+`\owner-token` ||
-		p.placed(owner.TokenFile).Full() != p.Token() {
+	if err != nil || p.Account != `C:\Users\me\AppData\Local\Skalet` || tokenFile(p) != p.Account+`\owner-token` ||
+		p.placed(owner.TokenFile).Full() != tokenFile(p) {
 		t.Fatalf("%+v %v", p, err)
 	}
 	if _, err := FindPerson("windows", Asked{}, func(string) string { return "" }, Accounts{}); err == nil {
@@ -153,7 +156,7 @@ func TestInstallMakesTheOwnersTokenBeforeTheServiceStarts(t *testing.T) {
 		for i, step := range p.Steps {
 			if step.Owner != nil {
 				token = i
-				if step.Owner.Token.Full() != me[goos].Token() || step.Owner.Hash.Full() != l.OwnerHash {
+				if step.Owner.Token.Full() != tokenFile(me[goos]) || step.Owner.Hash.Full() != l.OwnerHash {
 					t.Errorf("%s: the token step %+v", goos, step.Owner)
 				}
 			}
@@ -166,7 +169,7 @@ func TestInstallMakesTheOwnersTokenBeforeTheServiceStarts(t *testing.T) {
 		}
 		var printed bytes.Buffer
 		Print(p, &printed)
-		if !strings.Contains(printed.String(), "write a new random token to "+me[goos].Token()+" (0600)") {
+		if !strings.Contains(printed.String(), "write a new random token to "+tokenFile(me[goos])+" (0600)") {
 			t.Errorf("%s: --dry-run says nothing of the token:\n%s", goos, printed.String())
 		}
 	}
@@ -227,6 +230,15 @@ func TestTheMachineWritesTheTokenAndOnlyItsHash(t *testing.T) {
 	if err != nil || token == "" || strings.TrimSpace(string(hash)) != owner.HashOf(token) ||
 		strings.Contains(string(hash), token) {
 		t.Fatalf("token %q, hash %q, %v", token, hash, err)
+	}
+	if err := (Machine{}).OwnerToken(step); err != nil || owner.ReadToken(filepath.Dir(tokenFile)) != token {
+		t.Fatal("a repair lost the existing owner's browser authorizations", err)
+	}
+	if err := os.WriteFile(hashFile, []byte(owner.HashOf("different")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := (Machine{}).OwnerToken(step); err != nil || owner.ReadToken(filepath.Dir(tokenFile)) == token {
+		t.Fatal("a mismatched credential survived reinstall", err)
 	}
 	for _, path := range []string{tokenFile, hashFile} {
 		if runtime.GOOS == "windows" {

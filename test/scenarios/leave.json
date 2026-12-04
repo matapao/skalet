@@ -1,6 +1,6 @@
 {
   "about": "A member that sends space.leave and closes its connection at once is gone at once, not away, and its value goes with it.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": "shared-state-v1" },
   "steps": [
     { "join": "a", "name": "A" },

@@ -1,7 +1,6 @@
 package server
 
 import (
-	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/runtimes"
 )
 
@@ -44,14 +43,9 @@ func (s *Server) suggestions(app string) []Suggestion {
 		if (app != "" && a.ID() != app) || !on.For(a.ID()) {
 			continue
 		}
-		state, problem := a.State()
 		name := a.Manifest.Name
-		switch {
-		case state == apps.Crashed:
-			list = append(list, Suggestion{ID: "start:" + a.ID(), Text: name + " stopped after crashing. Its log says why.",
-				Action: &Action{Label: "Start " + name + " again", Method: "POST", Path: "/api/apps/" + a.ID() + "/start"}})
-		case problem != "" && state != apps.Running:
-			list = append(list, Suggestion{ID: "problem:" + a.ID(), Text: name + ": " + problem + "."})
+		if problem := a.View().Problem; problem != nil {
+			list = append(list, Suggestion{ID: "problem:" + a.ID(), Text: name + ": " + *problem + "."})
 		}
 		if app != "" {
 			for _, id := range a.Manifest.Runtimes {

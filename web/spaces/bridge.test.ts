@@ -2,8 +2,8 @@
 // API (state, acts, messages, the binary lane, resync, time, leave) and never a credential; the parent takes the
 // handshake only from that frame's window; a frame that asks before the parent listens gets in when it says ready.
 // What comes while no frame is in waits for it, within bounds; a framed leave ends the frame's view, not the place.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { Emitter } from './emitter.ts';
 import { setEnvironment, type WindowLike } from './env.ts';
 import { spaces, type BinaryListener, type Space, type SpaceEvents } from './index.ts';

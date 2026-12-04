@@ -1,8 +1,8 @@
 package spaces
 
-// A scenario's expectations, as the Go runner checks them: each polls what its member heard until it holds or its
-// time is up. JSON is compared in the order its keys came, as the state's member order and each value's own key order
-// are part of the contract; "@b" in an expectation is member b's id.
+// A scenario's expectations, as the runner checks them: each polls what its member heard until it holds or its time is
+// up. JSON is compared in the order its keys came, as the state's member order and each value's own key order are
+// part of the protocol; "@b" in an expectation is member b's id.
 
 import (
 	"bytes"

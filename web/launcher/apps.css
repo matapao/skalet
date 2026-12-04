@@ -66,43 +66,10 @@
 }
 .tile-state {
   font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--danger);
 }
 .tile-state:empty {
   display: none;
-}
-.tile-state.crashed {
-  color: var(--danger);
-}
-.dot {
-  position: absolute;
-  top: 0.6rem;
-  left: calc(50% + 1.95rem);
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 999px;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--paper);
-  z-index: 1;
-  pointer-events: none;
-}
-/* Working: amber, breathing gently; Needs you: blue, steady, the one that asks for the person. */
-.dot.working {
-  background: var(--working);
-  animation: working 1.2s ease-in-out infinite;
-}
-.dot.needs {
-  background: var(--attention);
-}
-@keyframes working {
-  50% {
-    opacity: 0.35;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot.working {
-    animation: none;
-  }
 }
 .more {
   position: absolute;

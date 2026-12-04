@@ -23,22 +23,19 @@ type tool struct {
 	run                      func(s *Server, ctx context.Context, args json.RawMessage) (any, error)
 }
 
-// signInWords is what every tool near a runtime or an endpoint's key says: those happen in skalet.app, by the person.
-const signInWords = "Signing a runtime in happens only in skalet.app, by the person, with the runtime's own login: no tool here signs one in."
+// signInWords is what every tool near a runtime or an endpoint's key says: those happen in the web launcher, by the person.
+const signInWords = "Signing a runtime in happens only in the web launcher, by the person, with the runtime's own login: no tool here signs one in."
 
 var tools = []tool{
 	{name: "skalet_info", title: "This Skalet", readOnly: true, idempotent: true,
 		description: "This Skalet: its version, its name, its launcher's address on its computer's loopback, its platform, and its settings.",
 		run:         (*Server).info},
 	{name: "apps", title: "Apps", readOnly: true, idempotent: true,
-		description: "The apps installed on this Skalet: each one's id, name, version, state, listeners and the runtimes it asks for.",
+		description: "The apps installed on this Skalet: each one's id, name, version, listeners and the runtimes it asks for.",
 		run:         (*Server).apps},
 	{name: "app_resources", title: "What apps publish", readOnly: true, idempotent: true,
-		description: "What each app publishes for agents and clients: its tools, and whether the owner turned them on for agents (each then a tool here, <app>__<tool>), its skills (each file a resource to read, skalet://apps/<app>/skills/<skill>/<file>) and its Spaces payload formats (JSON Schemas at its fronts). One app with id, else every app.",
+		description: "What each app publishes for agents and clients: its skills (each file a resource to read, skalet://apps/<app>/skills/<skill>/<file>) and its Spaces payload formats (JSON Schemas at its fronts). One app with id, else every app.",
 		run:         (*Server).appResources},
-	{name: "app_logs", title: "An app's log", readOnly: true, idempotent: true,
-		description: "The last lines of an app's log (200 unless lines says otherwise, at most 2000).",
-		run:         (*Server).logs},
 	{name: "install_app", title: "Install an app", destructive: true,
 		description: "Install an app from a folder or a .tgz on this Skalet's computer, by its absolute path, or update it when the package is newer (force: any version). Its data is kept across an update.",
 		run:         (*Server).install},
@@ -48,12 +45,6 @@ var tools = []tool{
 	{name: "remove_app", title: "Remove an app", destructive: true, idempotent: true,
 		description: "Remove an app. Its data is put aside, unless purge removes it too.",
 		run:         (*Server).remove},
-	{name: "start_app", title: "Start an app", idempotent: true,
-		description: "Start an app's service.", run: action("start")},
-	{name: "stop_app", title: "Stop an app", idempotent: true,
-		description: "Stop an app's service.", run: action("stop")},
-	{name: "restart_app", title: "Restart an app",
-		description: "Stop an app's service and start it again.", run: action("restart")},
 	{name: "settings", title: "Settings", readOnly: true, idempotent: true,
 		description: "This Skalet's settings: its name, which suggestions the launcher shows (Skalet's own, and each app's but those off), and what the parts of its build add.",
 		run:         (*Server).settings},
@@ -110,8 +101,8 @@ func (s *Server) tool(ctx context.Context, name string, args json.RawMessage) ma
 			found = &tools[i]
 		}
 	}
-	if found == nil && strings.Contains(name, "__") {
-		return s.callAppTool(ctx, name, args) // an app's own tool, held to its schema by the launcher
+	if found == nil && strings.HasPrefix(name, connectorPrefix) {
+		return s.callConnectorTool(ctx, name, args) // a connector's tool, held to its schema by the launcher
 	}
 	if found == nil {
 		return failed("No tool " + name + ": tools/list says which there are.")
@@ -165,7 +156,7 @@ func (s *Server) info(ctx context.Context, _ json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return map[string]any{"skalet": health.Skalet, "name": status["name"], "launcher": address, "settings": status,
-		"platform": s.Platform, "busy": health.Busy}, nil
+		"platform": s.Platform}, nil
 }
 
 func (s *Server) apps(ctx context.Context, _ json.RawMessage) (any, error) {
@@ -176,29 +167,6 @@ func (s *Server) apps(ctx context.Context, _ json.RawMessage) (any, error) {
 		return nil, err
 	}
 	return listed, nil
-}
-
-func (s *Server) logs(ctx context.Context, raw json.RawMessage) (any, error) {
-	a, err := argsOf[struct {
-		ID    string `json:"id"`
-		Lines int    `json:"lines"`
-	}](raw)
-	if err != nil {
-		return nil, err
-	}
-	var text string
-	if err := s.fetch(ctx, http.MethodGet, "/api/apps/"+a.ID+"/log", nil, &text); err != nil {
-		return nil, err
-	}
-	want := a.Lines
-	if want == 0 {
-		want = logLines
-	}
-	lines := strings.Split(strings.TrimRight(text, "\n"), "\n")
-	if len(lines) > want {
-		lines = lines[len(lines)-want:]
-	}
-	return map[string]any{"id": a.ID, "lines": len(lines), "log": strings.Join(lines, "\n")}, nil
 }
 
 func (s *Server) install(ctx context.Context, raw json.RawMessage) (any, error) {
@@ -234,21 +202,6 @@ func (s *Server) remove(ctx context.Context, raw json.RawMessage) (any, error) {
 	return map[string]any{"removed": a.ID, "purged": a.Purge}, nil
 }
 
-// action is start_app, stop_app or restart_app.
-func action(verb string) func(s *Server, ctx context.Context, raw json.RawMessage) (any, error) {
-	return func(s *Server, ctx context.Context, raw json.RawMessage) (any, error) {
-		a, err := argsOf[appArgs](raw)
-		if err != nil {
-			return nil, err
-		}
-		var view apps.View
-		if err := s.fetch(ctx, http.MethodPost, "/api/apps/"+a.ID+"/"+verb, nil, &view); err != nil {
-			return nil, err
-		}
-		return view, nil
-	}
-}
-
 func (s *Server) settings(ctx context.Context, _ json.RawMessage) (any, error) {
 	var status map[string]any
 	if err := s.fetch(ctx, http.MethodGet, "/api/settings", nil, &status); err != nil {
@@ -279,9 +232,14 @@ type runtimeState struct {
 func (s *Server) runtimes(ctx context.Context, _ json.RawMessage) (any, error) {
 	var listed struct {
 		Runtimes []runtimeState `json:"runtimes"`
+		Problem  string         `json:"problem"`
 	}
 	if err := s.fetch(ctx, http.MethodGet, "/api/runtimes", nil, &listed); err != nil {
 		return nil, err
 	}
-	return map[string]any{"runtimes": listed.Runtimes, "signIn": signInWords}, nil
+	out := map[string]any{"runtimes": listed.Runtimes, "signIn": signInWords}
+	if listed.Problem != "" {
+		out["problem"] = listed.Problem
+	}
+	return out, nil
 }

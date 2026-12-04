@@ -7,6 +7,7 @@ import (
 	"slices"
 
 	"skalet.app/skalet/internal/launcher"
+	"skalet.app/skalet/internal/launcherview"
 	"skalet.app/skalet/internal/web"
 )
 
@@ -76,8 +77,13 @@ func Routes(l *launcher.Launcher, s *Store, apps func() []App) {
 		}
 		return data, true
 	}
-	l.Handle("GET /api/inference", func(w http.ResponseWriter, _ *http.Request) {
-		web.Reply(w, http.StatusOK, view())
+	l.Handle("GET /api/inference", func(w http.ResponseWriter, r *http.Request) {
+		v := view()
+		if launcherview.Requested(w, r) {
+			launcherview.Serve(w, panel, "inference", v)
+			return
+		}
+		web.Reply(w, http.StatusOK, v)
 	})
 	l.Handle("POST /api/inference/endpoints", func(w http.ResponseWriter, r *http.Request) {
 		data, ok := body(w, r)

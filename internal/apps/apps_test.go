@@ -2,51 +2,19 @@ package apps
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
-	"strconv"
 	"strings"
 	"sync"
-	"syscall"
 	"testing"
-	"time"
 
-	"skalet.app/skalet/internal/device"
 	"skalet.app/skalet/internal/paths"
 )
-
-// scriptApp writes a package whose service is a shell script, for this platform.
-func scriptApp(t *testing.T, id, script string) string {
-	t.Helper()
-	if runtime.GOOS == "windows" {
-		t.Skip("the test apps are shell scripts")
-	}
-	dir := filepath.Join(t.TempDir(), id)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		t.Fatal(err)
-	}
-	manifest := fmt.Sprintf(`{"manifest":"app.v0","id":%q,"name":%q,"version":"0.1.0","description":"A test app.",
-"requires":{"skalet":">=0.1.0"},"run":{"service":[{"native":{%q:"run.sh"}}]},
-"listeners":{"main":{"audience":"owner"}}}`, id, id, device.Platform())
-	if err := os.WriteFile(filepath.Join(dir, "skalet.json"), []byte(manifest), 0o600); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "run.sh"), []byte("#!/bin/sh\n"+script), 0o700); err != nil { // #nosec G306 -- the test app's program
-		t.Fatal(err)
-	}
-	return dir
-}
 
 func manager(t *testing.T) (*Manager, paths.Data) {
 	t.Helper()
 	data := paths.Data(filepath.Join(t.TempDir(), "data"))
-	account := paths.Account(filepath.Join(t.TempDir(), "account"))
-	if err := paths.Private(string(account)); err != nil {
-		t.Fatal(err)
-	}
-	m, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0",
+	m, err := Open(context.Background(), Options{Data: data, Version: "0.1.0",
 		Name: func() string { return "skalet-test" }})
 	if err != nil {
 		t.Fatal(err)
@@ -71,96 +39,13 @@ func notes(m *Manager) func() string {
 	}
 }
 
-func TestACrashingServiceBacksOffThenStops(t *testing.T) {
-	saved := backoff
-	backoff = []time.Duration{10 * time.Millisecond}
-	t.Cleanup(func() { backoff = saved })
-	m, _ := manager(t)
-	noted := notes(m)
-	a, err := m.Install(context.Background(), scriptApp(t, "crasher", "exit 3\n"), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Ensure(context.Background()); err == nil {
-		t.Fatal("a service that ends at once came up healthy")
-	}
-	deadline := time.Now().Add(20 * time.Second)
-	for {
-		state, problem := a.State()
-		if state == Crashed {
-			if !strings.Contains(problem, "stopped after") {
-				t.Fatal(problem)
-			}
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("still %s: %s", state, problem)
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if err := a.Ensure(context.Background()); err == nil || !strings.Contains(err.Error(), "stopped after crashing") {
-		t.Fatal("a crashed app started again without its owner:", err)
-	}
-	if !strings.HasPrefix(noted(), "crasher:installed,crasher:crashed") { // it never answered, so never started
-		t.Fatal("the sessions heard:", noted())
-	}
-	// The owner's start counts again from nothing.
-	_ = a.Start(context.Background())
-	if state, _ := a.State(); state == Crashed {
-		t.Fatal("the owner's start didn't reset the crashes")
-	}
-}
-
-func TestStoppingEndsTheWholeProcessGroup(t *testing.T) {
-	m, data := manager(t)
-	noted := notes(m)
-	marker := filepath.Join(t.TempDir(), "child.pid")
-	script := "sleep 300 &\necho $! > " + marker + "\nexec python3 -I -c 'import http.server,os;" +
-		"a=os.environ[\"SKALET_LISTEN_MAIN\"].rsplit(\":\",1);" +
-		"http.server.HTTPServer((a[0],int(a[1])),http.server.SimpleHTTPRequestHandler).serve_forever()'\n"
-	a, err := m.Install(context.Background(), scriptApp(t, "group", script), false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := a.Ensure(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	text, err := os.ReadFile(marker) // #nosec G304 -- the test's marker
-	if err != nil {
-		t.Fatal(err)
-	}
-	child, _ := strconv.Atoi(strings.TrimSpace(string(text)))
-	if !alive(child) {
-		t.Fatal("the service's child isn't running")
-	}
-	if err := a.Stop(context.Background()); err != nil {
-		t.Fatal(err)
-	}
-	deadline := time.Now().Add(5 * time.Second)
-	for alive(child) {
-		if time.Now().After(deadline) {
-			t.Fatal("the service's child outlived it")
-		}
-		time.Sleep(20 * time.Millisecond)
-	}
-	if state, _ := a.State(); state != Stopped {
-		t.Fatal(state)
-	}
-	if log, _ := os.ReadFile(filepath.Join(data.Logs(), "group.log")); !strings.Contains(string(log), "stopped") { // #nosec G304 -- the test's log
-		t.Fatal(string(log))
-	}
-	if noted() != "group:installed,group:started,group:stopped" {
-		t.Fatal("the sessions heard:", noted())
-	}
-}
-
 func TestPortsAreAnAppsForGood(t *testing.T) {
 	m, data := manager(t)
-	first, err := m.Install(context.Background(), scriptApp(t, "first", "sleep 1\n"), false)
+	first, err := m.Install(context.Background(), staticApp(t, "first", "0.1.0", "first"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
-	second, err := m.Install(context.Background(), scriptApp(t, "second", "sleep 1\n"), false)
+	second, err := m.Install(context.Background(), staticApp(t, "second", "0.1.0", "second"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +54,7 @@ func TestPortsAreAnAppsForGood(t *testing.T) {
 	}
 	port := first.Ports["main"]
 	m.Close(context.Background())
-	again, err := Open(context.Background(), Options{Data: data, Account: m.o.Account, Version: "0.1.0",
+	again, err := Open(context.Background(), Options{Data: data, Version: "0.1.0",
 		Name: func() string { return "" }, Offline: true})
 	if err != nil {
 		t.Fatal(err)
@@ -181,7 +66,7 @@ func TestPortsAreAnAppsForGood(t *testing.T) {
 	if err := again.Remove(context.Background(), "first", true); err != nil {
 		t.Fatal(err)
 	}
-	third, err := again.Install(context.Background(), scriptApp(t, "third", "sleep 1\n"), false)
+	third, err := again.Install(context.Background(), staticApp(t, "third", "0.1.0", "third"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -192,18 +77,14 @@ func TestPortsAreAnAppsForGood(t *testing.T) {
 
 func TestSkaletsOwnAppsAreItsAlone(t *testing.T) {
 	data := paths.Data(filepath.Join(t.TempDir(), "data"))
-	account := paths.Account(filepath.Join(t.TempDir(), "account"))
-	if err := paths.Private(string(account)); err != nil {
-		t.Fatal(err)
-	}
-	m, err := Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0", System: []string{"own"},
+	m, err := Open(context.Background(), Options{Data: data, Version: "0.1.0", System: []string{"own"},
 		Name: func() string { return "skalet-test" }})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { m.Close(context.Background()) })
 	noted := notes(m)
-	source := scriptApp(t, "own", "sleep 300\n")
+	source := staticApp(t, "own", "0.1.0", "own")
 	if _, err := m.Install(context.Background(), source, true); err == nil {
 		t.Fatal("a package installed over one of Skalet's own")
 	}
@@ -220,40 +101,19 @@ func TestSkaletsOwnAppsAreItsAlone(t *testing.T) {
 	if err := m.Remove(context.Background(), "own", false); err == nil {
 		t.Fatal("Skalet's own app was removed")
 	}
-	if _, err := m.InstallSystem(context.Background(), scriptApp(t, "theirs", "sleep 300\n")); err == nil {
+	if _, err := m.InstallSystem(context.Background(), staticApp(t, "theirs", "0.1.0", "theirs")); err == nil {
 		t.Fatal("a package became one of Skalet's own")
 	}
-	// Closing stops Skalet's own app with the rest, and lets go of its log (which Windows can't delete while open).
-	starting, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
-	defer cancel()
-	_ = a.Start(starting) // it never answers: it runs on, starting
-	m.Close(context.Background())
-	if state, _ := a.State(); state != Stopped {
-		t.Fatal("Skalet's own app outlived its Skalet:", state)
-	}
-	a.log.mu.Lock()
-	open := a.log.file != nil
-	a.log.mu.Unlock()
-	if open {
-		t.Fatal("Skalet's own app's log stayed open")
-	}
-}
-
-// alive reports whether the process is still there: signal 0 on Unix. The tests that ask skip on Windows, where it
-// says false.
-func alive(pid int) bool {
-	p, err := os.FindProcess(pid)
-	return err == nil && p.Signal(syscall.Signal(0)) == nil
 }
 
 // TestAnOwnAppSkaletCantReadIsInstalledAgain leaves Skalet's own app as an earlier Skalet might have left it, with a
 // manifest this one can't read: Skalet still opens, and installs its own app again; another app's stops it.
-func TestAnOwnAppSkaletCantReadIsInstalledAgain(t *testing.T) {
+// An app Skalet can't read stops nothing: its own is installed again, and another stays listed with what's wrong,
+// opening nothing, to be updated or removed; and what an earlier Skalet recorded of apps, or gave them, it reads and
+// removes.
+func TestAnAppSkaletCantReadStopsNothing(t *testing.T) {
 	data := paths.Data(filepath.Join(t.TempDir(), "data"))
 	account := paths.Account(filepath.Join(t.TempDir(), "account"))
-	if err := paths.Private(string(account)); err != nil {
-		t.Fatal(err)
-	}
 	open := func() (*Manager, error) {
 		return Open(context.Background(), Options{Data: data, Account: account, Version: "0.1.0", System: []string{"own"},
 			Name: func() string { return "skalet-test" }})
@@ -262,11 +122,11 @@ func TestAnOwnAppSkaletCantReadIsInstalledAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	own, err := m.InstallSystem(context.Background(), scriptApp(t, "own", "sleep 300\n"))
+	own, err := m.InstallSystem(context.Background(), staticApp(t, "own", "0.1.0", "own"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirs, err := m.Install(context.Background(), scriptApp(t, "theirs", "sleep 300\n"), false)
+	theirs, err := m.Install(context.Background(), staticApp(t, "theirs", "0.1.0", "theirs"), false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -283,7 +143,7 @@ func TestAnOwnAppSkaletCantReadIsInstalledAgain(t *testing.T) {
 	if _, err := m.Get("own"); err == nil {
 		t.Fatal("Skalet took an own app it can't read")
 	}
-	if _, err := m.InstallSystem(context.Background(), scriptApp(t, "own", "sleep 300\n")); err != nil {
+	if _, err := m.InstallSystem(context.Background(), staticApp(t, "own", "0.1.0", "own")); err != nil {
 		t.Fatal("Skalet didn't install its own app again:", err)
 	}
 	if _, err := m.Get("own"); err != nil {
@@ -293,8 +153,31 @@ func TestAnOwnAppSkaletCantReadIsInstalledAgain(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(theirDir, "skalet.json"), unreadable, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if m, err := open(); err == nil {
-		m.Close(context.Background())
-		t.Fatal("Skalet opened over another app's copy it can't read")
+	records, err := os.ReadFile(data.State("apps.json")) // #nosec G304 -- the test's data folder
+	if err != nil {
+		t.Fatal(err)
+	}
+	earlier := strings.Replace(string(records), `"installed"`, `"always":true,"tools":true,"installed"`, 1)
+	if err := os.WriteFile(data.State("apps.json"), []byte(earlier), 0o600); err != nil { // #nosec G703 -- the test's data folder
+		t.Fatal(err)
+	}
+	private := account.AppPrivate("theirs")
+	if err := os.MkdirAll(private, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	m, err = open()
+	if err != nil {
+		t.Fatal("Skalet didn't open over another app's copy it can't read, or an earlier Skalet's records:", err)
+	}
+	defer m.Close(context.Background())
+	a, err := m.Get("theirs")
+	if err != nil || a.View().Problem == nil || len(a.fronts) != 0 {
+		t.Fatal("an app Skalet can't read isn't listed with what's wrong, or opened", err)
+	}
+	if err := m.Remove(context.Background(), "theirs", true); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(private); !os.IsNotExist(err) {
+		t.Fatal("the private folder an earlier Skalet gave the app outlived its removal with its data:", err)
 	}
 }

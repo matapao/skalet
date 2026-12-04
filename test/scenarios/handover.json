@@ -1,6 +1,6 @@
 {
   "about": "A member hands its own place to another page (handover.v1): the page that opens the link is the same member, its id, number, value and acks, and the page it left closes as replaced (4001). The others see one member, connected.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": "shared-state-v1" },
   "steps": [
     { "join": "a", "name": "A" },

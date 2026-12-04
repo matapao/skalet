@@ -3,8 +3,11 @@ package spaces
 // The contract scenarios, test/scenarios/*.json, run against the kernel: every scenario marked "go" twice, its JSON
 // members once on skalet.spaces.v1.json and once on skalet.spaces.v1.bin (without bin.v1: the same JSON-RPC either
 // way); its "bin" members on the binary lane, its "mcp" members as agents through the MCP door, and its "app" steps
-// as the app's service over the local socket. test/scenarios.test.ts runs the same files through the browser SDK;
-// its header describes the format.
+// as the app's own server over the local socket. A file is a scenario (scenario, below), read strictly; scenarioRun
+// takes its steps. The browser tests run the same files through the Spaces client (web/spaces/testing/scenarios.ts,
+// whose header describes the steps): those marked "browser" against this kernel, which the browser-tests harness
+// serves to the test page as an app's front does, and those marked "solo" against the page's local space. Steps the
+// browser can't take (agents, the local socket, proofs) are this runner's alone.
 
 import (
 	"bytes"
@@ -37,6 +40,9 @@ type scenario struct {
 	Steps   []map[string]json.RawMessage `json:"steps"`
 }
 
+// scenarioRunners are the markers a scenario names its runners by: this file's, and the browser tests' two.
+var scenarioRunners = []string{"go", "browser", "solo"}
+
 func TestScenarios(t *testing.T) {
 	files, err := filepath.Glob("../../test/scenarios/*.json")
 	if err != nil || len(files) == 0 {
@@ -52,6 +58,11 @@ func TestScenarios(t *testing.T) {
 		decoder.DisallowUnknownFields()
 		if err := decoder.Decode(&s); err != nil || s.About == "" || len(s.Steps) == 0 {
 			t.Fatalf("%s: %v", file, err)
+		}
+		for _, runner := range s.Runners {
+			if !slices.Contains(scenarioRunners, runner) {
+				t.Fatalf("%s: no runner %q: a scenario is for %q", file, runner, scenarioRunners)
+			}
 		}
 		if !slices.Contains(s.Runners, "go") {
 			continue
@@ -73,7 +84,7 @@ type scenarioRun struct {
 	r        *rig
 	space    *Space
 	actors   map[string]*actor
-	app      *service
+	app      *appServer
 	door     *httptest.Server
 }
 
@@ -262,7 +273,7 @@ func (r *scenarioRun) act(a *actor, action json.RawMessage) {
 		"action": action}))
 }
 
-// appStep is the app's service over the local socket: space.send as the space's rules, space.close, or space.member
+// appStep is the app's own server over the local socket: space.send as the space's rules, space.close, or space.member
 // with a member's proof, which names a member or is refused.
 func (r *scenarioRun) appStep(raw map[string]json.RawMessage) {
 	if r.app == nil {
@@ -272,7 +283,7 @@ func (r *scenarioRun) appStep(raw map[string]json.RawMessage) {
 			r.t.Fatal(err)
 		}
 		r.t.Cleanup(local.Close)
-		r.app = connect(r.t, local, "test")
+		r.app = connect(r.t, local)
 	}
 	params := map[string]json.RawMessage{"space": json.RawMessage(strconv.Quote(r.space.ID))}
 	method := "space." + text(raw["app"])

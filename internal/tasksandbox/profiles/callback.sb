@@ -1,0 +1,2 @@
+; A runtime's sign-in: its page may call it back on this computer (Codex's at localhost:1455).
+(allow network-bind network-inbound (local ip "localhost:*"))

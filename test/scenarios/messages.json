@@ -1,6 +1,6 @@
 {
   "about": "JSON messages to everyone else, to the leader, to one member, and to the sender itself by the leader or its own number, each tagged with the sender's number.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": null },
   "steps": [
     { "join": "a", "name": "A" },

@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=Open Skalet
+Exec=/usr/lib/skalet-installer/setup open
+Terminal=false
+Categories=Office;

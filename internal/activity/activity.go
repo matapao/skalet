@@ -1,6 +1,6 @@
-// Package activity keeps what happened on this Skalet as sessions, each with its thread: one for Skalet itself, and
-// one for each app (installed, updated, started, stopped, crashed). The launcher shows them behind its sessions
-// button. They are kept in state/activity.json, bounded, and say nothing an app's own output says.
+// Package activity keeps what happened on this Skalet as sessions, each with its thread: one for Skalet itself, one for
+// the runtimes, and one for each app (installed, updated, removed). The launcher shows them behind its sessions
+// button. They are kept in state/activity.json, bounded.
 package activity
 
 import (
@@ -14,17 +14,19 @@ import (
 	"skalet.app/skalet/internal/files"
 )
 
-// Bounds on what is kept.
+// Bounds on what is kept, all of it in one file read whole at start and written again with each entry.
 const (
+	// maxSessions are Skalet's, the runtimes' and each app's: more apps than a person keeps. The longest unchanged go.
 	maxSessions = 64
-	maxEntries  = 100
-	maxText     = 2000 // a reply in Skalet's thread is kept whole, up to this
+	// maxEntries are a thread's latest, as the launcher shows it: older entries are what nobody reads again.
+	maxEntries = 100
+	maxText    = 2000 // a reply in Skalet's thread is kept whole, up to this
 )
 
 // Entry is one thing that happened.
 type Entry struct {
 	At   time.Time `json:"at"`
-	Kind string    `json:"kind"` // installed, updated, removed, started, stopped, crashed, network, skalet
+	Kind string    `json:"kind"` // an app's or a runtime's (installed, updated, removed, signed-in, ...), or Skalet's
 	Text string    `json:"text"`
 }
 

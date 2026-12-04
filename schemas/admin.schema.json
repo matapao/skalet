@@ -13,9 +13,6 @@
     "app_resources": {
       "$ref": "#/$defs/app_resources"
     },
-    "app_logs": {
-      "$ref": "#/$defs/app_logs"
-    },
     "install_app": {
       "$ref": "#/$defs/install_app"
     },
@@ -24,15 +21,6 @@
     },
     "remove_app": {
       "$ref": "#/$defs/remove_app"
-    },
-    "start_app": {
-      "$ref": "#/$defs/start_app"
-    },
-    "stop_app": {
-      "$ref": "#/$defs/stop_app"
-    },
-    "restart_app": {
-      "$ref": "#/$defs/restart_app"
     },
     "settings": {
       "$ref": "#/$defs/settings"
@@ -65,24 +53,6 @@
           "description": "one app's id; every app when not given"
         }
       },
-      "additionalProperties": false
-    },
-    "app_logs": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-          "description": "the app's id"
-        },
-        "lines": {
-          "type": "integer",
-          "minimum": 1,
-          "maximum": 2000,
-          "description": "how many of its last lines; 200 when not given"
-        }
-      },
-      "required": ["id"],
       "additionalProperties": false
     },
     "install_app": {
@@ -132,42 +102,6 @@
         "purge": {
           "type": "boolean",
           "description": "remove its data too, rather than putting it aside"
-        }
-      },
-      "required": ["id"],
-      "additionalProperties": false
-    },
-    "start_app": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-          "description": "the app's id"
-        }
-      },
-      "required": ["id"],
-      "additionalProperties": false
-    },
-    "stop_app": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-          "description": "the app's id"
-        }
-      },
-      "required": ["id"],
-      "additionalProperties": false
-    },
-    "restart_app": {
-      "type": "object",
-      "properties": {
-        "id": {
-          "type": "string",
-          "pattern": "^[a-z0-9][a-z0-9-]{0,62}$",
-          "description": "the app's id"
         }
       },
       "required": ["id"],

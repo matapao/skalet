@@ -16,18 +16,10 @@ type View struct {
 	Version     string         `json:"version"`
 	Description string         `json:"description"`
 	Icon        *string        `json:"icon"`
-	State       string         `json:"state"`
-	Problem     *string        `json:"problem"`
-	Static      bool           `json:"static"`
+	Problem     *string        `json:"problem"` // why a listener can't be reached: its port is taken
 	Open        *string        `json:"open"`
 	Listeners   []ListenerView `json:"listeners"`
 	Runtimes    []string       `json:"runtimes"`
-	Tools       int            `json:"tools"`   // how many tools the app declares
-	ToolsOn     bool           `json:"toolsOn"` // the owner's switch: whether the owner's agents may use them
-	// Busy and Needs are what the app last said of itself as it runs (Status): its work in progress, and what waits
-	// for the person.
-	Busy  int `json:"busy"`
-	Needs int `json:"needs"`
 }
 
 // ListenerView is one listener of an app: its address, or none while its front isn't open (its audience not served).
@@ -39,18 +31,14 @@ type ListenerView struct {
 
 // View is the app as the launcher shows it.
 func (a *App) View() View {
-	state, problem := a.State()
 	m := a.Manifest
-	view := View{ID: m.ID, Name: m.Name, Version: m.Version, Description: m.Description, State: state,
-		Static: m.Run.Static != nil, Listeners: []ListenerView{}, Runtimes: append([]string{}, m.Runtimes...)}
+	view := View{ID: m.ID, Name: m.Name, Version: m.Version, Description: m.Description, Listeners: []ListenerView{},
+		Runtimes: append([]string{}, m.Runtimes...)}
 	a.mu.Lock()
-	if a.frontErr != "" {
-		problem = a.frontErr
-	}
-	a.mu.Unlock()
-	if problem != "" {
+	if problem := a.frontErr; problem != "" {
 		view.Problem = &problem
 	}
+	a.mu.Unlock()
 	if m.Icon != "" {
 		icon := "/api/apps/" + m.ID + "/icon"
 		view.Icon = &icon

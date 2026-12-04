@@ -1,6 +1,6 @@
 {
   "about": "shared-state-v1: each participant's value, keyed by member id in join order and in its own key order; an observer's act is forbidden; a value goes when its member leaves.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": "shared-state-v1" },
   "steps": [
     { "join": "a", "name": "A" },

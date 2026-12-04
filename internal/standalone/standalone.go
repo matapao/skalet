@@ -1,6 +1,6 @@
 // Package standalone is Spaces for an app that hosts itself (`skalet spaces`): Skalet's network layer, without its
 // launcher, door or apps. The app starts it as a child, keeps its own listeners and doors, and passes /.skalet/* to
-// it (HTTP and the WebSocket), saying which of its listeners each request came by; its service reaches the kernel's
+// it (HTTP and the WebSocket), saying which of its listeners each request came by; its server reaches the kernel's
 // local socket, as under a Skalet. So one app's code runs on its own and inside a Skalet, whose fronts answer
 // /.skalet/* themselves.
 package standalone
@@ -59,7 +59,7 @@ func appGuides(o Options) func(string) []spaces.Guide {
 type Started struct {
 	Spaces string `json:"spaces"` // where the app's proxy passes /.skalet/*
 	Socket string `json:"socket"` // the local socket, for SKALET_SPACES
-	Token  string `json:"token"`  // x-skalet-proxy on every request, and SKALET_SPACES_TOKEN
+	Token  string `json:"token"`  // x-skalet-proxy on every request, and app.hello's on the local socket
 	MCP    string `json:"mcp"`    // the door agents' grants open
 	PID    int    `json:"pid"`
 }
@@ -103,7 +103,6 @@ type local struct{ a *app }
 
 func (l local) App(id string) (spaces.App, bool) { return l.a.Lookup(id) }
 func (l local) Link(_, listener string) string   { return l.a.link(listener) }
-func (l local) Status(string, int, int)          {}
 
 // Run serves Spaces for the app until ctx ends.
 func Run(ctx context.Context, o Options) error {
@@ -161,7 +160,7 @@ func (h *handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		web.Reply(w, http.StatusOK, map[string]bool{"ok": true})
 		return
 	case "/.skalet/mcp":
-		// Agents reach it on loopback, each with the grant the app's service asked for.
+		// Agents reach it on loopback, each with the grant the app's server asked for.
 		h.door.ServeHTTP(w, r)
 		return
 	}

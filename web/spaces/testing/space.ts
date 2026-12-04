@@ -1,7 +1,7 @@
 // For tests only, never bundled: one space in the test server. Its members and their grace, the leader role, JSON and
 // binary routing with the sender's tag, the away member's queue, shared-state-v1 and the notifications Skalet sends,
-// as internal/spaces does them (test/scenarios holds the two alike). It writes the wire itself, apart from the SDK's
-// code for it, so the tests hold the SDK to the protocol.
+// as internal/spaces does them, kept alike by hand. It writes the wire itself, apart from the client's code for it,
+// so the tests hold the client to the protocol as this file has it.
 import { SharedState, stateChars } from '../shared-state.ts';
 
 export interface SpaceLimits {
@@ -38,7 +38,7 @@ export interface Held {
   leading?: ReturnType<typeof setTimeout>;
 }
 
-export interface SpaceOptions {
+interface SpaceOptions {
   readonly id: string;
   readonly invite: string;
   readonly rules: string | null;
@@ -264,7 +264,7 @@ export class TestSpace {
     if (m.queued > QUEUE) this.leave(m);
   }
 
-  /** Ends every timer, telling nobody: Skalet is stopping. */
+  /** Ends every timer, telling nobody: the test is over. */
   dispose(): void {
     this.closed = true;
     for (const m of this.members.values()) {

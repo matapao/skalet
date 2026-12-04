@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-api-sign-in.json",
+  "title": "The owner begins a connection's sign-in in the browser, an api connector's or an MCP server's (POST /api/connectors/{id}/sign-in), as they saw it at revision; the answer is the provider's page to open",
+  "type": "object",
+  "properties": {
+    "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" }
+  },
+  "required": ["revision"],
+  "additionalProperties": false
+}

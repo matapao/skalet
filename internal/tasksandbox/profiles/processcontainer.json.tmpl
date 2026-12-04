@@ -1,0 +1,22 @@
+{
+  "version": "1.0.0",
+  "containment": "processcontainer",
+  "process": {
+    "commandLine": {{ json .CommandLine }},
+    "cwd": {{ json .Task }},
+    "env": {{ json .Environment }},
+    "inheritDefaultEnv": false,
+    "timeout": {{ .Timeout }}
+  },
+  "filesystem": {
+    "readwritePaths": [{{ json .Task }}],
+    "readonlyPaths": [{{ json .Program }}],
+    "deniedPaths": [{{ json .TaskParent }}, {{ json .Control }}]
+  },
+  "network": {
+    "egress": { "default": "deny" },
+    "ingress": { "default": "allow", "hostLoopback": "allow" }
+  },
+  "runtimeConfig": { "networkProxy": {{ json .Gateway }} },
+  "ui": { "disable": true, "clipboard": "none", "injection": false }
+}

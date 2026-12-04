@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/held-settle.json",
+  "title": "The person's word on a held call nobody knows arrived (POST /.skalet/host/held/settle): it sends nothing",
+  "type": "object",
+  "properties": {
+    "id": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },
+    "arrived": { "type": "boolean" }
+  },
+  "required": ["id", "arrived"],
+  "additionalProperties": false
+}

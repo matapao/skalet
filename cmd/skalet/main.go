@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 
 	"skalet.app/skalet/internal/device"
 	"skalet.app/skalet/internal/server"
+	"skalet.app/skalet/internal/tasksandbox"
 	"skalet.app/skalet/internal/version"
 )
 
@@ -26,19 +28,21 @@ Commands:
   install <folder|.tgz>  install an app, or update it to a newer version (--force: any version)
   update <folder|.tgz>   the same as install
   remove <id>            remove an app; its data moves aside (--purge: removed too)
-  start|stop|restart <id>
-  logs <id>              an app's log
-  address                the launcher's address of the Skalet that runs on this data folder: what the desktop app
-                         asks a Skalet on another computer, over SSH, before it reaches it
-  owner-token            the owner's token in this account, for the desktop app over SSH: to a program, never a
-                         terminal; the app sends it only to a launcher that proves it holds its hash
-  dev <folder>           an app while it is made: installed from the folder, its data kept, started, and installed
-                         again whenever a file there changes, until Ctrl-C
+  grant-https APP NAME METHOD URL   grant one exact GET or POST route until host restart or app update
+  share-folder [--write] APP NAME DIR   share the selected directory while this command runs
+  revoke-resource APP NAME   revoke a named grant
+  open                   authorize and open the workspace in your browser
+  open --install-shortcut create Open Skalet in this user's applications menu
+  open --ssh user@host   open a remote workspace and keep its SSH connection running
+  verify-task-tree       exercise the native desktop sandbox with three generations of test processes
+  address                print the running workspace's loopback address
+  dev <folder>           an app while it is made: installed from the folder, its data kept, and installed again
+                         whenever a file there changes, until Ctrl-C
   spaces --manifest <skalet.json> [--url listener=http://host:port]
                          Spaces for an app that hosts itself: prints its start line, serves until stopped
                          (SKALET_EXIT_WITH_STDIN=1: until stdin closes)
-  system install|uninstall|status [--dry-run] [--purge] [--owner NAME] [--owner-local DIR] [--node PATH]
-                [--node-electron] [--keep-log]
+  system install|uninstall|status [--dry-run] [--purge] [--owner NAME] [--owner-local DIR]
+                [--keep-log]
                          Skalet as a service of its own OS user, started at boot: install and uninstall ask for an
                          administrator and say every step first; --dry-run prints them and changes nothing
   mcp                    Skalet's own MCP server, over stdio: for an agent, here or over SSH, that manages it
@@ -62,20 +66,36 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch command {
 	case "serve":
 		err = serve(args, stdout, stderr)
-	case "list", "install", "update", "remove", "start", "stop", "restart", "logs":
+	case "list", "install", "update", "remove":
 		err = appCommand(command, args, stdout, stderr)
+	case "grant-https", "share-folder", "revoke-resource":
+		err = resourceCommand(command, args, stdout, stderr)
 	case "dev":
 		err = devCommand(args, stdout, stderr)
+	case "open":
+		err = openCommand(args, stdout, stderr)
+	case "browser-link":
+		err = browserLinkCommand(args, stdout)
 	case "address":
 		err = addressCommand(args, stdout, stderr)
-	case "owner-token":
-		err = ownerTokenCommand(args, stdout)
 	case "mcp":
 		err = mcpCommand(args, os.Stdin, stdout, stderr)
 	case "spaces":
 		err = spacesCommand(args, stdout, stderr)
 	case "system":
 		err = systemCommand(args, stdout, stderr)
+	case "verify-task-tree":
+		if len(args) != 0 {
+			err = errors.New("verify-task-tree takes no arguments")
+			break
+		}
+		report := tasksandbox.Verify(context.Background(), "")
+		err = json.NewEncoder(stdout).Encode(report)
+		if err == nil && !report.Passed {
+			err = errors.New(report.Problem)
+		}
+	case "task-boundary-probe":
+		err = tasksandbox.Probe(context.Background(), args, stderr)
 	case "version":
 		// The version alone on its first line, as programs read it; then which variant of the build this is.
 		_, _ = fmt.Fprintln(stdout, version.Version)
@@ -121,20 +141,18 @@ func serve(args []string, stdout, stderr io.Writer) error {
 			p.Flags(flags)
 		}
 	}
-	flags.BoolVar(&o.Open, "open", false, "open the launcher in a browser")
+	openPage := flags.Bool("open", false, "authorize and open the launcher in a browser")
 	announceTo := flags.String("announce", "", "write the launcher's address to this file, for anyone here to read")
-	asMe := flags.Bool("as-me", false, "run as you rather than Skalet's own user: your choice, logged at every start "+
+	asMe := flags.Bool("as-me", false, "run the launcher and apps under your login, with native agents disabled "+
 		"(also SKALET_AS_ME=1)")
-	nodeProgram := flags.String("node", "", "the Node the engine and Node apps run on (also SKALET_NODE; this wins)")
-	nodeElectron := flags.Bool("node-electron", false, "--node is Electron, run as Node (also SKALET_NODE_ELECTRON=1)")
 	if err := flags.Parse(args); err != nil {
 		return err
 	}
 	if flags.NArg() > 0 {
 		return fmt.Errorf("unknown argument %q; see skalet help", flags.Arg(0))
 	}
-	if err := giveNode(*nodeProgram, *nodeElectron); err != nil {
-		return err
+	if *openPage {
+		o.Open = openLocalAddress
 	}
 	if err := refusePrivileged(); err != nil {
 		return err
@@ -145,17 +163,10 @@ func serve(args []string, stdout, stderr io.Writer) error {
 	flags.Visit(func(f *flag.Flag) { o.PortSet = o.PortSet || f.Name == "port" })
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
-	if os.Getenv("SKALET_EXIT_WITH_STDIN") == "1" {
-		// The program that started Skalet ends it by closing its stdin, even when it was killed and could say nothing.
-		go func() {
-			_, _ = io.Copy(io.Discard, os.Stdin)
-			stop()
-		}()
-	}
 	err := server.Run(ctx, o, announce(*announceTo, stderr))
 	if errors.Is(err, server.ErrRestart) {
 		// The owner asked for a restart (POST /api/owner/restart): everything is stopped and the folder released, and
-		// Skalet starts again from its program, which their desktop app may have just replaced.
+		// Skalet starts again from its program, which the owner may have just updated.
 		return restartSelf()
 	}
 	return err

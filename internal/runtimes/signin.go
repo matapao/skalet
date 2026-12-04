@@ -19,11 +19,12 @@ import (
 
 // Limits of a sign-in.
 var (
-	signInTime  = 15 * time.Minute // how long one may be left open: the core's loginMs
+	signInTime  = 15 * time.Minute // how long one may be left open: a person's sign-in in a browser, a second factor too
 	waitForPage = 10 * time.Second // how long starting one waits for its page, and its code, before answering
 )
 
-// saidChars is how much of a sign-in's output Skalet keeps, from its end: the core's stderrChars.
+// saidChars is how much of a sign-in's output Skalet keeps, from its end: the last lines, where a runtime says why it
+// failed, and never a whole output that grows while one is left open.
 const saidChars = 4000
 
 // A sign-in's states.
@@ -102,7 +103,7 @@ func (h *Runtimes) startSignIn(ctx context.Context, d *Driver, elsewhere bool) (
 		args = d.elsewhere
 	}
 	// It outlives the request that started it: it ends on its own, or on Cancel, or after signInTime.
-	cmd, err := h.command(context.WithoutCancel(ctx), program, args, errandEnv(d, folder))
+	cmd, err := h.command(context.WithoutCancel(ctx), d, program, folder, args)
 	if err != nil {
 		return nil, web.Fail(http.StatusConflict, err.Error()+".")
 	}
@@ -316,7 +317,7 @@ func (o output) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// pageIn is a sign-in page's address in what a runtime said, as the core's LOGIN_URL: https, up to the first space,
+// pageIn is a sign-in page's address in what a runtime said: https, up to the first space,
 // control character (a terminal link's own, as Claude Code wraps it: OSC 8), quote or closing bracket. Until one of
 // those comes, the rest may still be on its way. One that carries a user or a password is refused.
 func pageIn(text string) string {

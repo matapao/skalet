@@ -224,13 +224,13 @@ func TestTooManyMessagesClose(t *testing.T) {
 
 func TestOtherOriginsAreRefused(t *testing.T) {
 	r := newRig(t, testApp(manifest.Limits{}))
-	if _, err := ws.Dial(context.Background(), r.address, "http://127.0.0.1:1", []string{ProtocolJSON}, 1<<20); err == nil {
+	if _, err := ws.Dial(context.Background(), r.address, "http://127.0.0.1:1", []string{ProtocolJSON}, 1<<20, nil); err == nil {
 		t.Fatal("another origin reached the space")
 	}
-	if _, err := ws.Dial(context.Background(), r.address, "", []string{"chat"}, 1<<20); err == nil {
+	if _, err := ws.Dial(context.Background(), r.address, "", []string{"chat"}, 1<<20, nil); err == nil {
 		t.Fatal("a WebSocket without Spaces' subprotocols was taken")
 	}
-	conn, err := ws.Dial(context.Background(), r.address, "null", []string{ProtocolJSON}, 1<<20)
+	conn, err := ws.Dial(context.Background(), r.address, "null", []string{ProtocolJSON}, 1<<20, nil)
 	if err != nil {
 		t.Fatal("a sandboxed frame's opaque origin was refused:", err)
 	}

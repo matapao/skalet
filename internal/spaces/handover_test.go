@@ -126,7 +126,7 @@ func TestAPageHandsItsOwnPlaceOver(t *testing.T) {
 	}
 }
 
-func TestAProofTellsTheAppsServiceWhichMemberAPageIs(t *testing.T) {
+func TestAProofTellsTheAppsServerWhichMemberAPageIs(t *testing.T) {
 	app := testApp(manifest.Limits{})
 	r := newRig(t, app)
 	local, err := r.k.Listen(context.Background(), t.TempDir(), fakeApps{app}, func() string { return "" })
@@ -134,7 +134,7 @@ func TestAProofTellsTheAppsServiceWhichMemberAPageIs(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(local.Close)
-	svc := connect(t, local, "test")
+	svc := connect(t, local)
 	space := r.open(t, Open{Listener: "main"})
 	page := dial(t, r)
 	welcome := page.hello(space, "Kari", Participant, "proof.v1")
@@ -183,16 +183,15 @@ func TestAProofTellsTheAppsServiceWhichMemberAPageIs(t *testing.T) {
 	}
 }
 
-func TestAnAppsServiceChoosesASpacesCode(t *testing.T) {
+func TestAnAppsOwnServerChoosesASpacesCode(t *testing.T) {
 	app := testApp(manifest.Limits{})
-	app.Spaces.Rules = []string{"counter-v1"}
 	r := newRig(t, app)
 	local, err := r.k.Listen(context.Background(), t.TempDir(), fakeApps{app}, func() string { return "" })
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(local.Close)
-	svc := connect(t, local, "test")
+	svc := connect(t, local)
 	open := func(code any, rules any) (Opened, *jsonrpc.Error) {
 		reply := svc.call("space.open", map[string]any{"rules": rules, "listener": "guests", "code": code})
 		var opened Opened
@@ -206,18 +205,9 @@ func TestAnAppsServiceChoosesASpacesCode(t *testing.T) {
 	if found, failure := r.k.ByCode("wx-yz", "192.168.1.20"); failure != nil || found.ID != opened.Space {
 		t.Fatal("the door didn't find the code:", failure)
 	}
-	// Another space with the same code is refused: the rules made for it go again.
-	if reply := svc.call("rules.provide", map[string]any{"ids": []string{"counter-v1"}}); reply.Error != nil {
-		t.Fatal(reply.Error)
-	}
-	svc.id++
-	svc.write(jsonrpc.Request(svc.id, "space.open", map[string]any{"rules": "counter-v1", "listener": "guests", "code": "WXYZ"}))
-	create := svc.next(func(m *jsonrpc.Message) bool { return m.Method == "rules.create" })
-	svc.write(jsonrpc.Result(create.ID, map[string]any{}))
-	svc.next(func(m *jsonrpc.Message) bool { return m.Method == "rules.dispose" })
-	if refused := svc.next(func(m *jsonrpc.Message) bool { return m.Method == "" }); refused.Error == nil ||
-		refused.Error.Code != -32017 || refused.Error.Data.Code != "taken" {
-		t.Fatal("a second space took a code in use:", refused.Error)
+	// Another space with the same code is refused.
+	if _, refused := open("WXYZ", "shared-state-v1"); refused == nil || refused.Code != -32017 || refused.Data.Code != "taken" {
+		t.Fatal("a second space took a code in use:", refused)
 	}
 	if _, failure := open("WXY0", nil); failure == nil {
 		t.Fatal("a code with a 0 in it")
@@ -225,7 +215,7 @@ func TestAnAppsServiceChoosesASpacesCode(t *testing.T) {
 	if picked, failure := open(true, nil); failure != nil || picked.Code == nil || len(*picked.Code) != 4 {
 		t.Fatal("no code was picked:", failure)
 	}
-	// A page doesn't choose a code: only the app's service does.
+	// A page doesn't choose a code: only the app's own server does.
 	if _, failure := r.k.Open(app, Open{Listener: "main", Code: OpenCode{Chosen: "ABCD"}}, "owner"); failure == nil ||
 		failure.Data.Code != "forbidden" {
 		t.Fatal("a page chose a code:", failure)

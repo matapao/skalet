@@ -1,6 +1,6 @@
 // Package discovery answers GET /.well-known/skalet: what this Skalet is, by its version and name
-// (schemas/discovery.schema.json). The npm package skalet's findSkalet() reads it. It sends no CORS headers: until
-// we know which origins must read it, only same-origin pages and programs do.
+// (schemas/discovery.schema.json), for a page to learn that a Skalet serves it, and which. It sends no CORS headers:
+// until we know which origins must read it, only same-origin pages and programs do.
 package discovery
 
 import (

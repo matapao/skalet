@@ -163,19 +163,6 @@ func pointer(raw any, at string) (map[string]any, error) {
 	return object, nil
 }
 
-// Names lists the schemas by name, as Check takes them.
-func Names() ([]string, error) {
-	once.Do(load)
-	if loadErr != nil {
-		return nil, loadErr
-	}
-	list := make([]string, 0, len(compiled))
-	for name := range compiled {
-		list = append(list, name)
-	}
-	return list, nil
-}
-
 // Source is a schema as this build has it, with its parts' fragments: for a server that shows a part of it, such as
 // each tool's input.
 func Source(name string) ([]byte, error) {

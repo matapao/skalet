@@ -1,0 +1,3 @@
+Choose Open Skalet from your applications to open the local service. In Settings, Workspace address shows the address you can bookmark.
+
+To use a separate app window, choose the install command in your browser. On Mac, Safari offers File > Add to Dock. The tab and the installed web app use the same running service, apps and saved workspace. You can close either window and reopen it later.

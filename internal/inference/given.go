@@ -82,13 +82,13 @@ func (s *Store) givenNow(id string, asks []string) map[string]GivenRuntime {
 	return out
 }
 
-// Env is what an app's service is given of inference, for the runtimes its manifest asks for: SKALET_INFERENCE, JSON
-// keyed by runtime id (GivenRuntime), and the key of each endpoint allowed there in its own variable (KeyVariable), as
-// runtime folders are handed over: only to the apps that ask for that runtime, and only the endpoints the owner allowed
-// for that app. Nothing when the owner set nothing, and the runtimes keep their own defaults. Each endpoint's address
-// and key are read together, and a plain http address is given pinned to where its name leads now (pinned), or not at
-// all.
-func (s *Store) Env(id string, asks []string) map[string]string {
+// RuntimeEnv is what a runtime's turn is given of inference, for the runtimes an app's manifest asks for:
+// SKALET_INFERENCE, JSON keyed by runtime id (GivenRuntime), and the key of each endpoint allowed there in its own
+// variable (KeyVariable): only for the apps that ask for that runtime, and only the endpoints the owner allowed for that
+// app. Nothing when the owner set nothing, and the runtimes keep their own defaults. Each endpoint's address and key are
+// read together, within the lifetime of the request starting the runtime, and a plain http address is given pinned to
+// where its name leads now (pinned), or not at all.
+func (s *Store) RuntimeEnv(ctx context.Context, id string, asks []string) map[string]string {
 	s.mu.Lock()
 	given := s.givenNow(id, asks)
 	keys := map[string]string{}
@@ -100,7 +100,7 @@ func (s *Store) Env(id string, asks []string) map[string]string {
 		}
 	}
 	s.mu.Unlock()
-	given = s.pinnedAll(given) // the name server asked with no lock held
+	given = s.pinnedAll(ctx, given) // the name server asked with no lock held
 	if len(given) == 0 {
 		return nil
 	}
@@ -118,8 +118,8 @@ func (s *Store) Env(id string, asks []string) map[string]string {
 
 // pinnedAll is given with every endpoint's address as a runtime is given it (pinned): an endpoint whose plain http
 // name leads anywhere but this computer or a private network now is left out, with a runtime left nothing to use.
-func (s *Store) pinnedAll(given map[string]GivenRuntime) map[string]GivenRuntime {
-	ctx, cancel := context.WithTimeout(context.Background(), askTime)
+func (s *Store) pinnedAll(ctx context.Context, given map[string]GivenRuntime) map[string]GivenRuntime {
+	ctx, cancel := context.WithTimeout(ctx, askTime)
 	defer cancel()
 	addresses := map[string]string{} // an endpoint's address, pinned, or "" where it can't be
 	pin := func(g Given) (Given, bool) {

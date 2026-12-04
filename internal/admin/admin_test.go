@@ -122,7 +122,7 @@ func TestItIntroducesItselfListsItsToolsAndServesTheSkills(t *testing.T) {
 		`{"jsonrpc":"2.0","id":2,"method":"initialize","params":{"protocolVersion":"1999-01-01"}}`,
 		`{"jsonrpc":"2.0","id":3,"method":"tools/list"}`,
 		`{"jsonrpc":"2.0","id":4,"method":"resources/list"}`,
-		`{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"skalet://skills/sdk/SKILL.md"}}`,
+		`{"jsonrpc":"2.0","id":5,"method":"resources/read","params":{"uri":"skalet://skills/web-apps/SKILL.md"}}`,
 		`{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"skalet://skills/nope.md"}}`,
 		`{"jsonrpc":"2.0","id":7,"method":"ping"}`,
 		`{"jsonrpc":"2.0","id":8,"method":"sampling/createMessage"}`,
@@ -159,12 +159,12 @@ func TestItIntroducesItselfListsItsToolsAndServesTheSkills(t *testing.T) {
 		}
 	}
 	resources := list(t, obj(t, a["4"]["result"])["resources"])
-	if len(resources) < 7 {
+	if len(resources) < 6 {
 		t.Fatalf("the skills: %d", len(resources))
 	}
 	read := obj(t, list(t, obj(t, a["5"]["result"])["contents"])[0])
-	if !strings.Contains(str(t, read["text"]), "name: skalet-sdk") {
-		t.Fatal("the sdk skill isn't read")
+	if !strings.Contains(str(t, read["text"]), "name: skalet-web-apps") {
+		t.Fatal("the web-apps skill isn't read")
 	}
 	if a["6"]["error"] == nil || obj(t, a["8"]["error"])["code"] != float64(-32601) || a["7"]["result"] == nil {
 		t.Fatalf("a missing resource, an unknown method, ping: %v %v %v", a["6"], a["8"], a["7"])
@@ -172,16 +172,13 @@ func TestItIntroducesItselfListsItsToolsAndServesTheSkills(t *testing.T) {
 }
 
 func TestEachToolAsksTheLauncherWhatTheCLIWould(t *testing.T) {
-	view := `{"id":"notes","name":"Notes","version":"0.1.0","state":"running","listeners":[],"runtimes":[]}`
+	view := `{"id":"notes","name":"Notes","version":"0.1.0","listeners":[],"runtimes":[]}`
 	f := &fakeLauncher{answers: map[string]func(string) (int, string){
-		"GET /api/health":                   fixed(200, `{"skalet":"0.9.0","boot":"b","pid":1,"name":"box","busy":0}`),
+		"GET /api/health":                   fixed(200, `{"skalet":"0.9.0","boot":"b","pid":1,"name":"box"}`),
 		"GET /api/settings":                 fixed(200, `{"name":"box","suggestions":{"skalet":true,"off":[]}}`),
 		"GET /api/apps":                     fixed(200, `{"apps":[`+view+`]}`),
 		"POST /api/apps":                    fixed(201, view),
 		"DELETE /api/apps/notes?purge=true": fixed(204, ``),
-		"POST /api/apps/notes/start":        fixed(200, view),
-		"POST /api/apps/notes/stop":         fixed(200, view),
-		"POST /api/apps/notes/restart":      fixed(200, view),
 		"POST /api/settings":                fixed(200, `{"name":"box","suggestions":{"skalet":false,"off":[]}}`),
 	}}
 	a := session(t, f,
@@ -189,10 +186,7 @@ func TestEachToolAsksTheLauncherWhatTheCLIWould(t *testing.T) {
 		call(2, "apps", `null`),
 		call(3, "install_app", `{"source":"/srv/notes","force":true}`),
 		call(4, "remove_app", `{"id":"notes","purge":true}`),
-		call(5, "start_app", `{"id":"notes"}`),
-		call(6, "stop_app", `{"id":"notes"}`),
-		call(7, "restart_app", `{"id":"notes"}`),
-		call(8, "set_settings", `{"suggestions":{"skalet":false}}`),
+		call(5, "set_settings", `{"suggestions":{"skalet":false}}`),
 	)
 	for id, answer := range a {
 		if body, isError := text(t, answer); isError {
@@ -241,13 +235,13 @@ func TestArgumentsThatArentRightAreRefusedBeforeAnythingIsAsked(t *testing.T) {
 
 func TestEveryFailureReachesTheAgentInSkaletsWordsNeverRawErrors(t *testing.T) {
 	f := &fakeLauncher{answers: map[string]func(string) (int, string){
-		"POST /api/apps/ghost/start": fixed(404, `{"error":"No app ghost is installed."}`),
-		"POST /api/apps/notes/start": fixed(500, `panic: runtime error at 0x1234`),
-		"GET /api/apps":              fixed(200, `not json`),
+		"DELETE /api/apps/ghost": fixed(404, `{"error":"No app ghost is installed."}`),
+		"DELETE /api/apps/notes": fixed(500, `panic: runtime error at 0x1234`),
+		"GET /api/apps":          fixed(200, `not json`),
 	}}
 	a := session(t, f,
-		call(1, "start_app", `{"id":"ghost"}`),
-		call(2, "start_app", `{"id":"notes"}`),
+		call(1, "remove_app", `{"id":"ghost"}`),
+		call(2, "remove_app", `{"id":"notes"}`),
 		call(3, "apps", `{}`),
 	)
 	for id, want := range map[string]string{
@@ -282,24 +276,8 @@ func TestRuntimesSayTheirStateButNeverASignInUnderWay(t *testing.T) {
 	}}
 	body, isError := text(t, session(t, f, call(1, "runtimes", `{}`))["1"])
 	if isError || strings.Contains(body, "SECRETPAGE") || strings.Contains(body, "ABCD-1234") ||
-		!strings.Contains(body, `"signedIn": false`) || !strings.Contains(body, "only in skalet.app") {
+		!strings.Contains(body, `"signedIn": false`) || !strings.Contains(body, "only in the web launcher") {
 		t.Fatalf("runtimes: %s", body)
-	}
-}
-
-func TestAppLogsGivesTheLastLinesAsked(t *testing.T) {
-	var log strings.Builder
-	for i := range 500 {
-		fmt.Fprintf(&log, "line %d\n", i)
-	}
-	f := &fakeLauncher{answers: map[string]func(string) (int, string){"GET /api/apps/notes/log": fixed(200, log.String())}}
-	a := session(t, f, call(1, "app_logs", `{"id":"notes"}`), call(2, "app_logs", `{"id":"notes","lines":3}`))
-	first, _ := text(t, a["1"])
-	if !strings.Contains(first, `"lines": 200`) || !strings.Contains(first, "line 499") || strings.Contains(first, "line 299\\n") {
-		t.Errorf("the default: %.200s", first)
-	}
-	if second, _ := text(t, a["2"]); !strings.Contains(second, `"log": "line 497\nline 498\nline 499"`) {
-		t.Errorf("three lines: %s", second)
 	}
 }
 

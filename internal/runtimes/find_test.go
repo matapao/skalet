@@ -10,9 +10,9 @@ import (
 	"skalet.app/skalet/internal/paths"
 )
 
-// TestFindingFollowsTheCoresOrder puts programs in some of the places and says which one finding takes, as the core's
-// findProgram does: where the owner showed Skalet, then the installers' folders, then PATH's absolute entries.
-func TestFindingFollowsTheCoresOrder(t *testing.T) {
+// TestFindingFollowsItsOrder puts programs in some of the places and says which one finding takes: where the owner
+// showed Skalet, then the installers' folders, then PATH's absolute entries.
+func TestFindingFollowsItsOrder(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the places are macOS's and Linux's")
 	}
@@ -51,7 +51,7 @@ func TestFindingFollowsTheCoresOrder(t *testing.T) {
 			t.Setenv("PATH", strings.Join([]string{"relative", filepath.Join(root, "path1"), filepath.Join(root, "path2")},
 				string(os.PathListSeparator)))
 			for _, place := range c.in {
-				write(t, places[place], "#!/bin/sh\n")
+				vendorFixture(t, places[place])
 			}
 			if c.folder != "" {
 				if err := os.MkdirAll(places[c.folder], 0o700); err != nil {
@@ -60,7 +60,7 @@ func TestFindingFollowsTheCoresOrder(t *testing.T) {
 			}
 			if c.link != "" {
 				target := filepath.Join(root, "elsewhere", "claude-2.1.0")
-				write(t, target, "#!/bin/sh\n")
+				vendorFixture(t, target)
 				if err := os.MkdirAll(filepath.Dir(places[c.link]), 0o700); err != nil {
 					t.Fatal(err)
 				}

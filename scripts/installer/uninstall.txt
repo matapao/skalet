@@ -1,0 +1,1 @@
+This removes Skalet’s local service. Your installed apps, app data and task folders are kept. If you installed the browser app, you can remove its icon through the browser.

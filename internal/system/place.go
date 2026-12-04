@@ -203,6 +203,47 @@ func placeFile(p Placed, data []byte) error {
 	return writeIn(root, name, data, o, placedFileMode)
 }
 
+// placedCredential reads only the installed regular file in the held account folder. A reinstall can
+// preserve a browser's authorization when the owner's credential still matches the service's hash.
+func placedCredential(p Placed) string {
+	o, err := lookup(p.Owner)
+	if err != nil {
+		return ""
+	}
+	names, err := parts(p.Path)
+	if err != nil {
+		return ""
+	}
+	root, err := openFolders(p.Under, names[:len(names)-1], o)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = root.Close() }()
+	name := names[len(names)-1]
+	before, err := root.Lstat(name)
+	if err != nil || !before.Mode().IsRegular() {
+		return ""
+	}
+	file, err := root.OpenFile(name, os.O_RDONLY|credentialFlags, 0)
+	if err != nil {
+		return ""
+	}
+	defer func() { _ = file.Close() }()
+	info, err := file.Stat()
+	const maxBytes = 128
+	if err != nil || !os.SameFile(before, info) || !info.Mode().IsRegular() || info.Size() > maxBytes {
+		return ""
+	}
+	if uid, known := ownerOf(info); known && (info.Mode().Perm()&0077 != 0 || (o.set && uid != o.uid)) {
+		return ""
+	}
+	data, err := io.ReadAll(io.LimitReader(file, maxBytes+1))
+	if err != nil || len(data) > maxBytes {
+		return ""
+	}
+	return strings.TrimSuffix(string(data), "\n")
+}
+
 // writeIn writes a file whole in a folder held open: new under a random name, given its owner and mode while it is
 // open, then renamed over name, which replaces a link there rather than follows it.
 func writeIn(root *os.Root, name string, data []byte, o ids, mode os.FileMode) error {
@@ -242,7 +283,7 @@ func writeHeld(file *os.File, data []byte, o ids, mode os.FileMode) error {
 	return file.Sync()
 }
 
-// Shared is Skalet's program in its own folder, both the owner's: their desktop app replaces the program as Skalet
+// Shared is Skalet's program in its own folder, both the owner's: they can replace the program as Skalet
 // updates, with no administrator, while Skalet's own user reads and runs it and changes nothing (0755). Its folder is
 // in an administrator's folder (Under), opened as it is and held, so no one swaps it on the way; it and the program are
 // given their owner on themselves, never by path, whoever had them before.

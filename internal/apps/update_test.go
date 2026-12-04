@@ -6,10 +6,8 @@ import (
 	"maps"
 	"net/http"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
-	"strings"
 	"testing"
 
 	"skalet.app/skalet/internal/paths"
@@ -44,7 +42,7 @@ func page(t *testing.T, a *App) string {
 }
 
 // An update that fails, however late, leaves the version that worked as it was: installed, recorded, in its folder,
-// with its ports, and serving. The same version installed again, which stops it first, brings it back.
+// with its ports, and serving. The same version installed again, which closes its fronts first, opens them again.
 func TestAFailedUpdateLeavesTheVersionThatWorks(t *testing.T) {
 	m, data := manager(t)
 	a, err := m.Install(context.Background(), staticApp(t, "page", "1.0.0", "one"), false)
@@ -85,47 +83,5 @@ func TestAFailedUpdateLeavesTheVersionThatWorks(t *testing.T) {
 	}
 	if got := page(t, updated); got != "two" || !maps.Equal(updated.Ports, ports) {
 		t.Fatalf("the update serves %q on %v", got, updated.Ports)
-	}
-}
-
-// A service that runs is not stopped for an update that then fails.
-func TestAFailedUpdateLeavesTheServiceRunning(t *testing.T) {
-	m, data := manager(t)
-	fifo := filepath.Join(t.TempDir(), "pid")
-	source := scriptApp(t, "service", "echo $$ > '"+fifo+"'\nexec sleep 300\n")
-	// #nosec G204 -- mkfifo, at the test's own path
-	if err := exec.CommandContext(context.Background(), "mkfifo", fifo).Run(); err != nil {
-		t.Fatal(err)
-	}
-	a, err := m.Install(context.Background(), source, false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	go func() { _ = a.Start(ctx) }()  // it never answers: it runs on, starting
-	written, err := os.ReadFile(fifo) // #nosec G304 -- the test's own pipe; it waits for the service
-	if err != nil {
-		t.Fatal(err)
-	}
-	pid, err := strconv.Atoi(strings.TrimSpace(string(written)))
-	if err != nil {
-		t.Fatal(err)
-	}
-	manifest := filepath.Join(source, "skalet.json")
-	text, err := os.ReadFile(manifest) // #nosec G304 -- the test's own package
-	if err != nil {
-		t.Fatal(err)
-	}
-	updated := []byte(strings.Replace(string(text), `"0.1.0"`, `"0.2.0"`, 1))
-	if err := os.WriteFile(manifest, updated, 0o600); err != nil { // #nosec G703 -- the test's own package
-		t.Fatal(err)
-	}
-	unwritable(t, data)
-	if _, err := m.Install(context.Background(), source, false); err == nil {
-		t.Fatal("installed without its record")
-	}
-	if state, _ := a.State(); state != Starting || !alive(pid) {
-		t.Fatalf("the service is %s, its process alive=%v", state, alive(pid))
 	}
 }

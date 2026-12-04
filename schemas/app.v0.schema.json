@@ -23,29 +23,18 @@
       "additionalProperties": false
     },
     "run": {
-      "oneOf": [
-        {
+      "type": "object",
+      "description": "The app's pages: a folder of files with an index.html at its top, which Skalet serves.",
+      "properties": {
+        "static": {
           "type": "object",
-          "properties": {
-            "static": {
-              "type": "object",
-              "properties": { "root": { "$ref": "#/$defs/path" } },
-              "required": ["root"],
-              "additionalProperties": false
-            }
-          },
-          "required": ["static"],
-          "additionalProperties": false
-        },
-        {
-          "type": "object",
-          "properties": {
-            "service": { "type": "array", "items": { "$ref": "#/$defs/way" }, "minItems": 1, "maxItems": 4 }
-          },
-          "required": ["service"],
+          "properties": { "root": { "$ref": "#/$defs/path" } },
+          "required": ["root"],
           "additionalProperties": false
         }
-      ]
+      },
+      "required": ["static"],
+      "additionalProperties": false
     },
     "listeners": {
       "type": "object",
@@ -55,42 +44,9 @@
       "maxProperties": 8
     },
     "open": { "$ref": "#/$defs/listenerName" },
+    "door": { "type": "boolean", "description": "Review incoming and outgoing app traffic in the owner’s Door." },
     "runtimes": { "type": "array", "items": { "enum": ["claude-code", "codex"] }, "maxItems": 2 },
     "spaces": { "$ref": "#/$defs/spaces" },
-    "tools": {
-      "type": "object",
-      "description": "The app's tools: functions Skalet calls on its service at POST <path>/<name> with input its schema holds, and offers agents over MCP itself. The app writes no MCP.",
-      "properties": {
-        "listener": { "$ref": "#/$defs/listenerName" },
-        "path": { "type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._~/-]*$" },
-        "list": {
-          "type": "array",
-          "minItems": 1,
-          "maxItems": 32,
-          "items": {
-            "type": "object",
-            "properties": {
-              "name": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
-              "description": { "type": "string", "minLength": 1, "maxLength": 1024 },
-              "input": { "$ref": "#/$defs/path" },
-              "annotations": {
-                "type": "object",
-                "properties": {
-                  "readOnlyHint": { "type": "boolean" },
-                  "destructiveHint": { "type": "boolean" },
-                  "idempotentHint": { "type": "boolean" }
-                },
-                "additionalProperties": false
-              }
-            },
-            "required": ["name", "description", "input"],
-            "additionalProperties": false
-          }
-        }
-      },
-      "required": ["listener", "path", "list"],
-      "additionalProperties": false
-    },
     "skills": { "type": "array", "items": { "$ref": "#/$defs/path" }, "minItems": 1, "maxItems": 8 },
     "basedOn": {
       "type": "object",
@@ -120,41 +76,14 @@
     "listenerName": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$" },
     "listener": {
       "type": "object",
-      "properties": {
-        "audience": { "enum": ["owner", "lan"] },
-        "health": { "type": "string", "maxLength": 200, "pattern": "^/[A-Za-z0-9._~/?&=%-]*$" }
-      },
+      "properties": { "audience": { "enum": ["owner", "lan"] } },
       "required": ["audience"],
-      "additionalProperties": false
-    },
-    "way": {
-      "type": "object",
-      "properties": {
-        "node": {
-          "type": "object",
-          "properties": { "entry": { "$ref": "#/$defs/path" }, "engine": { "$ref": "#/$defs/atLeast" } },
-          "required": ["entry", "engine"],
-          "additionalProperties": false
-        },
-        "native": {
-          "type": "object",
-          "propertyNames": {
-            "enum": ["linux-arm64", "linux-arm", "linux-x64", "darwin-arm64", "darwin-x64", "win32-x64", "win32-arm64"]
-          },
-          "additionalProperties": { "$ref": "#/$defs/path" },
-          "minProperties": 1
-        },
-        "args": { "type": "array", "items": { "type": "string", "maxLength": 1000 }, "maxItems": 16 },
-        "minMemoryMB": { "type": "integer", "minimum": 1, "maximum": 1048576 }
-      },
-      "oneOf": [{ "required": ["node"] }, { "required": ["native"] }],
       "additionalProperties": false
     },
     "spaces": {
       "type": "object",
       "properties": {
         "builtin": { "type": "array", "items": { "enum": ["shared-state-v1"] }, "maxItems": 1 },
-        "rules": { "type": "array", "items": { "$ref": "#/$defs/rulesId" }, "maxItems": 32 },
         "binary": { "type": "boolean" },
         "open": { "type": "array", "items": { "enum": ["owner", "lan"] }, "minItems": 1, "maxItems": 2 },
         "join": {
@@ -186,7 +115,6 @@
       },
       "additionalProperties": false
     },
-    "rulesId": { "type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,60}-v[0-9]{1,4}$" },
     "formatName": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,39}$" },
     "jsonPath": {
       "type": "string",

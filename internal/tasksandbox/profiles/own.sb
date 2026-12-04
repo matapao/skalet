@@ -1,0 +1,9 @@
+; A runtime's errands (its version, its sign-in's status, its sign-in), which run no agent's tools: its own folder in
+; Skalet's account folder, where it keeps its sign-in, and its maker's servers over HTTPS, found through the system's
+; resolver and trusted through the system's security services. Seatbelt names no host, so any server on port 443 is in
+; reach.
+(allow file-read* file-write* (subpath (param "RUNTIME")))
+(allow file-read-metadata (path-ancestors (param "RUNTIME")))
+(allow network-outbound (remote tcp "*:443"))
+(allow network-outbound (literal "/private/var/run/mDNSResponder"))
+(allow mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.trustd.agent"))

@@ -168,7 +168,7 @@ export class Writer {
   /** Unsigned LEB128 for whole numbers 0 to 2^53 - 1: one byte below 128. */
   varint(v: number): this {
     if (!Number.isSafeInteger(v) || v < 0)
-      throw new RangeError('@skalet/net: varint takes a whole number from 0 to 2^53 - 1, got ' + v);
+      throw new RangeError('net.js: varint takes a whole number from 0 to 2^53 - 1, got ' + v);
     this.ensure(8);
     const b = this.buf;
     let p = this.pos;
@@ -389,7 +389,7 @@ export function toBytes(data: Exclude<Payload, string> | null | undefined): Uint
   // instanceof fails for buffers from another realm (an iframe, a worker): ask for the tag instead.
   if (data instanceof ArrayBuffer || Object.prototype.toString.call(data) === '[object ArrayBuffer]')
     return new Uint8Array(data);
-  throw new TypeError('@skalet/net: data must be a Writer, Uint8Array, ArrayBuffer, typed array or string');
+  throw new TypeError('net.js: data must be a Writer, Uint8Array, ArrayBuffer, typed array or string');
 }
 
 function isWriter(data: object): data is Writer {

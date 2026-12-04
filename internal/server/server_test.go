@@ -56,7 +56,7 @@ func startWith(t *testing.T, parts []*Part) *running {
 	ctx, cancel := context.WithCancel(context.Background())
 	ready := make(chan *Server, 1)
 	done := make(chan error, 1)
-	o := Options{Data: data, PortSet: true, Out: out, Parts: parts}
+	o := Options{Data: data, PortSet: true, Out: out, Parts: parts, TaskHome: t.TempDir(), executeTask: fixtureEngine}
 	go func() { done <- Run(ctx, o, func(s *Server) { ready <- s }) }()
 	select {
 	case s := <-ready:

@@ -49,11 +49,7 @@ export function composerTools(tools: HTMLElement) {
       offered = list;
       runtime.replaceChildren(
         ...list.map((one) => {
-          const option = el(
-            'option',
-            { value: one.id },
-            one.ready ? one.name : one.name + (one.signIn ? ' · sign in in Settings' : ' · not here'),
-          );
+          const option = el('option', { value: one.id }, one.ready ? one.name : one.name + ' · not here');
           option.disabled = !one.ready;
           return option;
         }),

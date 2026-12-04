@@ -4,14 +4,20 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Skalet</title>
+    <meta name="theme-color" content="#101513" />
+    <link rel="manifest" href="/launcher/manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="/launcher/icon-192.png" />
+    <link rel="icon" href="/launcher/icon-192.png" />
     <link rel="stylesheet" href="/launcher/app.css" />
     <script type="module" src="/launcher/app.js"></script>
   </head>
   <body>
     <header class="top" id="top">
       <h1 id="name">Skalet</h1>
+      <button id="app-menu" type="button" class="page" hidden>App menu</button>
       <nav id="pages" class="pages" aria-label="Open apps" hidden></nav>
       <div class="actions">
+        <button id="door-button" class="page" type="button" aria-haspopup="dialog">Door</button>
         <button
           id="sidebar-button"
           class="round"
@@ -54,11 +60,31 @@
     </header>
     <main>
       <p id="status" role="status"></p>
+      <section id="saved-views" aria-label="Kept views" hidden></section>
       <ul id="apps" class="tiles" aria-label="Apps"></ul>
     </main>
     <footer><small id="version"></small></footer>
 
     <aside id="sidebar" class="sidebar" aria-label="Sidebar" hidden></aside>
+
+    <dialog id="door" class="door-dialog" aria-labelledby="door-title">
+      <form method="dialog" class="dialog-head">
+        <h2 id="door-title">Door</h2>
+        <button>Close</button>
+      </form>
+      <div class="door-filters">
+        <div data-slot="apps"></div>
+        <select name="direction" aria-label="Filter by direction">
+          <option value="">All directions</option>
+          <option value="in">In</option>
+          <option value="out">Out</option>
+        </select>
+      </div>
+      <p role="status"></p>
+      <section data-slot="held" aria-label="Calls held for you"></section>
+      <div data-slot="entries"></div>
+      <section data-slot="detail" hidden></section>
+    </dialog>
 
     <dialog id="settings" aria-labelledby="settings-title">
       <form method="dialog" class="dialog-head">
@@ -80,14 +106,6 @@
         /></label>
         <p class="muted">Download an app from its maker's site, then add it here.</p>
       </div>
-    </dialog>
-
-    <dialog id="log" aria-labelledby="log-title">
-      <form method="dialog" class="dialog-head">
-        <h2 id="log-title">Log</h2>
-        <button class="round" aria-label="Close">✕</button>
-      </form>
-      <div class="dialog-body"><pre id="log-text" class="log"></pre></div>
     </dialog>
 
     <div id="suggestions" class="suggestions" role="region" aria-label="Suggestions" hidden></div>

@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-api-inputs.json",
+  "title": "The owner's values for an api connector's inputs (POST /api/connectors/{id}/inputs), as they saw it at revision: an input named is set, to nothing when empty; one not named keeps its value",
+  "type": "object",
+  "properties": {
+    "revision": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,96}$" },
+    "values": {
+      "type": "object",
+      "maxProperties": 32,
+      "propertyNames": { "type": "string", "pattern": "^[a-z][a-z0-9_]{0,62}$" },
+      "additionalProperties": { "type": "string", "maxLength": 4096, "pattern": "^[^\\x00-\\x1f\\x7f]*$" }
+    }
+  },
+  "required": ["revision", "values"],
+  "additionalProperties": false
+}

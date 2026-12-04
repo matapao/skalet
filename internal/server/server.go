@@ -12,11 +12,15 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"sync"
 	"syscall"
 	"time"
 
 	"skalet.app/skalet/internal/activity"
+	"skalet.app/skalet/internal/appdoor"
 	"skalet.app/skalet/internal/apps"
+	"skalet.app/skalet/internal/gateway"
+	"skalet.app/skalet/internal/held"
 	"skalet.app/skalet/internal/launcher"
 	"skalet.app/skalet/internal/lock"
 	"skalet.app/skalet/internal/owner"
@@ -24,6 +28,7 @@ import (
 	"skalet.app/skalet/internal/runtimes"
 	"skalet.app/skalet/internal/settings"
 	"skalet.app/skalet/internal/spaces"
+	"skalet.app/skalet/internal/tasksandbox"
 	"skalet.app/skalet/internal/version"
 	"skalet.app/skalet/internal/web"
 )
@@ -31,15 +36,24 @@ import (
 // DefaultPort is the launcher's port, or the next free one.
 const DefaultPort = 4100
 
+// turnsAtOnce bounds the turns running together, each a runtime's process tree on this computer, and its memory: as
+// many as a person follows at once (turns that answer another's ask run in the asking turn's slot).
+const turnsAtOnce = 4
+
 // Options are the command's flags.
 type Options struct {
 	Data    string // --data; SKALET_DATA or ~/.skalet otherwise
 	Port    int    // --port; the default, or the next free port when it is taken and PortSet is false
 	PortSet bool
-	Open    bool // --open: the launcher in a browser
+	Open    func(context.Context, string) error // --open authorizes the browser using the invoking OS account.
 	Out     io.Writer
 	// Owner asks the owner's surfaces for the owner's token: set while Skalet runs as its own user, nil as the person.
 	Owner *owner.Gate
+	// TaskHome is set only after serve verifies the dedicated service identity against the OS.
+	TaskHome string
+	// executeTask stands in for the native task runner, as tests give it one: it must supply a separate filesystem and
+	// process tree before forwarding a native operation. With neither, turns are refused (taskIsolationRequired).
+	executeTask func(*Server, context.Context, string, string, []byte, http.Header) (*http.Response, error)
 	// Parts are the parts this Skalet runs, with their flags read: this build's (Parts) when none are given.
 	Parts []*Part
 }
@@ -62,22 +76,36 @@ type Existing struct {
 
 // Server is one running Skalet.
 type Server struct {
-	o        Options
-	Data     paths.Data
-	Account  paths.Account
-	Boot     string
+	turnSlots   chan struct{}
+	workspaceMu sync.Mutex
+	o           Options
+	Data        paths.Data
+	Account     paths.Account
+	Boot        string
+	Browsers    *owner.Browsers
+	Connectors  *gateway.Store
+	Door        *appdoor.Gate
+	// Held are the connector calls kept for the person (held_calls.go); nil when they could not be read, and then no
+	// call is held, so none is sent.
+	Held     *held.Store
 	Settings *settings.Store
 	Launcher *launcher.Launcher
 	Apps     *apps.Manager
 	Spaces   *spaces.Kernel
-	local    *spaces.Local
 	Activity *activity.Store
 	// Runtimes are the drivers of the agent runtimes on this device: Claude Code and Codex.
 	Runtimes *runtimes.Runtimes
+	// Measured by this service under its verified OS identity. Never read a previous run's report.
+	taskCheck  *tasksandbox.Report
+	taskRunner *tasksandbox.Runner
 	// parts are the parts this Skalet runs.
 	parts []*Part
 	// owner are the owner's tools, which only Skalet's engine is given.
-	owner *ownerTools
+	owner     *ownerTools
+	models    modelRoutes
+	resources resourceSet
+	// questions are connections' questions waiting for the caller's answer (connectors_ask.go).
+	questions questionBook
 	// restart is the owner's request to start again from Skalet's program (Restart), which ends Run.
 	restart chan struct{}
 
@@ -105,7 +133,7 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 	if err := paths.Apart(dataDir, accountDir); err != nil {
 		return nil, nil, err
 	}
-	s := &Server{o: o, Data: paths.Data(dataDir), Account: paths.Account(accountDir), Boot: lock.NewBoot(),
+	s := &Server{turnSlots: make(chan struct{}, turnsAtOnce), o: o, Data: paths.Data(dataDir), Account: paths.Account(accountDir), Boot: lock.NewBoot(),
 		restart: make(chan struct{}, 1), parts: o.Parts}
 	if s.parts == nil {
 		s.parts = Parts()
@@ -121,12 +149,37 @@ func Prepare(ctx context.Context, o Options) (*Server, *lock.Claim, error) {
 		claim.Release()
 		return nil, nil, err
 	}
+	if s.Door, err = appdoor.Open(s.Data.State("door.json")); err != nil {
+		claim.Release()
+		return nil, nil, err
+	}
+	if s.Connectors, err = gateway.Open(s.Account, gateway.TransportRequest); err != nil {
+		claim.Release()
+		return nil, nil, err
+	}
 	s.Activity = activity.Open(s.Data.State("activity.json"))
-	s.owner = &ownerTools{s: s, token: newTurn() + newTurn() + newTurn() + newTurn()}
-	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Node: node,
+	if s.Held, err = held.Open(s.Data.State("held")); err != nil {
+		s.Held = nil
+		s.Activity.Note("skalet", "Skalet", "held", "Calls held for you are unavailable: "+err.Error()+".")
+	}
+	s.owner = &ownerTools{s: s}
+	var sandbox runtimes.Sandbox // the task runner's, where Skalet runs as its own user
+	if o.TaskHome != "" && o.executeTask == nil {
+		var report tasksandbox.Report
+		s.taskRunner, report = tasksandbox.Open(ctx, o.TaskHome)
+		s.taskCheck = &report
+		if s.taskRunner != nil {
+			sandbox = s.taskRunner
+		}
+	}
+	s.Runtimes = runtimes.New(runtimes.Options{Account: s.Account, Sandbox: sandbox,
 		Note: func(kind, text string) { s.Activity.Note("runtimes", "Runtimes", kind, text) }})
+	if s.Browsers, err = owner.BrowserStore(s.Data.State("browsers.json"), o.Owner); err != nil {
+		claim.Release()
+		return nil, nil, err
+	}
 	s.Launcher = launcher.New(launcher.Options{Boot: s.Boot, Port: func() int { return s.launcherPort },
-		Settings: s.Settings, Status: s.partsStatus, Changed: s.partsChanged, Busy: s.busy, Owner: o.Owner,
+		Settings: s.Settings, Status: s.partsStatus, Changed: s.partsChanged, Owner: o.Owner, Browsers: s.Browsers,
 		Restart: s.Restart})
 	for _, p := range s.parts {
 		if p.prepare != nil {
@@ -151,8 +204,10 @@ func existing(ctx context.Context, o Options, current *lock.Owner) error {
 	}
 	line, _ := json.Marshal(Existing{true, health.Skalet, address, current.PID})
 	_, _ = fmt.Fprintln(o.Out, string(line))
-	if o.Open {
-		openBrowser(ctx, address+"/")
+	if o.Open != nil {
+		if err := o.Open(ctx, address); err != nil {
+			return err
+		}
 	}
 	return errExisting
 }
@@ -201,8 +256,11 @@ func Run(ctx context.Context, o Options, ready func(*Server)) error {
 	if ready != nil {
 		ready(s)
 	}
-	if o.Open {
-		openBrowser(ctx, web.Loopback(s.launcherPort)+"/")
+	if o.Open != nil {
+		// A browser that could not be opened ends nothing: Skalet serves on, and says so where the owner looks.
+		if err := o.Open(ctx, web.Loopback(s.launcherPort)); err != nil {
+			s.Activity.Note("skalet", "Skalet", "skalet", "The browser could not be opened: "+err.Error()+".")
+		}
 	}
 	select {
 	case <-ctx.Done():
@@ -255,14 +313,17 @@ func (s *Server) listen(ctx context.Context, claim *lock.Claim) error {
 func (s *Server) LauncherPort() int { return s.launcherPort }
 
 func (s *Server) shutdown(ctx context.Context) {
+	if s.Connectors != nil {
+		s.Connectors.Close()
+	}
+	if s.Door != nil {
+		s.Door.Close()
+	}
 	if s.Runtimes != nil {
 		s.Runtimes.Close()
 	}
 	if s.Spaces != nil {
 		s.Spaces.Dispose()
-	}
-	if s.local != nil {
-		s.local.Close()
 	}
 	if s.Apps != nil {
 		s.Apps.Close(ctx)

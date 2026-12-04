@@ -66,7 +66,7 @@ export interface Hello {
   readonly time: number;
 }
 
-/** The hello's result, or null when it isn't one this SDK can use. */
+/** The hello's result, or null when it isn't one this client can use. */
 export function readHello(value: unknown): Hello | null {
   const r = record(value);
   if (!r || r.protocol !== PROTOCOL) return null;

@@ -1,5 +1,5 @@
 // For the sync() tests only, never bundled: a space with the binary lane on the Spaces test server, and the join
-// options that reach it, so @skalet/net talks to it through the SDK with no sockets or ports; and small apps that
+// options that reach it, so net.js talks to it through the Spaces client with no sockets or ports; and small apps that
 // expose sync()'s hooks.
 import { SpacesServer } from '../../spaces/testing/server.ts';
 import type { ConnectOptions, Hooks } from '../index.ts';
@@ -27,7 +27,7 @@ export function memorySpace(capacity = 8) {
   };
 }
 
-export type Dot = { x: number; y: number; hp: number };
+type Dot = { x: number; y: number; hp: number };
 
 /**
  * An app of dots for the snapshot and predict modes: each member is entity p<n>, an input { dx, dy } moves it by dx

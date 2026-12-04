@@ -1,6 +1,0 @@
-// The engine's lint: the repository's rules (`pnpm lint` runs the repository's oxlint from its root), with its tests
-// let off floating promises as the repository's are: node:test's test() returns one.
-{
-  "extends": ["../.oxlintrc.json"],
-  "overrides": [{ "files": ["test/**"], "rules": { "typescript/no-floating-promises": "off" } }]
-}

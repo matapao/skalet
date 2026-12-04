@@ -1,8 +1,8 @@
-// sync() in its actions, events and lockstep modes, end to end through the Spaces SDK and the test server: the
+// sync() in its actions, events and lockstep modes, end to end through the Spaces client and the test server: the
 // leader's order on every member, checks, a late joiner with the state in chunks, a new leader, and lockstep's same
 // steps on every member, its joins and leaves, an observer stepping along, and drift.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { sync, type Hooks, type SyncOptions } from './index.ts';
 import { Cursor } from './protocol.ts';
 import { memorySpace, until, wait } from './testing/fixture.ts';

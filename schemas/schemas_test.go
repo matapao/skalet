@@ -1,16 +1,24 @@
 package schemas
 
 import (
+	"maps"
+	"slices"
 	"strings"
 	"testing"
 )
 
-func TestEverySchemaCompiles(t *testing.T) {
-	names, err := Names()
-	if err != nil {
-		t.Fatal(err)
+// schemaNames are the schemas by name, as Check takes them, once every one has compiled.
+func schemaNames(t testing.TB) []string {
+	t.Helper()
+	once.Do(load)
+	if loadErr != nil {
+		t.Fatal(loadErr)
 	}
-	if len(names) == 0 {
+	return slices.Sorted(maps.Keys(compiled))
+}
+
+func TestEverySchemaCompiles(t *testing.T) {
+	if len(schemaNames(t)) == 0 {
 		t.Fatal("no schemas")
 	}
 }
@@ -21,6 +29,10 @@ func TestExamples(t *testing.T) {
 		ok            bool
 	}{
 		{"discovery", `{"skalet":"0.1.0","name":"skalet-kari"}`, true},
+		{"browser-redeem", `{"ticket":"ONE-USE"}`, true},
+		{"browser-redeem", `{"ticket":"ONE-USE","credential":"x"}`, false},
+		{"browser-install", `{"selector":""}`, true},
+		{"browser-install", `{}`, false},
 		{"discovery", `{"skalet":"0.1.0","name":"Skalet Kari"}`, false},
 		{"discovery", `{"skalet":"0.1.0","name":"skalet-kari","owner":"x"}`, false},
 		{"settings.v1", `{"version":1,"name":"skalet-box","lan":false}`, true},
@@ -37,14 +49,6 @@ func TestExamples(t *testing.T) {
 		{"start", `{"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12,"data":"/d"}`, true},
 		{"start", `{"existing":true,"skalet":"0.1.0","launcher":"http://127.0.0.1:4100","pid":12}`, true},
 		{"start", `{"skalet":"0.1.0","launcher":"http://0.0.0.0:4100","pid":12,"data":"/d"}`, false},
-		{"app-status", `{}`, true},
-		{"app-status", `{"busy":2,"needs":1}`, true},
-		{"app-status", `{"busy":1000}`, true},
-		{"app-status", `{"busy":1001}`, false},
-		{"app-status", `{"needs":-1}`, false},
-		{"app-status", `{"busy":1.5}`, false},
-		{"app-status", `{"busy":"2"}`, false},
-		{"app-status", `{"busy":1,"waiting":2}`, false},
 	}
 	for _, c := range cases {
 		_, err := Parse(c.schema, []byte(c.value))

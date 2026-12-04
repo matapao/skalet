@@ -1,4 +1,4 @@
-// Typed events for @skalet/net's connections and sessions: on(name, fn) and off(name, fn).
+// Typed events for net.js's connections and sessions: on(name, fn) and off(name, fn).
 import { report } from './env.ts';
 
 type Listener = (...args: never[]) => void;

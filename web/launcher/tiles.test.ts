@@ -1,17 +1,10 @@
-// The panes as the launcher draws what lies between and under them (tiles.ts): what the shell says, taken only as it
-// should be, for any value (fast-check); where a dragged page lands on a pane, and what the shell is asked then; the
-// ratio a separator is dragged to; and the pane whose edge shows the focus.
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
-import { inspect } from 'node:util';
-import fc from 'fast-check';
+import assert from '../testing/assert.ts';
+import { test } from '../testing/runner.ts';
 import {
   dropAction,
   dropAppAction,
   focusedPane,
-  NO_TILES,
   ratioAt,
-  readTiles,
   zoneAt,
   zoneBox,
   type SeparatorView,
@@ -38,60 +31,6 @@ const told: TilesView = {
     },
   ],
 };
-
-test('the panes the shell tells are taken as they are', () => {
-  assert.deepEqual(readTiles(told), told);
-  assert.deepEqual(readTiles({ ...told, focus: 'p9' }).focus, null, 'a focus on no pane');
-  assert.deepEqual(readTiles({ ...told, panes: [told.panes[0]], separators: [] }).panes.length, 1);
-  const empty = { ...told, panes: [{ id: 'p1', origin: null, rect: told.room }], separators: [], focus: 'p1' };
-  assert.deepEqual(readTiles(empty).panes[0]?.origin, null, 'a pane with no page yet');
-});
-
-test("a pane's place is taken as an app's by its origin, or a connector view's by its names; else it has none", () => {
-  const kept = (place: unknown) =>
-    readTiles({ ...told, panes: [{ ...told.panes[0], origin: null, place }, told.panes[1]] }).panes[0]?.place;
-  assert.deepEqual(kept({ kind: 'app', origin: A }), { kind: 'app', origin: A });
-  assert.deepEqual(kept({ kind: 'view', connector: 'mail', view: 'inbox' }), {
-    kind: 'view',
-    connector: 'mail',
-    view: 'inbox',
-  });
-  for (const place of [
-    { kind: 'app', origin: A + '/x' },
-    { kind: 'app' },
-    { kind: 'view', connector: '', view: 'inbox' },
-    { kind: 'view', connector: 'mail', view: 'x'.repeat(65) },
-    'app',
-    null,
-  ])
-    assert.equal(kept(place), null, inspect(place));
-});
-
-test('what is not the panes is none: a part out of shape, or separators that are not one fewer than the panes', () => {
-  const refused = [
-    null,
-    'tiles',
-    { ...told, room: null },
-    { ...told, room: { x: 0, y: 0, width: -1, height: 1 } },
-    { ...told, panes: 'p1' },
-    { ...told, panes: [{ id: 'p1', origin: 4, rect: told.room }, told.panes[1]] },
-    { ...told, panes: [{ id: 'p1', origin: A }, told.panes[1]] },
-    { ...told, separators: [{ ...told.separators[0], dir: 'diagonal' }] },
-    { ...told, separators: [] },
-    { ...told, panes: [told.panes[0]] },
-    { ...told, panes: Array.from({ length: 17 }, (_, n) => ({ id: 'p' + n, origin: null, rect: told.room })) },
-  ];
-  for (const value of refused) assert.deepEqual(readTiles(value), NO_TILES, inspect(value, { depth: 3 }));
-});
-
-test('for any value, the panes are read as some, or none, and never throw', () => {
-  fc.assert(
-    fc.property(fc.anything(), (value) => {
-      const tiles = readTiles(value);
-      assert.equal(tiles.separators.length, Math.max(0, tiles.panes.length - 1));
-    }),
-  );
-});
 
 test('a page dragged near an edge of a pane lands beside it on that side, and in the middle, in it', () => {
   const rect = { x: 100, y: 100, width: 400, height: 200 };

@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://skalet.app/schemas/connector-add.json",
+  "title": "The owner adds a connector, or replaces one of the same id: an MCP server or JSON endpoint at a fixed address, or a REST API by its description (connector-api, which the gateway holds it to), whose inputs the owner fills in after",
+  "oneOf": [
+    {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "enum": ["http", "sse", "rest"] },
+        "url": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "bearer": { "type": "string", "maxLength": 4096, "pattern": "^[!-~]*$" }
+      },
+      "required": ["kind", "id", "url"],
+      "additionalProperties": false
+    },
+    {
+      "type": "object",
+      "properties": {
+        "id": { "$ref": "#/$defs/id" },
+        "kind": { "const": "api" },
+        "api": { "type": "object", "minProperties": 1, "maxProperties": 5 }
+      },
+      "required": ["kind", "id", "api"],
+      "additionalProperties": false
+    }
+  ],
+  "$defs": {
+    "id": { "type": "string", "pattern": "^[a-z][a-z0-9-]{0,23}$" }
+  }
+}

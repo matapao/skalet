@@ -5,7 +5,6 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
-	"encoding/json"
 	"fmt"
 	"slices"
 	"sync"
@@ -31,8 +30,6 @@ type Space struct {
 
 	mu       sync.Mutex
 	rules    rules.Rules
-	remote   *provider // rules in the app's own service; their state is what they published
-	state    json.RawMessage
 	members  map[string]*Member
 	order    []string // members by id, in join order
 	byN      map[int]*Member
@@ -58,7 +55,7 @@ type Member struct {
 	timers   []*time.Timer
 	queue    [][]byte // reliable binary messages kept while away
 	queued   int
-	proofs   []proof // one-time proofs for the app's service, oldest first, until they expire
+	proofs   []proof // one-time proofs for the app's own server, oldest first, until they expire
 }
 
 type ticket struct {

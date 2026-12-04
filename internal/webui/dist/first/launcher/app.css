@@ -10,8 +10,6 @@
   --accent-ink: #ffffff;
   --danger: #b23b2a;
   --ok: #2f9e6b;
-  --working: #d18f0f;
-  --attention: #2f6fd6;
   --shadow: 0 1px 2px rgb(16 24 20 / 0.05), 0 6px 20px rgb(16 24 20 / 0.06);
   font-family:
     ui-sans-serif,
@@ -31,8 +29,6 @@
     --accent-ink: #0d1412;
     --danger: #f08a78;
     --ok: #5fd39c;
-    --working: #f2b43c;
-    --attention: #78a9ff;
     --shadow: 0 1px 2px rgb(0 0 0 / 0.4), 0 8px 24px rgb(0 0 0 / 0.3);
   }
 }
@@ -192,7 +188,7 @@ footer {
   color: var(--muted);
   font-size: 0.8rem;
 }
-.desktop .top {
+.workspace .top {
   position: sticky;
   top: 0;
   z-index: 10;
@@ -267,6 +263,24 @@ footer {
 .showing #suggestions {
   display: none;
 }
+.workspace-frame {
+  position: fixed;
+  z-index: 2;
+  border: 0;
+  background: var(--paper);
+}
+@media (max-width: 680px) {
+  .top {
+    gap: 0.25rem;
+    padding: 0.5rem;
+  }
+  .top h1 {
+    font-size: 1rem;
+  }
+  .actions {
+    gap: 0;
+  }
+}
 
 /* web/launcher/apps.css */
 .tiles {
@@ -334,42 +348,10 @@ footer {
 }
 .tile-state {
   font-size: 0.75rem;
-  color: var(--muted);
+  color: var(--danger);
 }
 .tile-state:empty {
   display: none;
-}
-.tile-state.crashed {
-  color: var(--danger);
-}
-.dot {
-  position: absolute;
-  top: 0.6rem;
-  left: calc(50% + 1.95rem);
-  width: 0.7rem;
-  height: 0.7rem;
-  border-radius: 999px;
-  background: var(--ok);
-  box-shadow: 0 0 0 3px var(--paper);
-  z-index: 1;
-  pointer-events: none;
-}
-.dot.working {
-  background: var(--working);
-  animation: working 1.2s ease-in-out infinite;
-}
-.dot.needs {
-  background: var(--attention);
-}
-@keyframes working {
-  50% {
-    opacity: 0.35;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .dot.working {
-    animation: none;
-  }
 }
 .more {
   position: absolute;
@@ -483,6 +465,33 @@ dialog::backdrop {
   max-height: 78vh;
   overflow: auto;
 }
+.door-dialog {
+  width: min(44rem, calc(100vw - 2rem));
+  max-height: 85vh;
+  overflow: auto;
+}
+.door-filters,
+.door-entries {
+  display: flex;
+  gap: 0.5rem;
+}
+.door-entries {
+  flex-direction: column;
+  max-height: 30vh;
+  overflow: auto;
+}
+.door-entries button {
+  text-align: left;
+}
+.door-dialog pre,
+.door-dialog code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.door-dialog pre {
+  max-height: 30vh;
+  overflow: auto;
+}
 .group {
   display: grid;
   gap: 0.6rem;
@@ -552,24 +561,6 @@ dialog::backdrop {
   width: 1px;
   height: 1px;
   opacity: 0;
-}
-.command {
-  display: inline-block;
-  margin-top: 0.3rem;
-  padding: 0.2rem 0.55rem;
-  border-radius: 8px;
-  background: var(--paper);
-  white-space: nowrap;
-}
-.log {
-  margin: 0;
-  max-height: 60vh;
-  overflow: auto;
-  background: var(--paper);
-  border-radius: 12px;
-  padding: 0.85rem;
-  font-size: 0.8rem;
-  white-space: pre-wrap;
 }
 .runtimes {
   list-style: none;
@@ -669,20 +660,6 @@ dialog::backdrop {
   border: 1px solid var(--line);
   border-radius: 6px;
   background: var(--card);
-}
-.another {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-}
-.another label {
-  flex-basis: 100%;
-  font-size: 0.9rem;
-}
-.another input {
-  flex: 1;
-  min-width: 12rem;
 }
 .endpoint-actions {
   display: flex;
@@ -977,7 +954,7 @@ dialog::backdrop {
 .stage {
   --split-line: color-mix(in srgb, var(--line), var(--ink) 18%);
   position: fixed;
-  z-index: 5;
+  z-index: 1;
   overflow: hidden;
   background: var(--paper);
 }
@@ -1024,29 +1001,51 @@ dialog::backdrop {
   border: 1px solid var(--accent);
   pointer-events: none;
 }
-.split-empty {
+.split-home {
   position: absolute;
   box-sizing: border-box;
-  display: grid;
-  place-content: center;
-  gap: 0.75rem;
-  padding: 1.5rem;
+  padding: clamp(1rem, 3vw, 2.8rem);
   overflow: auto;
-  text-align: center;
-  color: var(--muted);
 }
-.split-empty p {
+.pane-home {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 1rem;
+}
+.pane-home h2 {
   margin: 0;
+  font-size: 1.1rem;
 }
-.split-choices {
+.pane-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem;
+  gap: 0.6rem;
 }
-.split-choices button {
-  border-radius: 999px;
-  padding: 0.3rem 0.85rem;
+.pane-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pane-actions .tile-icon {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.pane-activity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.7rem;
+}
+.pane-activity li {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.pane-activity:empty {
+  display: none;
 }
 .split-drop {
   position: absolute;
@@ -1191,6 +1190,93 @@ dialog::backdrop {
 }
 .bar-bottom .sidebar {
   bottom: var(--dock, 0px);
+}
+#view-window {
+  width: min(94vw, 78rem);
+  max-width: 94vw;
+  height: min(83vh, 55rem);
+  padding: 0;
+}
+#view-window[open] {
+  display: flex;
+  flex-direction: column;
+}
+#view-window .dialog-head {
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+#view-window h2 {
+  flex: 1;
+  min-width: 8rem;
+  margin: 0;
+}
+.view-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--line);
+}
+.view-grid[data-panes="1"] {
+  grid-template-columns: 1fr;
+}
+.view-grid section {
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.view-grid h3 {
+  font-size: 0.9rem;
+  margin: 0.5rem 0.8rem;
+}
+.view-grid iframe {
+  background: white;
+  border: 0;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+.split-view {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.split-view > header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+}
+.split-view h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+.view-tabs,
+#saved-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+#saved-views h2 {
+  width: 100%;
+  margin: 0;
+  font-size: 1.1rem;
+}
+@media (max-width: 650px) {
+  .view-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 /* web/launcher/app.css */

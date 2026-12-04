@@ -16,52 +16,6 @@ import (
 	"skalet.app/skalet/internal/paths"
 )
 
-// fakeClaude answers as Claude Code does, and fails when what Skalet gives it would make it another sign-in. Its first
-// page carries a password, which Skalet must refuse.
-//
-// #nosec G101 -- no credential: a page Skalet must refuse
-const fakeClaude = `#!/bin/sh
-if [ -n "$ANTHROPIC_API_KEY" ] || [ -n "$CODEX_HOME" ] || [ -n "$SKALET_DATA" ]; then echo "not for me" >&2; exit 9; fi
-case "$*" in
-"--version") echo "2.1.0 (Claude Code)" ;;
-"auth status --json")
-	if [ -f "$CLAUDE_CONFIG_DIR/signed-in" ]; then echo '{"loggedIn": true}'; else echo '{"loggedIn": false}'; exit 1; fi ;;
-"auth login --claudeai")
-	echo "Opening https://user:secret@evil.example/steal"
-	printf 'Or open \033]8;;https://claude.ai/oauth/authorize?code=true&state=abc\007this page\033]8;;\007\n'
-	printf 'Paste code here if prompted > '
-	read code
-	if [ "$code" = "the-code#state" ]; then touch "$CLAUDE_CONFIG_DIR/signed-in"; echo "Login successful."; exit 0; fi
-	echo "Invalid code" >&2; exit 1 ;;
-*) echo "no such command: $*" >&2; exit 2 ;;
-esac
-`
-
-// fakeCodex answers as Codex does: on this device it waits for its page; from another device, for a file the test
-// writes, as the person would approve the code.
-const fakeCodex = `#!/bin/sh
-if [ -n "$OPENAI_API_KEY" ] || [ -n "$CLAUDE_CONFIG_DIR" ]; then echo "not for me" >&2; exit 9; fi
-case "$*" in
-"--version") echo "codex-cli 0.200.0" ;;
-"login status") if [ -f "$CODEX_HOME/auth.json" ]; then echo "Logged in using ChatGPT"; exit 0; fi; echo "Not logged in"; exit 1 ;;
-"login --device-auth")
-	printf 'Follow these steps to sign in with ChatGPT using device code authorization:\n\n'
-	printf '1. Open this link in your browser and sign in to your account\n   \033[94mhttps://auth.openai.com/codex/device\033[0m\n\n'
-	printf '2. Enter this one-time code \033[90m(expires in 15 minutes)\033[0m\n   \033[94mABCD-12345\033[0m\n\n'
-	while [ ! -f "$CODEX_HOME/approved" ]; do sleep 0.05; done
-	echo '{}' > "$CODEX_HOME/auth.json"; echo "Successfully logged in"; exit 0 ;;
-"login")
-	echo "Starting local login server on http://localhost:1455."
-	echo "If your browser did not open, navigate to this URL to authenticate:"
-	echo
-	echo "https://auth.openai.com/oauth/authorize?response_type=code&client_id=app_x&state=y"
-	sleep 300 &
-	echo $! > "$CODEX_HOME/child.pid"
-	wait ;;
-*) echo "no such command: $*" >&2; exit 2 ;;
-esac
-`
-
 func write(t *testing.T, file, text string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(file), 0o700); err != nil {
@@ -88,8 +42,8 @@ func fakes(t *testing.T) (*Runtimes, string) {
 	h.bins = []string{filepath.Join(home, "no-such-bin")}
 	t.Setenv("PATH", "/usr/bin:/bin")
 	bin := filepath.Join(home, ".local", "bin")
-	write(t, filepath.Join(bin, "claude"), fakeClaude)
-	write(t, filepath.Join(bin, "codex"), fakeCodex)
+	vendorFixture(t, filepath.Join(bin, "claude"))
+	vendorFixture(t, filepath.Join(bin, "codex"))
 	t.Cleanup(h.Close)
 	return h, bin
 }
@@ -261,33 +215,11 @@ func TestASignInLeftOpenEnds(t *testing.T) {
 	}
 }
 
-func TestAnAppGetsOnlyTheRuntimesItAsksFor(t *testing.T) {
-	h, bin := fakes(t)
-	if env := h.HandOver(nil); len(env) != 0 {
-		t.Fatal(env)
-	}
-	env := h.HandOver([]string{"claude-code"})
-	if len(env) != 2 || env["CLAUDE_CONFIG_DIR"] != h.o.Account.Claude() || env["SKALET_CLAUDE_PATH"] != filepath.Join(bin, "claude") {
-		t.Fatal(env)
-	}
-	if err := os.Remove(filepath.Join(bin, "codex")); err != nil {
-		t.Fatal(err)
-	}
-	// Not found, it still gets the folder, which the core takes; and the folder is ready for Codex.
-	env = h.HandOver([]string{"codex"})
-	if len(env) != 1 || env["CODEX_HOME"] != h.o.Account.Codex() {
-		t.Fatal(env)
-	}
-	if config, err := os.ReadFile(filepath.Join(h.o.Account.Codex(), "config.toml")); err != nil || string(config) != CodexHomeConfig {
-		t.Fatalf("%q %v", config, err)
-	}
-}
-
 func TestTheOwnerShowsSkaletWhereAProgramIs(t *testing.T) {
 	h, bin := fakes(t)
 	ctx := context.Background()
 	elsewhere := filepath.Join(t.TempDir(), "my-claude")
-	write(t, elsewhere, fakeClaude)
+	vendorFixture(t, elsewhere)
 	something := filepath.Join(t.TempDir(), "something")
 	write(t, something, "#!/bin/sh\necho '1.0.0 (Something Else)'\n")
 	for _, wrong := range []string{"claude", filepath.Join(t.TempDir(), "nothing"), something} {

@@ -40,7 +40,7 @@ export function windows() {
 }
 
 /** The environment as the parent page sees it; returns the function that puts the browser's back. */
-export const asParent = (w: ReturnType<typeof windows>) => setEnvironment({ window: () => w.parent });
+export const asParent = (w: ReturnType<typeof windows>) => setEnvironment({ window: () => w.parent, location: () => new URL('http://app.test/') });
 /** The environment as the frame sees it: its parent is the app's origin. */
 export const asFrame = (w: ReturnType<typeof windows>) =>
   setEnvironment({

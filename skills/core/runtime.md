@@ -1,72 +1,13 @@
-# Running agents: `@skalet/core/runtime`
+# Agent runtimes
 
-`@skalet/core/runtime` (also `skalet/core/runtime`) runs Claude Code and Codex for the core: each run in a sandbox of
-the agent's own, with the run's MCP server as its tools.
+An app declares `claude-code` or `codex` in its manifest, and its page sends a turn through the session gateway with `runSession` from `/.skalet/host/browser.js`. A turn requires a runtime and prompt. The optional task key selects an app-scoped persistent workspace and the reported session ID resumes the native transcript. A turn ends when its request ends: close it to stop the turn, and resume by its session later. In a page, `runSession(request, signal, onSession)` calls `onSession` as soon as the turn has a session, so a page that reloads mid-turn can resume it; a request's `instructions` are the app's own words for the runtime: Claude Code's appended system prompt, and for Codex the turn's input ahead of the prompt, on every turn that gives them. Neither goes on a command line.
 
-## The runtimes
+The page reads what a named task's runtime wrote in its workspace: `GET /.skalet/host/session` with `task` (the task key), `op` (`list` or `read`) and `path` (relative; `.` lists the workspace). A listing is JSON, `[{"name":"out.md","directory":false}]`; a read is the file's bytes as `application/octet-stream`, 8 MiB at most. Nothing outside the workspace is reached, links out of it included, and a task the app never ran answers 404.
 
-```js
-import { AgentRuntime, claudeAgent, codexAgent, runtimePlatform } from '@skalet/core/runtime';
-import { skaletApp } from 'skalet';
+A turn may offer its agent `functions` the page answers itself: `[{name, description, input, annotations}]`, each a name of `a`–`z`, `0`–`9` and `_` (63 at most; never `approve`, `send`, `commit` or `hand_over`), a description of 1,024 characters at most, an object's JSON Schema of 64 KB at most as input, and MCP's `readOnlyHint`, `destructiveHint` and `idempotentHint`, offered as `<app>__<name>`. Each call comes on the turn's stream as `event: call` with `{id, name, arguments}`, its arguments already held to `input`, and the page answers it once with `POST /.skalet/host/session/answer` and `{id, result}` or `{id, error}`, while the turn lasts; ten minutes without an answer, or the turn's end, fails the call. In a page, give each function its `answer(args)` in `runSession`'s request: the client offers the rest and answers each call with it. A function may declare its `output` (an object's JSON Schema): the agent sees it as the tool's `outputSchema`, and an answer that doesn't hold to it reaches the agent as an error. That is how a page draws what an agent gives it: the function's input is the structure the page draws, and its output what the person did with it.
 
-const skalet = skaletApp();
-const host = { client: { name: 'notes', version: skalet.version }, mark: (env) => ({ ...env, NOTES_RUN: '1' }) };
-const runtimes = {
-  claude: new AgentRuntime(claudeAgent, host, { inference: skalet.inference('claude-code') }),
-  codex: new AgentRuntime(codexAgent, host, { inference: skalet.inference('codex') }),
-};
-const platform = runtimePlatform({
-  server: 'notes',                                   // the name the agent knows the run's MCP server by
-  runtime: (run) => runtimes[run.profile],           // by the cell's profile
-  allowed: (run, id) => true,                        // the host's live policy, asked on every listing and call
-  spec: (run) => ({ prompt: String(run.input), model: 'balanced', sessionId: '', resume: false,
-    purpose: 'work', timeoutMs: 10 * 60_000 }),
-});
-```
+A turn's `tools` are names, or `{name, mode}`: an app's turn may give a connector tool `mode: "ask"`, and each call of it is then held for the person instead of sent. The agent hears that it was held (`structuredContent.held.id`) and that nothing went; with `wait` (seconds, up to 600) the call stays open that long for the decision, and the agent hears its outcome instead: the connector's answer, a decline, a send whose answer was lost (not to be repeated), or one that never left. The page lists its held calls (`held.list({task})`), may hold one itself under its own key (`held.hold({tool, arguments, task, key})`, the same key holding one call), and decides each: `held.decide(id, 'approve', {sent})` records the attempt before the call leaves and sends it once, as `sent` when given, whichever tab answers first; `'decline'` sends nothing. A send whose answer was lost, or that Skalet stopped during, is `uncertain` and never sent again: `held.settle(id, arrived)` is the person's word. A call keeps its `arguments`, its `sent`, and the connector's `result`. A removed app's calls go; an update keeps them. The owner's own rule for each connector tool (Settings: on, ask me first, off) is a floor no app loosens: off offers the tool to no one; ask holds every call of it, a plain grant's and a page's included, as `owner: true`, which only the owner decides, in Skalet's Door, and a call the app held before the rule tightened becomes theirs (`decide` answers 409).
 
-- **Sign-in is the agent's own.** Each runtime uses the folder Skalet handed the app (`skaletApp().runtime(id)`), where
-  the person signed it in with its own login, in skalet.app. Never sign an agent in, set a key for it, or copy its
-  sign-in. `runtime.health(deep)` says whether it is found, new enough and signed in.
-- **Its sandbox, or no run.** Each agent runs with its own sandbox settings: its commands reach no network, write only in
-  the run's folder, and read nothing of the person's. Where that sandbox can't start, the run is refused: the core never
-  runs an agent unsandboxed. An environment (a container, a VM) gives the sandbox what it needs; the core doesn't relax.
-- **A run's purpose.** `work`: its own tools in its folder and the run's MCP tools. `read`: the same, writing nothing.
-  `inference`: no tools at all, a model-only decision.
-- **A run's model.** `model` is a tier (`fast`, `balanced`, `strong`) or a model id. The agents' versions are pinned by
-  the core; an agent updated is a new core.
+A turn may arrange what its agents work with in nodes: `graph: {entry, nodes: [{id, title, description, instructions, exports, run, input}], mostAsks}`. A node is a combination of context (`title`, `description`, `instructions`), the tools, resources and other nodes it `exports`, and a runtime that answers for it (`run: {runtime, model, effort}`), holding at least one of them; every tool and function the turn gives is under `entry`, and an export the turn doesn't give is left out. Tools come from anywhere the turn gives them (connections, the app's functions): the graph only arranges them. The graph renders what exists for each agent, and Skalet adds nothing to how it works: an agent's MCP server tells it the outline from its node as its instructions, in the app's words alone (its node's title and description first, then each node's, each tool by its name; a node with neither title nor description is no line of its own; at most 4,096 characters, cut at a whole line), and lists every tool it sees, however many; how it finds among them (both runtimes search a long list of MCP tools themselves) is its runtime's. Instructions flow down: the turn's agent gets the entry's and those of the nodes it sees ahead of the turn's own, and a node's own agent those of every node above it, its node's, then those of the nodes it sees; each must fit what a runtime takes (8, 32 KiB each, 64 KiB together) or the turn is refused, naming the node. A node with `run` answers on its own, and needs a title or description, an id named as a function is (lowercase letters, digits and `_`) and isn't the entry: an agent that sees it calls it as one of the app's tools, `<app>__<id>`, titled and described in the node's words, and sees nothing inside. It takes the node's `input` (an object's JSON Schema; its agent's prompt is the arguments as JSON, at most 4,000 characters) or, without one, `{question}` (at most 4,000 characters, its agent's prompt). The node's own agent works on that runtime, model and effort, in a new session, in the calling turn's folder read-only (the calling runtime's own state there hidden), with what the node holds: the tools and functions under it, held as the turn says, and the nodes under it that answer, to call in turn. Its last text is the answer. A turn's agents call such nodes at most 16 times together (fewer with `mostAsks`), two at once; each run shows on its stream as `event: run` with `{id, node, state: started | text | done, from}`, `from` the run that called it (absent for the turn's own agent), `started` carrying the `arguments` and a failed `done` its `error` (`onEvent` in a page); a function call a node's agent makes comes with its `run` (the page's `answer` gets `{run}`). Exports may name the app's functions by their own names, without the app's id, and a connection's resources: `skalet://connections/<id>` for all of them, `skalet://connections/<id>/<address>` for one (its server's address, whole). An agent that sees them gets them as its MCP server's resources (list, templates for a whole connection, read), on the connection as it was when the turn began; a question its server asks during a read is declined. A graph that leaves one of its nodes or the turn's tools out of the entry's reach, loops, or nests deeper than 16 nodes is refused. A turn with `folder: "none"` runs in a scratch folder removed after, with no tools, task or session.
 
-## A run's progress
-
-`runtime.run(spec, onProgress)` (and the platform's `progress(run, p)`) says what the run does as it goes, the same for
-both agents, so a host can show one line that is always true: the call running, else "Thinking…", else the file being
-written.
-
-- `{ type: 'tool', tool, summary, call, mcp? }`: a call as it starts, once (`execute: npm test`,
-  `notes.read_page`, `edit game/index.html`). A file shows by its path in the run's folder as soon as the agent names
-  it, before its content is written; one outside the folder by its name alone. An item the agent's SDK doesn't name
-  (Codex's code mode) shows by its type, or by the server and tool it calls (`mcp`).
-- `{ type: 'tool-done', call, ok }`: that call's end, for every call. Between a call's end and the next event the
-  model is at work.
-- `{ type: 'thinking' }`: the model reasoning or thinking, once for each stretch, until anything else is said.
-- `{ type: 'text', text }`: the reply as far as it has come. `{ type: 'file', file }`: a file a call changed.
-- `{ type: 'settings', settings }`: the agent's settings as the run started, only those with a value (no model when
-  the run chose none and the agent doesn't say).
-
-Older events (`session`, `helper-done`) are as they were; a host that ignores the newer ones still works. Names and
-paths are cut to their lengths (`runtimeLimits`).
-
-## Inference per run
-
-When the owner allowed an app's runtime models of their inference endpoints (the SDK skill), give the runtime that set
-as `inference`. A run then names one of them in its spec's `inference`, or gets the runtime's default; one not in the
-set is refused with the reason. The core applies it only through the agent's own documented settings:
-
-- **Claude Code** speaks Anthropic Messages: its `ANTHROPIC_BASE_URL`, `ANTHROPIC_AUTH_TOKEN` (the endpoint's key, or a
-  placeholder for one without) and model variables, the model's context window, and no headers or betas a local server
-  refuses. Anthropic supports Claude Code on Claude models only: a choice of another model carries `supported: false`
-  ("Not supported by Anthropic") and still runs.
-- **Codex** speaks OpenAI Responses: a provider of the host's naming (`wire_api = "responses"`) at the endpoint's
-  `/v1`, its key through `env_key`, which Codex's own commands never get.
-
-With no choice, nothing changes: Claude through Claude Code's own sign-in, OpenAI through Codex's. A key reaches only the
-agent's own client: never the run's commands, a page, a log or the data folder.
+The dedicated service checks the operating system isolation boundary before launching a separately installed vendor executable. Open Settings to inspect runtime availability and the chosen model. A runtime launched inside a task contacts its private gateway for model access and tools.

@@ -33,7 +33,7 @@ function put(w: Writer, v: unknown, f32: boolean): void {
       keys = Object.keys(o).filter((k) => o[k] !== undefined);
     w.u8(8).varint(keys.length);
     for (const k of keys) put(w.str(k), o[k], f32);
-  } else throw new TypeError('@skalet/net: cannot send a ' + typeof v);
+  } else throw new TypeError('net.js: cannot send a ' + typeof v);
 }
 
 function get(r: Reader, depth: number): unknown {

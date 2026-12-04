@@ -1,8 +1,8 @@
 // The local space join() gives when the address names no space: one member that leads, loopback on both lanes, and
 // shared-state-v1 run in the page with its bounds. The same acts through the test server's shared-state-v1 give the
 // same state.
-import assert from 'node:assert/strict';
-import { test } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test } from '../testing/runner.ts';
 import { setEnvironment } from './env.ts';
 import { spaces, type Json, type Space } from './index.ts';
 import { boundedJson, STATE_REJECTED } from './shared-state.ts';

@@ -1,4 +1,4 @@
-// The Spaces protocol's names and numbers as the browser SDK speaks them: the socket's path and subprotocols, the
+// The Spaces protocol's names and numbers as the Spaces client speaks them: the socket's path and subprotocols, the
 // hello's features, the binary lane's peer bytes, the close codes, Skalet's JSON-RPC errors, and the limits a client
 // assumes until a hello's result gives the space's own.
 
@@ -29,7 +29,6 @@ export const PEER = { all: 0, skalet: 0, rules: 254, leader: 255, maxMember: 253
 /** WebSocket close codes from Skalet. */
 export const CLOSE = {
   left: 1000,
-  stopping: 1001,
   binaryOnJson: 1003,
   invalidJson: 1007,
   policy: 1008,

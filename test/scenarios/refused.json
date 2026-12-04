@@ -1,6 +1,6 @@
 {
   "about": "Hellos Skalet refuses: rules other than expected, a link's invite that isn't the space's, and a role with no place free.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": "shared-state-v1", "participants": 1, "observers": 1 },
   "steps": [
     { "join": "x", "name": "X", "rules": "other-rules-v1", "refused": "protocol" },

@@ -82,13 +82,13 @@ func FuzzRead(f *testing.F) {
 			if err != nil {
 				return
 			}
-			if kind != Text && kind != Binary {
+			if kind != opText && kind != Binary {
 				t.Fatalf("a message of kind %d", kind)
 			}
 			if len(message) > limit {
 				t.Fatalf("a message of %d bytes, over the limit of %d", len(message), limit)
 			}
-			if kind == Text && !utf8.Valid(message) {
+			if kind == opText && !utf8.Valid(message) {
 				t.Fatalf("a text message that isn't UTF-8: %q", message)
 			}
 		}
@@ -118,7 +118,7 @@ func FuzzBothWays(f *testing.F) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := byte(Text)
+		want := byte(opText)
 		if binaryMessage {
 			want = Binary
 		}

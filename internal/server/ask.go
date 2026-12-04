@@ -18,8 +18,8 @@ type Answer struct {
 }
 
 // ask answers the owner's request in the sidebar, kept in Skalet's own session with the answer. Until an assistant
-// app takes requests in words, Skalet knows a few plain ones by rule, not from a model: open, start, stop or restart
-// an app, and those the parts of its build know.
+// app takes requests in words, Skalet knows a few plain ones by rule, not from a model: open an app, and those the
+// parts of its build know.
 func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 	data, err := web.ReadJSON(r, 4096)
 	if err != nil {
@@ -42,7 +42,7 @@ func (s *Server) ask(w http.ResponseWriter, r *http.Request) {
 }
 
 // help is what Skalet says it can do itself; the parts of its build say what they do after it.
-const help = "I can open, start, stop and restart an app. Try “open Notes”."
+const help = "I can open an app. Try “open Notes”."
 
 // helpAll is Skalet's own help, and the parts'.
 func (s *Server) helpAll() string {
@@ -64,39 +64,18 @@ func (s *Server) answer(ctx context.Context, text string) Answer {
 	if answer, ok := s.partAsk(ctx, strings.Join(words, " ")); ok {
 		return answer
 	}
-	verb, rest := words[0], strings.Join(words[1:], " ")
-	switch verb {
-	case "open", "start", "stop", "restart":
-	default:
-		verb, rest = "open", strings.Join(words, " ")
+	if words[0] == "open" {
+		words = words[1:]
 	}
-	a, reply := s.appNamed(rest)
+	a, reply := s.appNamed(strings.Join(words, " "))
 	if a == nil {
 		return Answer{Reply: reply}
 	}
-	name := a.Manifest.Name
-	var err error
-	switch verb {
-	case "open":
-		view := a.View()
-		if view.Open == nil {
-			return Answer{Reply: name + " has no page for you to open."}
-		}
-		return Answer{Reply: "Opening " + name + ".", Open: view.Open}
-	case "stop":
-		err = a.Stop(ctx)
-	case "restart":
-		if err = a.Stop(ctx); err == nil {
-			err = a.Start(ctx)
-		}
-	default:
-		err = a.Start(ctx)
+	view := a.View()
+	if view.Open == nil {
+		return Answer{Reply: a.Manifest.Name + " has no page for you to open."}
 	}
-	if err != nil {
-		return Answer{Reply: name + ": " + err.Error()}
-	}
-	done := map[string]string{"start": " is running.", "stop": " is stopped.", "restart": " started again."}
-	return Answer{Reply: name + done[verb]}
+	return Answer{Reply: "Opening " + a.Manifest.Name + ".", Open: view.Open}
 }
 
 // appNamed is the one app a request names, by its name or id, or the start of either; or what to say instead.

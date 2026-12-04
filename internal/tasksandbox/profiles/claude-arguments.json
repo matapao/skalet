@@ -1,0 +1,11 @@
+[
+  "--print",
+  "--output-format",
+  "stream-json",
+  "--verbose",
+  "--setting-sources",
+  "",
+  "--strict-mcp-config",
+  "--tools",
+  "Read,Write,Edit,Glob,Grep,Bash"
+]

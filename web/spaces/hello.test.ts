@@ -1,8 +1,8 @@
 // join() over the network against the test server: the hello as it is on the wire, the features and subprotocols it
 // negotiates, the credentials (invite, ticket, a refused one), what a member sees of the others joining and leaving,
 // and the checks on names.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { spaces, SpaceError, type JoinOptions, type Space } from './index.ts';
 import { SpacesServer, type OpenRequest } from './testing/server.ts';
 import { newest, record, texts, until } from './testing/util.ts';

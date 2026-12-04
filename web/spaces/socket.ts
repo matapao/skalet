@@ -1,13 +1,13 @@
 // One WebSocket's life for a network space: it opens with the subprotocols, numbers its requests (the hello is 1),
 // matches their answers, and passes on notifications and binary frames. A request that hears nothing at all for
 // ANSWER_MS means the link is half-open, and the socket gives up on it.
-import { env, unref, type WebSocketConstructor, type WebSocketLike } from './env.ts';
+import { env, type WebSocketConstructor, type WebSocketLike } from './env.ts';
 import { SUBPROTOCOL } from './protocol.ts';
 import { parse, request, SpaceError } from './rpc.ts';
 
 /** A request that saw nothing at all come back for this long: the link is half-open, and the socket gives up. */
 const ANSWER_MS = 5000;
-/** The SDK's own close code for a link it gave up on. */
+/** The client's own close code for a link it gave up on. */
 export const GAVE_UP = 4000;
 
 export interface SocketHandlers {
@@ -18,7 +18,7 @@ export interface SocketHandlers {
 }
 
 /** How a request's answer is taken: at once, in the handler of the message that brought it. */
-export type Answer = (error: SpaceError | null, result: unknown) => void;
+type Answer = (error: SpaceError | null, result: unknown) => void;
 
 interface Pending {
   readonly done: Answer;
@@ -86,7 +86,6 @@ export class Socket {
     const timer = setTimeout(() => {
       if (this.#pending.has(id) && this.lastRx <= sent) this.close(GAVE_UP, 'Skalet stopped answering.');
     }, ANSWER_MS);
-    unref(timer);
     this.#pending.set(id, { done, timer });
     this.send(request(id, method, params));
   }

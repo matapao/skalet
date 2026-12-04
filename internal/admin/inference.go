@@ -14,7 +14,7 @@ import (
 // The inference endpoint tools, through the launcher's inference API (internal/inference), for a build that carries
 // the inference part: they add themselves to the server's tools. An endpoint's key never passes here: add_endpoint
 // takes none (schemas/inference/admin-inputs.part.json), and no answer carries one; giving an endpoint its key happens
-// only in skalet.app, by the person.
+// only in the web launcher, by the person.
 
 func init() { tools = append(tools, inferenceTools...) }
 
@@ -25,7 +25,7 @@ var inferenceTools = []tool{
 	{name: "check_endpoint", title: "Check an endpoint", idempotent: true,
 		description: "Check an endpoint again: its models, and which formats it speaks.", run: (*Server).checkEndpoint},
 	{name: "add_endpoint", title: "Add an endpoint",
-		description: "Add an inference endpoint that takes no key, by its name and base address: an OpenAI- or Anthropic-format server such as Ollama (http://127.0.0.1:11434). It is checked as it is added. An endpoint that needs a key is added, or given its key, only in skalet.app, by the person: a key never passes through an agent.",
+		description: "Add an inference endpoint that takes no key, by its name and base address: an OpenAI- or Anthropic-format server such as Ollama (http://127.0.0.1:11434). It is checked as it is added. An endpoint that needs a key is added, or given its key, only in the web launcher, by the person: a key never passes through an agent.",
 		run:         (*Server).addEndpoint},
 	{name: "remove_endpoint", title: "Remove an endpoint", destructive: true, idempotent: true,
 		description: "Remove an inference endpoint, and its key if it has one. Apps' choices of its models go with it.",

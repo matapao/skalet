@@ -49,6 +49,21 @@ func (h *host) BatchLogon(b BatchLogon) error {
 
 // --dry-run shows every step: each command as the person would type it, each file's text, the password as what it
 // is and never a value, and what the plan leaves.
+func TestMacAccountLookupWhenDirectoryEnumerationIsUnavailable(t *testing.T) {
+	l := layout("darwin")
+	look := Lookups{Run: func([]string) (string, error) { return "", errors.New("unavailable") }, Exists: func(string) bool { return false }}
+	state := Look(l, "", look)
+	if _, err := darwinInstall(l, state); err == nil {
+		t.Fatal("allocated an unverified service ID")
+	}
+	look.User = func(string) (string, bool) { return "451", true }
+	look.Group = look.User
+	state = Look(l, "", look)
+	if !state.UserExists || !state.GroupExists || state.UserID != 451 || state.GroupID != 451 || state.IdentityProblem != "" {
+		t.Fatal(state)
+	}
+}
+
 func TestPrintShowsEveryStepAndNoSecret(t *testing.T) {
 	p, _ := InstallPlan(layout("windows"), State{Executable: `C:\me\skalet.exe`, Person: me["windows"]})
 	p.Notes = []string{"a note"}

@@ -1,0 +1,12 @@
+{
+  "env": { "MCP_TOOL_TIMEOUT": "660000" },
+  "disableAllHooks": true,
+  "disableClaudeAiConnectors": true,
+  "autoMemoryEnabled": false,
+  "sandbox": { "enabled": false },
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": ["mcp__skalet", "Bash"],
+    "deny": ["WebFetch", "WebSearch", "Agent", "Task", "Edit(~/.config/**)", "Write(~/.config/**)"]
+  }
+}

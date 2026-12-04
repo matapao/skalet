@@ -2,48 +2,57 @@ package server
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"encoding/json"
+	"io"
 	"net/http"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"skalet.app/skalet/internal/engine"
-	"skalet.app/skalet/internal/version"
+	"skalet.app/skalet/internal/jsonrpc"
 )
 
-// fakeEngine answers as Skalet's engine does: it says which runtime folder and owner tools it was given, and its turn
-// opens the app its prompt names through the owner tools, as a runtime's run would.
-const fakeEngine = `import { createServer } from 'node:http';
-const env = process.env;
-const at = env.SKALET_LISTEN_MAIN.lastIndexOf(':');
-const call = (turn, name, args) => fetch(env.SKALET_OWNER_TOOLS_URL + '?turn=' + turn, { method: 'POST',
-  headers: { authorization: 'Bearer ' + env.SKALET_OWNER_TOOLS_TOKEN, 'content-type': 'application/json' },
-  body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }) }).then((r) => r.json());
-createServer(async (request, response) => {
-  if (request.url === '/health') return response.end('{"ok":true}');
-  if (request.headers['x-skalet-proxy'] !== env.SKALET_PROXY_TOKEN) return response.writeHead(403).end();
-  if (request.url === '/runtimes') return response.end(JSON.stringify({ runtimes: [{ id: 'claude-code', name: 'Claude Code',
-    ready: true, signIn: false, detail: 'folder ' + Boolean(env.CLAUDE_CONFIG_DIR) + ', tools ' + Boolean(env.SKALET_OWNER_TOOLS_TOKEN),
-    model: { currentValue: '', options: [{ value: 'fast', name: 'Fast' }] } }] }));
-  if (request.method === 'POST' && request.url === '/turns') {
-    let body = '';
-    for await (const chunk of request) body += chunk;
-    const { turn, prompt } = JSON.parse(body);
-    response.writeHead(200, { 'content-type': 'text/event-stream' });
-    const send = (event, data) => response.write('event: ' + event + '\ndata: ' + JSON.stringify(data) + '\n\n');
-    send('text', { text: 'Opening…' });
-    const opened = await call(turn, 'open_app', { app: prompt });
-    send('tool', { tool: 'mcp__skalet__open_app', summary: JSON.stringify(opened.result.structuredContent) });
-    send('done', { ok: true, text: 'Opened ' + prompt + '.' });
-    return response.end();
-  }
-  response.writeHead(404).end();
-}).listen(Number(env.SKALET_LISTEN_MAIN.slice(at + 1)), env.SKALET_LISTEN_MAIN.slice(0, at));
-process.stdin.on('end', () => process.exit(0)).resume();
-`
+func TestOwnerInitializationAddsNoContext(t *testing.T) {
+	o := &ownerTools{}
+	result, failure := o.call(t.Context(), "", &turnAccess{}, &jsonrpc.Message{Method: "initialize"})
+	fields, ok := result.(map[string]any)
+	if failure != nil || !ok || fields["instructions"] != nil || fields["capabilities"] == nil {
+		t.Fatalf("owner MCP initialization: %#v, %v", result, failure)
+	}
+}
+
+// The test transport exercises the same per-turn HTTP capability as a vendor client.
+func fixtureEngine(s *Server, ctx context.Context, method, path string, body []byte, headers http.Header) (*http.Response, error) {
+	reply := func(b string) *http.Response {
+		return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader(b))}
+	}
+	if path == "/runtimes" {
+		return reply(`{"runtimes":[{"id":"claude-code","name":"Claude Code","ready":true,"detail":"fixture available","model":{"options":[]}}]}`), nil
+	}
+	if method != "POST" || path != "/turns" {
+		return &http.Response{StatusCode: 404, Body: http.NoBody}, nil
+	}
+	var t engineTurn
+	if err := json.Unmarshal(body, &t); err != nil {
+		return nil, err
+	}
+	data, _ := json.Marshal(map[string]any{"jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": map[string]any{"name": "open_app", "arguments": map[string]string{"app": t.Prompt}}})
+	req := httptest.NewRequestWithContext(ctx, "POST", "/mcp?turn="+t.Turn, bytes.NewReader(data))
+	req.Header.Set("Authorization", "Bearer "+headers.Get("X-Skalet-Session-Capability"))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	s.owner.ServeHTTP(w, req)
+	var events bytes.Buffer
+	writeEvent(&events, "text", map[string]string{"text": "Opening…"})
+	writeEvent(&events, "tool", map[string]string{"tool": "mcp__skalet__open_app", "summary": w.Body.String()})
+	writeEvent(&events, "done", map[string]any{"ok": true, "text": "Opened " + t.Prompt + "."})
+	return reply(events.String()), nil
+}
 
 // The engine's events are read for as long as the turn's response wants them: when it ends with events still to
 // come, nobody takes them, and the reader ends rather than wait for ever.
@@ -68,9 +77,6 @@ func TestTheEventReaderEndsWithItsTurn(t *testing.T) {
 
 func TestTheSidebarAsksTheEngine(t *testing.T) {
 	r := start(t)
-	if err := engine.Install(context.Background(), r.server.Apps, r.server.Data, version.Version, []byte(fakeEngine)); err != nil {
-		t.Fatal(err)
-	}
 	_, view := installApp(t, r, examples(t, "static-hello"))
 	// The engine is Skalet's own: no app of the owner's, and not theirs to remove.
 	if _, body := send(t, "GET", r.url("/api/apps"), "", nil); strings.Contains(body, engine.ID) {
@@ -80,7 +86,7 @@ func TestTheSidebarAsksTheEngine(t *testing.T) {
 		t.Fatal("the engine was removed:", status.StatusCode)
 	}
 	// It gets the runtime's folder and the owner's tools.
-	if _, body := send(t, "GET", r.url("/api/assistant/runtimes"), "", nil); !strings.Contains(body, `"detail":"folder true, tools true"`) {
+	if _, body := send(t, "GET", r.url("/api/assistant/runtimes"), "", nil); !strings.Contains(body, `"detail":"fixture available"`) {
 		t.Fatal(body)
 	}
 	if status, _ := send(t, "POST", r.url("/api/assistant/turns"), `{"runtime":"gemini","prompt":"hi"}`, nil); status.StatusCode != 400 {
@@ -121,23 +127,11 @@ func TestTheSidebarAsksTheEngine(t *testing.T) {
 	if !strings.Contains(body, `"kind":"you","text":"static-hello"`) || !strings.Contains(body, `"kind":"reply","text":"Opened static-hello."`) {
 		t.Fatal(body)
 	}
-	// The owner's tools are the engine's alone.
+	// The owner's tools are a turn's alone, through its own gateway: neither the launcher nor an app's front serves them.
 	tools := `{"jsonrpc":"2.0","id":1,"method":"tools/list"}`
-	if status, _ := send(t, "POST", r.url(OwnerPath), tools, nil); status.StatusCode != 401 {
-		t.Fatal("the owner's tools answered without their token:", status.StatusCode)
-	}
-	// Node's fetch says Sec-Fetch-Mode, as a page's would; the token, not the origin check, guards these.
-	if status, body := send(t, "POST", r.url(OwnerPath), tools, map[string]string{"authorization": "Bearer " + r.server.owner.token,
-		"sec-fetch-mode": "cors"}); status.StatusCode != 200 ||
-		!strings.Contains(body, `"name":"open_app"`) || !strings.Contains(body, `"name":"recent_activity"`) {
-		t.Fatal(status.StatusCode, body)
-	}
-	// And no other app gets them.
-	_, service := installApp(t, r, examples(t, "service-hello"))
-	if service.Open == nil {
-		t.Fatal("service-hello has no page")
-	}
-	if _, body := send(t, "GET", *service.Open+"/env", "", nil); strings.Contains(body, "SKALET_OWNER_TOOLS") {
-		t.Fatal("an app got the owner's tools:", body)
+	for _, at := range []string{r.url("/.skalet/owner"), *view.Open + "/.skalet/owner"} {
+		if status, _ := send(t, "POST", at, tools, nil); status.StatusCode == 200 {
+			t.Fatal("the owner's tools answered outside a turn's gateway:", at)
+		}
 	}
 }

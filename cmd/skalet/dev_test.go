@@ -32,8 +32,8 @@ func (b *syncBuffer) String() string {
 	return b.buf.String()
 }
 
-// TestDevInstallsTheFolderAgainAfterEachChange runs skalet dev against a stand-in launcher: the folder is installed
-// and started, installed again after a change, and an install that fails is said and waited past.
+// TestDevInstallsTheFolderAgainAfterEachChange runs skalet dev against a stand-in launcher: the folder is installed,
+// installed again after a change, and an install that fails is said and waited past.
 func TestDevInstallsTheFolderAgainAfterEachChange(t *testing.T) {
 	folder := t.TempDir()
 	write := func(name, text string) {
@@ -59,11 +59,9 @@ func TestDevInstallsTheFolderAgainAfterEachChange(t *testing.T) {
 				w.WriteHeader(http.StatusUnprocessableEntity)
 				_, _ = w.Write([]byte(`{"error": "skalet.json: name · required"}`))
 			} else {
-				_, _ = w.Write([]byte(`{"id": "notes", "name": "Notes", "version": "0.1.0", "static": false}`))
+				_, _ = w.Write([]byte(`{"id": "notes", "name": "Notes", "version": "0.1.0"}`))
 			}
 			installs <- body
-		case r.Method == http.MethodPost && r.URL.Path == "/api/apps/notes/start":
-			_, _ = w.Write([]byte(`{}`))
 		default:
 			http.NotFound(w, r)
 		}

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/start.json",
   "title": "The first line skalet serve prints on stdout",
-  "description": "Either the Skalet that started, or the one that already owns the data folder. The desktop shell reads it.",
+  "description": "Either the Skalet that started, or the one that already owns the data folder. Clients read this startup record.",
   "oneOf": [
     {
       "type": "object",

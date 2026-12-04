@@ -30,7 +30,7 @@ func TestTheManifestsTheAppsNeed(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if m.OpenListener() != "editor" || m.Spaces.Limits.Participants != 16 || len(m.Run.Service) != 2 {
+	if m.OpenListener() != "editor" || m.Spaces.Limits.Participants != 16 || m.Run.Static.Root != "web" {
 		t.Fatalf("%+v", m)
 	}
 }
@@ -52,15 +52,17 @@ func TestRefusals(t *testing.T) {
 		"a runtime twice":             change(t, `["claude-code", "codex"]`, `["codex", "codex"]`),
 		"open on a lan listener":      change(t, `"open": "editor"`, `"open": "player"`),
 		"join on an owner listener":   change(t, `"join": { "player": "/join" }`, `"join": { "editor": "/join" }`),
-		"a path out of the package":   change(t, `"dist/server.mjs"`, `"../server.mjs"`),
-		"an absolute path":            change(t, `"dist/server.mjs"`, `"/usr/bin/node"`),
-		"an unknown platform":         change(t, `"linux-arm64": "bin`, `"plan9-x64": "bin`),
-		"both node and native":        change(t, `"args": ["--skalet"], "minMemoryMB": 2048`, `"args": [], "native": {"linux-x64": "bin/x"}`),
+		"a path out of the package":   change(t, `"root": "web"`, `"root": "../web"`),
+		"an absolute path":            change(t, `"root": "web"`, `"root": "/web"`),
+		"a service, which no app has": change(t, `"run": { "static": { "root": "web" } }`, `"run": { "service": [{ "go": "server.exe" }] }`),
+		"a service beside the pages":  change(t, `"root": "web" }`, `"root": "web" }, "service": [{ "go": "server.exe" }]`),
+		"a health path":               change(t, `"audience": "lan"`, `"audience": "lan", "health": "/health"`),
+		"rules from the app":          change(t, `"binary": true,`, `"rules": ["tiles-v1"], "binary": true,`),
+		"tools the app declares":      change(t, `"open": "editor",`, `"open": "editor", "tools": {},`),
 		"a limit over Skalet's cap":   change(t, `"participants": 16`, `"participants": 100`),
 		"a version that isn't semver": change(t, `"version": "0.2.0"`, `"version": "2"`),
 		"http homepage":               change(t, `"https://example.com/workshop"`, `"http://example.com/workshop"`),
 		"an audience that isn't one":  change(t, `"audience": "lan"`, `"audience": "world"`),
-		"a rules id without version":  change(t, `"tiles-v1"`, `"tiles"`),
 	}
 	for name, data := range cases {
 		if _, err := Parse(data); err == nil {
@@ -68,8 +70,8 @@ func TestRefusals(t *testing.T) {
 		}
 	}
 	static := strings.Replace(string(read(t, "shared-notes.json")), `"spaces"`, `"runtimes": ["codex"], "spaces"`, 1)
-	if _, err := Parse([]byte(static)); err == nil {
-		t.Error("a static app with runtimes passed")
+	if _, err := Parse([]byte(static)); err != nil {
+		t.Fatal("browser app declaring a managed runtime:", err)
 	}
 }
 
@@ -85,34 +87,32 @@ func TestCheckHoldsTheManifestToItsPackage(t *testing.T) {
 	if err := m.Check(fstest.MapFS{"web/other.html": {}}); err == nil {
 		t.Fatal("a static root without index.html passed")
 	}
+	if err := m.Check(fstest.MapFS{"web": {Mode: 0o644}}); err == nil {
+		t.Fatal("a static root that is a file passed")
+	}
 	z, err := Parse(read(t, "full.json"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := z.Check(fstest.MapFS{"icon.svg": {}, "dist/server.mjs": {}}); err == nil {
-		t.Fatal("missing native programs passed")
+	if err := z.Check(good); err == nil {
+		t.Fatal("a missing icon passed")
+	}
+	if err := z.Check(fstest.MapFS{"icon.svg": {Data: make([]byte, 256*1024+1)}, "web/index.html": {}}); err == nil {
+		t.Fatal("an icon over 256 KB passed")
+	}
+	if err := z.Check(fstest.MapFS{"icon.svg": {}, "web/index.html": {}}); err != nil {
+		t.Fatal(err)
 	}
 }
 
-func TestChoosingAWayToRun(t *testing.T) {
-	z, err := Parse(read(t, "full.json"))
-	if err != nil {
-		t.Fatal(err)
+func TestReservedToolNames(t *testing.T) {
+	for _, name := range []string{"approve", "send", "commit", "hand_over"} {
+		if !ReservedTool(name) {
+			t.Errorf("%s is free", name)
+		}
 	}
-	laptop, err := z.Choose(Device{Platform: "darwin-arm64", MemoryMB: 16384, Node: "24.22.1"})
-	if err != nil || laptop.Way.Node == nil {
-		t.Fatalf("%+v %v", laptop, err)
-	}
-	pi, err := z.Choose(Device{Platform: "linux-arm", MemoryMB: 512, Node: "24.22.1"})
-	if err != nil || pi.Program != "bin/workshop-host-linux-armv7" {
-		t.Fatalf("%+v %v", pi, err)
-	}
-	oldNode, err := z.Choose(Device{Platform: "darwin-arm64", MemoryMB: 16384, Node: "22.1.0"})
-	if err != nil || oldNode.Program == "" {
-		t.Fatalf("an old Node should fall back to the native host: %+v %v", oldNode, err)
-	}
-	if _, err := z.Choose(Device{Platform: "linux-riscv64", MemoryMB: 512}); err == nil {
-		t.Fatal("a device with no way to run passed")
+	if ReservedTool("add_note") {
+		t.Error("add_note is reserved")
 	}
 }
 

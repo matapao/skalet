@@ -343,7 +343,7 @@ func (n *network) tool(ctx context.Context, _ string, arguments json.RawMessage)
 		On *bool `json:"on"`
 	}
 	if json.Unmarshal(arguments, &p) != nil || p.On == nil {
-		return toolResult(map[string]any{"error": "set_network takes {on}."}, true)
+		return toolError("set_network takes {on}.")
 	}
 	return toolResult(map[string]any{"said": n.ask(ctx, *p.On).Reply, "guests": *p.On}, false)
 }

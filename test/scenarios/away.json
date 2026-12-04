@@ -1,6 +1,6 @@
 {
   "about": "A dropped member is away and its place held: it misses unreliable binary messages and JSON messages, gets the reliable binary ones after its welcome when it is back, and acts on from its ack.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": "shared-state-v1", "binary": true },
   "steps": [
     { "join": "a", "name": "A", "lane": "bin" },

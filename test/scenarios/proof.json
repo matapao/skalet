@@ -1,5 +1,5 @@
 {
-  "about": "A page proves to its app's service which member it is (proof.v1): the service asks the local socket, which names the member once. A used proof names nobody, and neither does one whose member left.",
+  "about": "A page proves to its app's own server which member it is (proof.v1): the server asks the local socket, which names the member once. A used proof names nobody, and neither does one whose member left.",
   "runners": ["go"],
   "space": { "rules": null },
   "steps": [

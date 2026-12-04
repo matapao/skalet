@@ -1,8 +1,8 @@
 // The pages' reading of Skalet's answers (api.ts), for any answer: a success's JSON as it is, a failure as Skalet's own
 // message when it sent one, and anything that is not JSON refused. Property-based, with fast-check.
-import assert from 'node:assert/strict';
-import test from 'node:test';
-import fc from 'fast-check';
+import assert from '../testing/assert.ts';
+import test from '../testing/runner.ts';
+import fc from '../testing/vendor/fast-check.js';
 import { api, readAnswer } from './api.ts';
 
 const success = fc.integer({ min: 200, max: 299 });
@@ -72,11 +72,16 @@ test('a call is a GET without a body, and a POST of JSON with one, unless it nam
   await api('/api/settings', { lan: true });
   await api('/api/apps/x', undefined, 'DELETE');
   assert.deepEqual(calls, [
-    { path: '/api/health', init: { method: 'GET', headers: {} } },
+    { path: '/api/health', init: { method: 'GET', headers: new Headers(), redirect: 'error' } },
     {
       path: '/api/settings',
-      init: { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"lan":true}' },
+      init: {
+        method: 'POST',
+        redirect: 'error',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        body: '{"lan":true}',
+      },
     },
-    { path: '/api/apps/x', init: { method: 'DELETE', headers: {} } },
+    { path: '/api/apps/x', init: { method: 'DELETE', headers: new Headers(), redirect: 'error' } },
   ]);
 });

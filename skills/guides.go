@@ -9,17 +9,16 @@ import (
 )
 
 // Names are the skills, in the order an agent should read them.
-var Names = []string{"sdk", "core", "ui", "spaces"}
+var Names = []string{"web-apps", "core", "ui", "spaces"}
 
 // described says what each skill's file is for, as an MCP server lists it.
 var described = map[string]string{
-	"sdk/SKILL.md":    "How to build an app for Skalet with its SDK: the manifest, skaletApp(), runtimes, inference, and running on its own.",
-	"sdk/manifest.md": "skalet.json, field by field: what each field is, and what Skalet refuses.",
-	"core/SKILL.md":   "How an app's agents get tools through Skalet's core: the graph of nodes, adapters, the approval inbox, grants.",
-	"core/runtime.md": "Running Claude Code and Codex for the core: sandboxes, sign-in, a run's purpose and its inference.",
-	"ui/SKILL.md":     "The protocols an app's agents drive its UI with: A2UI over MCP, MCP Apps, and the choice for each connector.",
-	"spaces/SKILL.md": "How to make a Skalet app shared: the levels, the manifest, the page's SDK, real time, agents.",
-	"spaces/rules.md": "Rules in an app's own service, over Skalet's local socket: what Skalet sends them and what they send.",
+	"web-apps/SKILL.md":    "How to build a web app for Skalet: the manifest, listeners, pages and what a page reaches through Skalet.",
+	"web-apps/manifest.md": "skalet.json, field by field: what each field is, and what Skalet refuses.",
+	"core/SKILL.md":        "How an app's pages and agents reach connections through Skalet: their tools, resources and prompts, and approvals.",
+	"core/runtime.md":      "An app's turns on Claude Code and Codex: sessions, functions the page answers, held calls and the tool graph.",
+	"ui/SKILL.md":          "Browser pages, Spaces clients, and temporary views.",
+	"spaces/SKILL.md":      "How to share a web app: the levels, the manifest, the page's Spaces client, real time, agents.",
 }
 
 // Guides are every skill's files, as an MCP server serves them: skalet://skills/<name>/<file>.

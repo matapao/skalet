@@ -1,10 +1,12 @@
-// JSON-RPC 2.0 as the SDK speaks it, one message per text frame: requests and notifications out; results, errors and
-// notifications in. Anything that isn't a well-formed message from Skalet is ignored. SpaceError carries a refusal.
+// JSON-RPC 2.0 as the Spaces client speaks it, one message per text frame: requests and notifications out; results,
+// errors and notifications in. Anything that isn't a well-formed message from Skalet is ignored. SpaceError carries a
+// refusal.
 import { ERROR } from './protocol.ts';
 
 /**
- * Why something failed: code is the word Skalet put in an error's data.code (expired, full, forbidden, closed…), or
- * the SDK's own: connection (the socket closed or never answered), ended (the space is over), invalid (a bad link).
+ * Why something failed: code is the word Skalet put in an error's data.code (expired, full, forbidden, closed…),
+ * or the client's own: connection (the socket closed or never answered), ended (the space is over), invalid (a bad
+ * link).
  */
 export class SpaceError extends Error {
   override readonly name = 'SpaceError';
@@ -19,12 +21,12 @@ export class SpaceError extends Error {
   }
 }
 
-/** What Skalet sent and this SDK can't read: a newer Skalet's, or not Skalet's. */
+/** What Skalet sent and this client can't read: a newer Skalet's, or not Skalet's. */
 export function unreadable(what: string): SpaceError {
-  return new SpaceError('protocol', 'Spaces: Skalet sent a ' + what + ' this SDK cannot read.');
+  return new SpaceError('protocol', 'Spaces: Skalet sent a ' + what + ' this client cannot read.');
 }
 
-export type Incoming =
+type Incoming =
   | { readonly kind: 'result'; readonly id: number; readonly result: unknown }
   | { readonly kind: 'error'; readonly id: number; readonly error: SpaceError }
   | { readonly kind: 'notification'; readonly method: string; readonly params: Record<string, unknown> };

@@ -22,6 +22,8 @@ type agentConn struct {
 	served   time.Time
 }
 
+// agentMessages are the last messages an agent's place keeps for it to read, the oldest dropped first: what it needs
+// to follow a conversation between its turns, never a space's whole history.
 const agentMessages = 50
 
 func newAgentConn() *agentConn {

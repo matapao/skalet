@@ -1,6 +1,6 @@
 {
   "about": "A binary message of exactly the space's binaryBytes goes through; one byte more closes the sender's connection with 1009, and reaches nobody.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": null, "binary": true },
   "steps": [
     { "join": "a", "name": "A", "lane": "bin" },

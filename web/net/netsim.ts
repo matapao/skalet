@@ -103,7 +103,7 @@ function asBytes(data: unknown): Uint8Array | null {
 
 export function netsim(o: NetSim, WebSocket?: WebSocketConstructor): SimSocket {
   const found = WebSocket ?? (globalThis as { WebSocket?: WebSocketConstructor }).WebSocket;
-  if (!found) throw new Error('@skalet/net: this environment has no WebSocket');
+  if (!found) throw new Error('net.js: this environment has no WebSocket');
   const WS: WebSocketConstructor = found,
     loss = o.loss ?? 0;
   const S = class implements WebSocketLike {

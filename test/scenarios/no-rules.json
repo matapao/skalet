@@ -1,6 +1,6 @@
 {
   "about": "A space without rules: its state is null, and an act is forbidden, with no rules to take it.",
-  "runners": ["go", "sdk", "solo"],
+  "runners": ["go", "browser", "solo"],
   "space": { "rules": null },
   "steps": [
     { "join": "a", "name": "A" },

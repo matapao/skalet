@@ -1,8 +1,8 @@
-// sync() in its snapshot and predict modes, end to end through the Spaces SDK and the test server: alone, carrying on
-// alone, the leader's state on every member, what changed sent entity by entity, a late joiner, a new leader, away
+// sync() in its snapshot and predict modes, end to end through the Spaces client and the test server: alone, carrying
+// on alone, the leader's state on every member, what changed sent entity by entity, a late joiner, a new leader, away
 // and back, prediction, and an observer that watches.
-import assert from 'node:assert/strict';
-import { test, type TestContext } from 'node:test';
+import assert from '../testing/assert.ts';
+import { test, type TestContext } from '../testing/runner.ts';
 import { setEnvironment } from '../spaces/env.ts';
 import { spaces, type WebSocketLike } from '../spaces/index.ts';
 import { asFrame, asParent, windows } from '../spaces/testing/windows.ts';

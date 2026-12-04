@@ -4,6 +4,8 @@
 package web
 
 import (
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"io"
@@ -13,6 +15,12 @@ import (
 	"strconv"
 	"strings"
 )
+
+// ScriptHash names an inline script in a content security policy, by its SHA-256.
+func ScriptHash(script string) string {
+	sum := sha256.Sum256([]byte(script))
+	return "'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+}
 
 // Error is an error the API answers with its status and message, which the client may show.
 type Error struct {
@@ -32,8 +40,11 @@ func Secure(w http.ResponseWriter) {
 }
 
 // PagePolicy is the content security policy of Skalet's own pages: the launcher's and the door's.
-const PagePolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; " +
-	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+const PagePolicy = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; " +
+	"base-uri 'none'; form-action 'self'; frame-ancestors 'none'; connect-src 'self'"
+
+// LauncherPolicy also permits credential-free listener verification and embedding of installed loopback apps.
+const LauncherPolicy = PagePolicy + " http://127.0.0.1:*; manifest-src 'self'; frame-src 'self' http://127.0.0.1:*"
 
 // Reply answers with value as JSON.
 func Reply(w http.ResponseWriter, status int, value any) {

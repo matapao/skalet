@@ -1,8 +1,8 @@
 /**
  * A member's connection to a space, for apps with netcode of their own and for sync(). connect() joins the space the
  * page's address names (spaces.join with binary: true), or rides one the page joined, and gives a connection over the
- * SDK's binary lane: members joining, leaving, away and back come from the SDK's members list, the leader from its
- * leader event, and the shared clock from space.time. The SDK reconnects and resumes by itself.
+ * Spaces client's binary lane: members joining, leaving, away and back come from its members list, the leader from
+ * its leader event, and the shared clock from space.time. The Spaces client reconnects and resumes by itself.
  */
 import { spaces, SpaceError, type JoinOptions, type Member, type Role, type Space } from '../spaces/index.ts';
 import type { ConnectOptions, Connection, Lane, Stats } from './connection.ts';
@@ -146,7 +146,7 @@ class Net extends Sender implements Connection {
     this.flush();
   }
 
-  /** The SDK's members list: who joined, who left, who went away and who came back since the last one. */
+  /** The Spaces client's members list: who joined, who left, who went away and who came back since the last one. */
   #onMembers(list: readonly Member[]): void {
     const next = new Map<number, Member>();
     for (const m of list) if (m.n !== this.id) next.set(m.n, m);

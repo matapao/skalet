@@ -1,6 +1,6 @@
 {
   "about": "The binary lane: to everyone else, the leader, one member or the rules, tagged with the sender's number; a member without the lane gets none of it, and every member gets JSON messages.",
-  "runners": ["go", "sdk"],
+  "runners": ["go", "browser"],
   "space": { "rules": null, "binary": true },
   "steps": [
     { "join": "a", "name": "A", "lane": "bin" },

@@ -1,11 +1,11 @@
-/* The panes' stage in the desktop app (stage.ts): the apps' pages lie over it, so it shows only in the gaps between
+/* The panes' stage in the workspace (stage.ts): the apps' pages lie over it, so it shows only in the gaps between
    them. A gap is a few pixels wide, to grab, and only its middle pixel is drawn: one thin line in the line's colour,
    deepened a little so it reads against any app's own background, and the accent's while it is held or hovered. The
    focused pane has a one-pixel edge in the accent's colour, in the gaps beside it. */
 .stage {
   --split-line: color-mix(in srgb, var(--line), var(--ink) 18%);
   position: fixed;
-  z-index: 5;
+  z-index: 1;
   overflow: hidden;
   background: var(--paper);
 }
@@ -52,30 +52,52 @@
   border: 1px solid var(--accent);
   pointer-events: none;
 }
-/* A pane with no page yet: what it could show. */
-.split-empty {
+/* The launcher is live in every unoccupied pane, even on a new installation. */
+.split-home {
   position: absolute;
   box-sizing: border-box;
-  display: grid;
-  place-content: center;
-  gap: 0.75rem;
-  padding: 1.5rem;
+  padding: clamp(1rem, 3vw, 2.8rem);
   overflow: auto;
-  text-align: center;
-  color: var(--muted);
 }
-.split-empty p {
+.pane-home {
+  display: grid;
+  align-content: start;
+  justify-items: start;
+  gap: 1rem;
+}
+.pane-home h2 {
   margin: 0;
+  font-size: 1.1rem;
 }
-.split-choices {
+.pane-actions {
   display: flex;
   flex-wrap: wrap;
-  justify-content: center;
-  gap: 0.4rem;
+  gap: 0.6rem;
 }
-.split-choices button {
-  border-radius: 999px;
-  padding: 0.3rem 0.85rem;
+.pane-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.pane-actions .tile-icon {
+  width: 1.6rem;
+  height: 1.6rem;
+}
+.pane-activity {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.7rem;
+}
+.pane-activity li {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+.pane-activity:empty {
+  display: none;
 }
 /* While a tab is dragged: each pane, and where the page would land on it. */
 .split-drop {
@@ -226,4 +248,92 @@
 }
 .bar-bottom .sidebar {
   bottom: var(--dock, 0px);
+}
+
+#view-window {
+  width: min(94vw, 78rem);
+  max-width: 94vw;
+  height: min(83vh, 55rem);
+  padding: 0;
+}
+#view-window[open] {
+  display: flex;
+  flex-direction: column;
+}
+#view-window .dialog-head {
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+#view-window h2 {
+  flex: 1;
+  min-width: 8rem;
+  margin: 0;
+}
+.view-grid {
+  display: grid;
+  flex: 1;
+  min-height: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: minmax(0, 1fr);
+  gap: 1px;
+  background: var(--line);
+}
+.view-grid[data-panes='1'] {
+  grid-template-columns: 1fr;
+}
+.view-grid section {
+  background: var(--paper);
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.view-grid h3 {
+  font-size: 0.9rem;
+  margin: 0.5rem 0.8rem;
+}
+.view-grid iframe {
+  background: white;
+  border: 0;
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+}
+.split-view {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.split-view > header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 0.6rem;
+}
+.split-view h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 1rem;
+}
+.view-tabs,
+#saved-views {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem;
+}
+#saved-views h2 {
+  width: 100%;
+  margin: 0;
+  font-size: 1.1rem;
+}
+@media (max-width: 650px) {
+  .view-grid {
+    grid-template-columns: 1fr;
+  }
 }

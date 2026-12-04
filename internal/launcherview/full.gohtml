@@ -1,0 +1,10 @@
+{{define "extra-settings"}}
+<section class="group" data-network><h3>This network</h3>
+  <label class="switch"><span>Let devices on this network open guest apps</span><input id="lan" role="switch" type="checkbox" {{if .Status.lan}}checked{{end}}></label>
+  <p class="muted" data-guests {{if not .Status.door}}hidden{{end}}>Guests open <a href="{{with .Status.door}}{{.}}{{end}}" target="_blank" rel="noopener"> {{.Status.door}}</a>.</p>
+  <p class="muted" data-local {{if .Status.door}}hidden{{end}}>Only this device reaches Skalet.</p>
+</section>
+<section class="group"><h3>Inference</h3><div data-inference><p class="muted">Reading them…</p></div></section>
+<section class="group"><h3>Another workspace</h3><p>Open a remote workspace through your OS account with SSH.</p><code>skalet open --ssh user@host</code></section>
+<section class="group"><h3>About</h3><p class="muted">{{.Status.name}} · Skalet {{.Version}}</p></section>
+{{end}}
