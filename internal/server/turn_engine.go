@@ -86,7 +86,11 @@ func (s *Server) nativeEngineRequest(ctx context.Context, method, path string, b
 		return &http.Response{StatusCode: 204, Body: http.NoBody}, nil
 	}
 	var t engineTurn
-	if path != "/turns" || method != http.MethodPost || json.Unmarshal(body, &t) != nil || runtimes.Find(t.Runtime) == nil || t.Prompt == "" || (t.Model != "" && !slices.Contains([]string{"fast", "balanced", "strong"}, t.Model)) || (t.Effort != "" && !slices.Contains(efforts(t.Runtime), t.Effort)) {
+	var driver *runtimes.Driver
+	if path == "/turns" && method == http.MethodPost && json.Unmarshal(body, &t) == nil {
+		driver = runtimes.Find(t.Runtime)
+	}
+	if driver == nil || t.Prompt == "" || (t.Model != "" && !slices.Contains([]string{"fast", "balanced", "strong"}, t.Model)) || (t.Effort != "" && !slices.Contains(efforts(t.Runtime), t.Effort)) {
 		return nil, web.Fail(400, "Invalid turn or runtime settings.")
 	}
 	token := headers.Get("X-Skalet-Session-Capability")
@@ -111,7 +115,7 @@ func (s *Server) nativeEngineRequest(ctx context.Context, method, path string, b
 	program, err := s.taskRunner.Program(s.Runtimes.Program(t.Runtime))
 	if err != nil {
 		free()
-		return nil, web.Fail(http.StatusServiceUnavailable, runtimes.Find(t.Runtime).Name+" isn't ready: "+err.Error()+".")
+		return nil, web.Fail(http.StatusServiceUnavailable, driver.Name+" isn't ready: "+err.Error()+".")
 	}
 	if !access.native.CompareAndSwap(false, true) {
 		free()
