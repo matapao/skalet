@@ -29,10 +29,11 @@ type driverError struct {
 	Message string `json:"message"`
 }
 
-// unloaded says whether the document a script ran in went away under it: a frame that takes its ticket on
-// /.skalet/open and goes on to the app's page, say.
-func (e *driverError) unloaded() bool {
-	return e.Error == "javascript error" && strings.Contains(e.Message, "document unloaded")
+// unloaded says whether the document a script ran in went away under it, after took: a frame that takes its ticket on
+// /.skalet/open and goes on to the app's page, or a view's content that renders as a new document. ChromeDriver tells
+// it as a script error, or as a script timeout long before a script's time (30 s) is up.
+func (e *driverError) unloaded(took time.Duration) bool {
+	return (e.Error == "javascript error" && strings.Contains(e.Message, "document unloaded")) || (e.Error == "script timeout" && took < 10*time.Second)
 }
 
 // openWorkspace starts a session and opens the workspace with the launcher's ticket. It ends with the test.
@@ -101,11 +102,13 @@ func openWorkspace(t *testing.T, ctx context.Context, address, ticket string) *d
 func (d *driver) script(body string) {
 	d.t.Helper()
 	src := `const done=arguments[arguments.length-1],wait=async f=>{const until=performance.now()+6000;while(performance.now()<until){const result=f();if(result)return result;await new Promise(r=>setTimeout(r,20))}throw Error("element did not appear")},get=s=>wait(()=>document.querySelector(s)),click=async s=>(await get(s)).click();(async()=>{` + body + `})().then(()=>done("ok"),e=>done(String(e)))`
-	// A document that goes away under the script runs it again in the next one, as long as a wait would take.
+	// A document that goes away under the script runs it again in the next one, as long as a wait would take: a script
+	// that changes what it waits on, such as a click, ends before what it set off can replace its document.
 	for until := time.Now().Add(6 * time.Second); ; {
+		sent := time.Now()
 		got, failed := d.send("POST", d.at+"/execute/async", map[string]any{"script": src, "args": []any{}})
 		switch {
-		case failed != nil && failed.unloaded() && time.Now().Before(until):
+		case failed != nil && failed.unloaded(time.Since(sent)) && time.Now().Before(until):
 			continue
 		case failed != nil:
 			d.t.Fatalf("WebDriver script: HTTP %d, %s: %s", failed.Status, failed.Error, failed.Message)
@@ -137,7 +140,9 @@ await wait(()=>Array.from(document.links).find(a=>a.textContent===location.origi
 	call("POST", at+"/timeouts", map[string]int{"implicit": 6000})
 	frame(`iframe[title="Orders"]`)
 	frame(`iframe[title="View content"]`)
-	script(`await click('[data-action=total]');await wait(()=>document.body.innerText.includes('Order total 42'))`)
+	// The view's content is a new document when it first shows and again when it renders.
+	script(`await click('[data-action=total]')`)
+	script(`await wait(()=>document.body.innerText.includes('Order total 42'))`)
 	call("POST", at+"/frame", map[string]any{"id": nil})
 	script(`(await wait(()=>Array.from(document.querySelectorAll('#view-window button')).find(b=>b.textContent.trim()==='Close'||b.getAttribute('aria-label')==='Close'))).click();
 await click('#apps .tile-open');await get('iframe.workspace-frame');`)
