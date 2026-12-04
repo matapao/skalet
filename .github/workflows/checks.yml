@@ -68,22 +68,6 @@ jobs:
       - run: go run ./cmd/skalet-build binaries linux/amd64 linux/arm64 linux/arm/7 linux/arm/6 darwin/arm64 darwin/amd64 windows/amd64 windows/arm64
       - run: go run ./cmd/skalet-build installer
 
-  macos:
-    name: macOS Go tests and installer
-    runs-on: macos-15
-    timeout-minutes: 45
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version-file: go.mod
-          cache: false
-      - run: go test -race -shuffle=on -count=1 ./...
-      - run: go install github.com/evanw/esbuild/cmd/esbuild@v0.28.2
-      - run: go run ./cmd/skalet-build installer
-
   systems:
     name: Windows service and installer
     runs-on: windows-latest
@@ -104,7 +88,7 @@ jobs:
     name: Checks
     if: always()
     needs:
-      [check, browser, build, macos, systems]
+      [check, browser, build, systems]
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     steps:

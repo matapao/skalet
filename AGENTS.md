@@ -4,7 +4,7 @@ Skalet is a standard-library Go host for browser apps. The CLI, sidebar, connect
 
 ## Check your work
 
-Use the Go version in `go.mod`. Run `go run ./cmd/skalet-check --coverage --extended`, `go run ./cmd/skalet-check --first` and `go run ./cmd/skalet-build web --check`. The native esbuild version is pinned in `cmd/skalet-build`. Browser contracts run with `go run ./cmd/skalet-build browser-tests`. The coverage floor is 74 percent of Go statements. Run `skalet verify-task-tree` on a supported machine to check native isolation. Do not weaken isolation to make a test pass.
+Use the Go version in `go.mod`. Run `go run ./cmd/skalet-check --coverage --extended`, `go run ./cmd/skalet-check --first` and `go run ./cmd/skalet-build web --check`. The native esbuild version is pinned in `cmd/skalet-build`. Browser contracts run with `go run ./cmd/skalet-build browser-tests`. The coverage floor is 74 percent of Go statements. Run `skalet verify-task-tree` on a supported machine to check native isolation. CI has no macOS runner: before a push, run these checks and `go run ./cmd/skalet-build installer` on a Mac. Do not weaken isolation to make a test pass.
 
 ## Rules
 
