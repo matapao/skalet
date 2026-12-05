@@ -197,6 +197,16 @@ func (h *Runtimes) Folder(id string) (string, error) {
 	return h.prepare(d)
 }
 
+// Folders are the runtimes' own folders in the account folder, by id, as they are (Folder makes one ready): where the
+// sessions on their own sign-in keep what they wrote, which a removed folder's sessions take with them.
+func (h *Runtimes) Folders() map[string]string {
+	folders := map[string]string{}
+	for _, d := range Drivers {
+		folders[d.ID] = d.folder(h.o.Account)
+	}
+	return folders
+}
+
 // prepare makes a runtime's folder in the account folder, private to this user, as the runtime needs it.
 func (h *Runtimes) prepare(d *Driver) (string, error) {
 	folder := d.folder(h.o.Account)

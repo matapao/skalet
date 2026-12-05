@@ -92,13 +92,14 @@ const folderStopWait = 5 * time.Second
 // sessionRecord is the name of a session's record: its id's digest (Bind).
 var sessionRecord = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// RemoveFolder removes an app's named folder outright, with all the runner keeps for it: its files, the records of its
+// RemoveFolder removes an app's named folder outright, with all the runner keeps for it: its files, what the runtimes
+// keep in their own folders (own, by runtime) of its sessions on their own sign-in (ownSessions), the records of its
 // sessions, which no turn resumes after, and the record of its name, which a later turn or page makes anew. Nothing is
-// followed out of it: the folder goes through a root at the runner's folders, a link in it as a link. A turn ending
-// there is waited for (folderStopWait); one whose request still goes, or a runtime another service runs there, refuses
-// it (ErrWorkspaceBusy). A name the app has no folder by is ErrUnknownSession. What fails part way leaves the name, and
-// removing it again goes on.
-func (r *Runner) RemoveFolder(ctx context.Context, app, key string) error {
+// followed out of it: the folder goes through a root at the runner's folders, a link in it as a link, and what a
+// runtime keeps through a root at its own folder. A turn ending there is waited for (folderStopWait); one whose request
+// still goes, or a runtime another service runs there, refuses it (ErrWorkspaceBusy). A name the app has no folder by
+// is ErrUnknownSession. What fails part way leaves the name and its sessions' records, and removing it again goes on.
+func (r *Runner) RemoveFolder(ctx context.Context, app, key string, own map[string]string) error {
 	if app == "" || !sessionID.MatchString(key) {
 		return ErrUnknownSession
 	}
@@ -145,10 +146,16 @@ func (r *Runner) RemoveFolder(ctx context.Context, app, key string) error {
 	if err != nil {
 		return err
 	}
-	if err := forgetSessions(records, folder); err != nil {
+	sessions, owned, err := boundSessions(records, app, key, folder)
+	if err != nil {
 		return err
 	}
-	for _, record := range []string{folder + ".json", name} {
+	for runtime, ids := range owned {
+		if err := forgetOwn(own[runtime], ownSessions[runtime], ids); err != nil {
+			return err
+		}
+	}
+	for _, record := range append(sessions, folder+".json", name) {
 		if err := os.Remove(filepath.Join(records, record)); err != nil && !errors.Is(err, fs.ErrNotExist) { // #nosec G703 -- a validated UUID's or a hash's record in the private service records.
 			return err
 		}
@@ -183,27 +190,37 @@ func (r *Runner) stopped(ctx context.Context, folder string) error {
 	}
 }
 
-// forgetSessions removes the records of the sessions bound to folder (Bind): none resumes there after.
-func forgetSessions(records, folder string) error {
+// boundSessions are the records of the sessions bound to folder, app's key (Bind), by name: their ids' digests. Those
+// on a runtime's own sign-in are also by that runtime, which their scope says (scopeOf).
+func boundSessions(records, app, key, folder string) ([]string, map[string]map[string]bool, error) {
 	entries, err := os.ReadDir(records)
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
+	var bound []string
+	own := map[string]map[string]bool{}
 	for _, entry := range entries {
 		if !entry.Type().IsRegular() || !sessionRecord.MatchString(entry.Name()) {
 			continue
 		}
-		record := filepath.Join(records, entry.Name())
-		data, err := os.ReadFile(record) // #nosec G304 -- a session's record, by its digest, in the private service records.
+		data, err := os.ReadFile(filepath.Join(records, entry.Name())) // #nosec G304 -- a session's record, by its digest, in the private service records.
 		if err != nil {
-			return err
+			return nil, nil, err
 		}
-		_, bound, _ := strings.Cut(string(data), "\n") // its scope, then its folder, then whether it is its runtime's own
-		if bound, _, _ = strings.Cut(bound, "\n"); bound == folder {
-			if err := os.Remove(record); err != nil {
-				return err
+		scope, rest, _ := strings.Cut(string(data), "\n") // its scope, then its folder, then whether it is its runtime's own
+		at, mark, _ := strings.Cut(rest, "\n")
+		if at != folder {
+			continue
+		}
+		bound = append(bound, entry.Name())
+		for runtime := range ownSessions {
+			if mark == ownSession && scope+"\n" == scopeOf(app, runtime, key) {
+				if own[runtime] == nil {
+					own[runtime] = map[string]bool{}
+				}
+				own[runtime][entry.Name()] = true
 			}
 		}
 	}
-	return nil
+	return bound, own, nil
 }

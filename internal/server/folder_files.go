@@ -64,9 +64,10 @@ func (s *Server) folderFiles(w http.ResponseWriter, r *http.Request, app string)
 
 // removeFolder removes one of an app's named folders outright, at its page's request: DELETE
 // /.skalet/host/session?folder=NAME (schemas/folder-remove), answered 204. All Skalet keeps for it goes with it: its
-// files, its sessions, which no turn resumes after (tasksandbox.RemoveFolder), and its held calls. A turn ending there
-// is waited for, a few seconds at most; one whose request still goes refuses it, 409, as one that hasn't ended by then.
-// Grants are a turn's own, and go with it.
+// files, its sessions, which no turn resumes after, with what the runtimes keep of those on their own sign-in in their
+// own folders (tasksandbox.RemoveFolder), and its held calls. A turn ending there is waited for, a few seconds at most;
+// one whose request still goes refuses it, 409, as one that hasn't ended by then. Grants are a turn's own, and go with
+// it.
 func (s *Server) removeFolder(w http.ResponseWriter, r *http.Request, app string) {
 	query := map[string]any{}
 	for name, values := range r.URL.Query() {
@@ -84,7 +85,7 @@ func (s *Server) removeFolder(w http.ResponseWriter, r *http.Request, app string
 		return
 	}
 	folder := r.URL.Query().Get("folder")
-	err := s.taskRunner.RemoveFolder(r.Context(), app, folder)
+	err := s.taskRunner.RemoveFolder(r.Context(), app, folder, s.Runtimes.Folders())
 	switch {
 	case errors.Is(err, tasksandbox.ErrUnknownSession):
 		web.ReplyError(w, web.Fail(http.StatusNotFound, "This app has no folder by that name."))

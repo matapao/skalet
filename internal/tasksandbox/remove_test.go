@@ -72,7 +72,7 @@ func TestAnAppRemovesItsNamedFolderAndAllKeptForIt(t *testing.T) {
 	}
 	_ = other.Close()
 
-	if err := r.RemoveFolder(t.Context(), "notes", "report:7"); err != nil {
+	if err := r.RemoveFolder(t.Context(), "notes", "report:7", nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(task); !errors.Is(err, os.ErrNotExist) {
@@ -99,7 +99,7 @@ func TestAnAppRemovesItsNamedFolderAndAllKeptForIt(t *testing.T) {
 	if _, err := r.OpenFolder("notes", "report:7"); !errors.Is(err, ErrUnknownSession) {
 		t.Fatal("the removed folder was found:", err)
 	}
-	if err := r.RemoveFolder(t.Context(), "notes", "report:7"); !errors.Is(err, ErrUnknownSession) {
+	if err := r.RemoveFolder(t.Context(), "notes", "report:7", nil); !errors.Is(err, ErrUnknownSession) {
 		t.Fatal("a folder removed twice:", err)
 	}
 	if w, err := r.OpenWorkspace(t.Context(), "notes", "codex", "report:8", "session-3"); err != nil || w.Folder != kept {
@@ -127,7 +127,7 @@ func TestAnAppRemovesItsNamedFolderAndAllKeptForIt(t *testing.T) {
 		t.Fatal("the name's new folder holds the removed one's files", err)
 	}
 	for _, bad := range [][2]string{{"", "report:8"}, {"notes", ""}, {"notes", "../report:8"}} {
-		if err := r.RemoveFolder(t.Context(), bad[0], bad[1]); !errors.Is(err, ErrUnknownSession) {
+		if err := r.RemoveFolder(t.Context(), bad[0], bad[1], nil); !errors.Is(err, ErrUnknownSession) {
 			t.Errorf("%q's folder %q: %v", bad[0], bad[1], err)
 		}
 	}
@@ -149,13 +149,13 @@ func TestRemovingAFolderWaitsForATurnEndingThereAndRefusesALiveOne(t *testing.T)
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if err := r.RemoveFolder(t.Context(), "notes", "draft"); !errors.Is(err, ErrWorkspaceBusy) || time.Since(start) >= folderStopWait {
+	if err := r.RemoveFolder(t.Context(), "notes", "draft", nil); !errors.Is(err, ErrWorkspaceBusy) || time.Since(start) >= folderStopWait {
 		t.Fatal("a live turn's folder:", err, time.Since(start))
 	}
 	cancel()
 	time.AfterFunc(100*time.Millisecond, w.Close) // its runtime stops a moment after its request was cancelled
 	start = time.Now()
-	if err := r.RemoveFolder(t.Context(), "notes", "draft"); err != nil || time.Since(start) < 100*time.Millisecond {
+	if err := r.RemoveFolder(t.Context(), "notes", "draft", nil); err != nil || time.Since(start) < 100*time.Millisecond {
 		t.Fatal("an ending turn wasn't waited for:", err, time.Since(start))
 	}
 	if _, err := os.Stat(filepath.Join(home, "tasks", w.Folder)); !errors.Is(err, os.ErrNotExist) {
@@ -170,7 +170,7 @@ func TestRemovingAFolderWaitsForATurnEndingThereAndRefusesALiveOne(t *testing.T)
 	}
 	soon, done := context.WithTimeout(t.Context(), 100*time.Millisecond)
 	defer done()
-	if err := r.RemoveFolder(soon, "notes", "draft"); !errors.Is(err, ErrWorkspaceBusy) {
+	if err := r.RemoveFolder(soon, "notes", "draft", nil); !errors.Is(err, ErrWorkspaceBusy) {
 		t.Fatal("a turn that didn't end in time:", err)
 	}
 	w.Close()
@@ -178,11 +178,11 @@ func TestRemovingAFolderWaitsForATurnEndingThereAndRefusesALiveOne(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := r.RemoveFolder(t.Context(), "notes", "draft"); !errors.Is(err, ErrWorkspaceBusy) {
+	if err := r.RemoveFolder(t.Context(), "notes", "draft", nil); !errors.Is(err, ErrWorkspaceBusy) {
 		t.Fatal("a runtime still running there:", err)
 	}
 	_ = running.Close()
-	if err := r.RemoveFolder(t.Context(), "notes", "draft"); err != nil {
+	if err := r.RemoveFolder(t.Context(), "notes", "draft", nil); err != nil {
 		t.Fatal(err)
 	}
 }

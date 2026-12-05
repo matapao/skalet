@@ -245,6 +245,20 @@ func TestAStatusOutlivesTheRequestThatAskedForIt(t *testing.T) {
 	}
 }
 
+// The runtimes' own folders, for a removed folder's sessions to take what they wrote there, are where each runtime runs
+// on its own sign-in, by its id, and naming them makes none.
+func TestTheRuntimesOwnFoldersAreNamedWithoutBeingMade(t *testing.T) {
+	account := paths.Account(filepath.Join(t.TempDir(), "account"))
+	h := New(Options{Account: account})
+	folders := h.Folders()
+	if len(folders) != 2 || folders["claude-code"] != account.Claude() || folders["codex"] != account.Codex() {
+		t.Fatal(folders)
+	}
+	if _, err := os.Stat(string(account)); !os.IsNotExist(err) {
+		t.Fatal("naming the folders made them", err)
+	}
+}
+
 // alive reports whether the process is still there: signal 0 on Unix. The tests that ask skip on Windows, where it
 // says false.
 func alive(pid int) bool {

@@ -84,16 +84,7 @@ func (r *Runner) openWorkspace(ctx context.Context, app, runtime, key, session s
 		}
 	}
 	owner := workspaceOwner{App: app, Runtime: runtime, Key: key}
-	scope := runtime
-	if key != "" || app != "" {
-		fields := []string{app, runtime}
-		if key != "" {
-			fields = append(fields, key)
-		}
-		data, _ := json.Marshal(fields)
-		scope = string(data)
-	}
-	w := &Workspace{Folder: uuid(), Session: session, bound: session, records: records, scope: digest(scope) + "\n"}
+	w := &Workspace{Folder: uuid(), Session: session, bound: session, records: records, scope: scopeOf(app, runtime, key)}
 	if session != "" {
 		raw, err := os.ReadFile(filepath.Join(records, digest(session))) // #nosec G304 -- private service records are addressed by validated UUIDs or hashes.
 		if err != nil || !strings.HasPrefix(string(raw), w.scope) {
@@ -161,6 +152,21 @@ func (w *Workspace) prepare(ctx context.Context, root string, owner workspaceOwn
 		return writeOnce(w.records, w.Folder+".json", data)
 	}
 	return nil
+}
+
+// scopeOf is the first line of the record of a session of app's runtime in its folder key (Bind): their digest, which
+// a session of another app, runtime or folder doesn't resume.
+func scopeOf(app, runtime, key string) string {
+	scope := runtime
+	if key != "" || app != "" {
+		fields := []string{app, runtime}
+		if key != "" {
+			fields = append(fields, key)
+		}
+		data, _ := json.Marshal(fields)
+		scope = string(data)
+	}
+	return digest(scope) + "\n"
 }
 
 // namedRecord is the record that names the folder of app's key.
