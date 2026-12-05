@@ -71,13 +71,16 @@ func TestBackendOutputBindsOnlyCompletedNativeSessions(t *testing.T) {
 		{"claude-code", claude, true}, {"codex", codex, true}, {"codex", strings.Split(codex, "\n")[0], false},
 		{"claude-code", strings.Replace(claude, fixtureID, "another-session", 1), false}, {"codex", "{}", false},
 		{"claude-code", strings.Replace(claude, "false", "true", 1), false}, {"codex", codex + "\n" + codex, false},
+		// Background work that ends after Claude Code's turn starts another, with a result of its own: the last answers.
+		{"claude-code", strings.Replace(claude, "answer", "started it", 1) + "\n" + `{"type":"user","session_id":"` + fixtureID + `"}` + "\n" + claude, true},
+		{"claude-code", claude + "\n" + strings.Replace(claude, "false", "true", 1), false},
 	} {
 		var events []Event
 		err := readTurn(strings.NewReader(tc.input), Turn{Runtime: tc.runtime, Session: fixtureID, Resume: true}, func(e Event) error { events = append(events, e); return nil })
 		if (err == nil) != tc.good {
 			t.Fatalf("%s: %v", tc.runtime, err)
 		}
-		if tc.good && (len(events) != 2 || events[0].Session != fixtureID || events[1].Text != "answer") {
+		if tc.good && (len(events) < 2 || events[0].Session != fixtureID || events[len(events)-1].Text != "answer") {
 			t.Fatal(events)
 		}
 	}

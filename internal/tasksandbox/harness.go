@@ -233,7 +233,9 @@ func readTurn(r io.Reader, t Turn, emit func(Event) error) error {
 		if len(scan.Bytes()) == 0 {
 			continue
 		}
-		if json.Unmarshal(scan.Bytes(), &msg) != nil || msg.Type == "" || limited.N == 0 || completed {
+		// Codex ends its turn with turn.completed. Claude Code prints a result for each turn it takes: where background
+		// work it started ends after its turn, it takes one more turn with the outcome, and the last result is the answer.
+		if json.Unmarshal(scan.Bytes(), &msg) != nil || msg.Type == "" || limited.N == 0 || (completed && t.Runtime == "codex") {
 			return errors.New("invalid response from the isolated runtime")
 		}
 		id := msg.Session
