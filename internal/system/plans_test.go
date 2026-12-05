@@ -103,6 +103,8 @@ func commands(p Plan) [][]string {
 			out = append(out, []string{"mkdir", step.MakeDir})
 		case step.Remove != "":
 			out = append(out, []string{"remove", step.Remove})
+		case step.Gone != nil:
+			out = append(out, append([]string{"gone"}, step.Gone...))
 		case step.Owner != nil:
 			out = append(out, []string{"token", step.Owner.Token.Full(), step.Owner.Hash.Full()})
 		case step.Folder != nil:

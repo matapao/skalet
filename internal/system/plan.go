@@ -6,6 +6,7 @@ import (
 	"io"
 	"io/fs"
 	"strings"
+	"time"
 )
 
 // password stands in a command for a random password, made once as a plan is applied and used by every step that
@@ -26,6 +27,10 @@ type Step struct {
 	MakeDir string
 	// Remove is a path the step removes, with everything in it.
 	Remove string
+	// Gone is a fixed program and its arguments that finds what must be gone before the next step, run as Command is
+	// until it fails, that is finds nothing, goneTries times at most (a service the system takes away a moment after
+	// saying it has).
+	Gone []string
 	// MayFail marks a step whose failure means there was nothing to do (a service that wasn't running).
 	MayFail bool
 	// Refused says how to take the step where the system refuses it to this program, as macOS may.
@@ -128,6 +133,8 @@ func Print(p Plan, out io.Writer) {
 			_, _ = fmt.Fprintf(out, "     make %s\n", step.MakeDir)
 		case step.Remove != "":
 			_, _ = fmt.Fprintf(out, "     remove %s\n", step.Remove)
+		case step.Gone != nil:
+			_, _ = fmt.Fprintf(out, "     wait until %s finds nothing, %s at most\n", shown(step.Gone), goneEvery*goneTries)
 		case step.Owner != nil:
 			_, _ = fmt.Fprintf(out, "     write a new random token to %s (0600), and its SHA-256 to %s (0600), each "+
 				"its owner's, from the folder above it as it is\n", step.Owner.Token.Full(), step.Owner.Hash.Full())
@@ -228,6 +235,8 @@ func take(step Step, host Host, secret func() (string, error)) error {
 		return host.MakeDir(step.MakeDir)
 	case step.Remove != "":
 		return host.Remove(step.Remove)
+	case step.Gone != nil:
+		return gone(step.Gone, host)
 	case step.Owner != nil:
 		return host.OwnerToken(*step.Owner)
 	case step.Folder != nil:
@@ -301,4 +310,27 @@ func said(output string) string {
 		lines = lines[len(lines)-saidLines:]
 	}
 	return ": " + strings.Join(lines, " / ")
+}
+
+// A Gone step's command is run every goneEvery, goneTries times at most: launchd takes a service it has booted out
+// away while its process ends, which takes it a second or two; ten seconds is more than it takes, and short to wait.
+const goneTries = 40
+
+var goneEvery = 250 * time.Millisecond // a test's own, shorter
+
+// gone runs command until it finds nothing, or says what it finds is still there.
+func gone(command []string, host Host) error {
+	for range goneTries {
+		if !finds(command, host) {
+			return nil
+		}
+		time.Sleep(goneEvery)
+	}
+	return fmt.Errorf("%s still finds it after %s", shown(command), goneEvery*goneTries)
+}
+
+// finds says whether command, which fails where it finds nothing, found something.
+func finds(command []string, host Host) bool {
+	_, err := host.Run(command)
+	return err == nil
 }

@@ -4,11 +4,13 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 // host stands in for the computer: it notes each action, and fails the commands it is told to.
@@ -305,5 +307,60 @@ func TestNewPasswordsMeetWindowsRule(t *testing.T) {
 	}
 	if len(seen) < 200 {
 		t.Error("a password came twice")
+	}
+}
+
+// lingering is a Mac whose launchd still finds the Skalet that ran, left more times, after its bootout.
+type lingering struct {
+	host
+	left, printed int
+	bootstrapped  bool
+}
+
+func (h *lingering) Run(command []string) (string, error) {
+	switch command[1] {
+	case "print":
+		h.printed++
+		if h.left > 0 {
+			h.left--
+			return "", nil
+		}
+		return "Could not find service", errors.New("exit status 113")
+	case "bootstrap":
+		h.bootstrapped = true
+	}
+	return h.host.Run(command)
+}
+
+// launchd takes a booted-out Skalet away a moment after bootout returns, and a bootstrap before then fails: install
+// waits for it between the two, and stops there, saying so, where launchd never lets it go.
+func TestMacInstallWaitsForLaunchdToLetTheSkaletThatRanGo(t *testing.T) {
+	defer func(every time.Duration) { goneEvery = every }(goneEvery)
+	goneEvery = time.Millisecond
+	p, err := InstallPlan(layout("darwin"), State{Executable: "/Users/me/skalet", UsedIDs: map[int]bool{450: true},
+		Person: me["darwin"]})
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := map[string]int{}
+	for i, c := range commands(p) {
+		at[strings.Join(c, " ")] = i
+	}
+	bootout, waits := at["/bin/launchctl bootout system/app.skalet.serve"], at["gone /bin/launchctl print system/app.skalet.serve"]
+	if waits <= bootout || waits >= at["/bin/launchctl bootstrap system /Library/LaunchDaemons/app.skalet.serve.plist"] {
+		t.Fatalf("no wait between the bootout and the bootstrap: %v", at)
+	}
+	var printed bytes.Buffer
+	Print(p, &printed)
+	if !strings.Contains(printed.String(), "wait until /bin/launchctl print system/app.skalet.serve finds nothing, 40ms at most") {
+		t.Errorf("the wait isn't shown:\n%s", printed.String())
+	}
+	h := &lingering{left: 2}
+	if err := Apply(p, h, io.Discard); err != nil || h.printed != 3 || !h.bootstrapped {
+		t.Fatalf("waited %d times, bootstrapped %v: %v", h.printed, h.bootstrapped, err)
+	}
+	h = &lingering{left: goneTries}
+	if err := Apply(p, h, io.Discard); err == nil || !strings.Contains(err.Error(), "still finds it") || h.bootstrapped {
+		t.Fatalf("a Skalet launchd never let go was bootstrapped over: %v", err)
 	}
 }

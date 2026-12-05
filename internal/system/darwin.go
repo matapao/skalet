@@ -92,6 +92,10 @@ func darwinInstall(l Layout, s State) (Plan, error) {
 		Data: MacPlist(l)}})
 	add(Step{What: "Stop Skalet if it runs, to start it with this program", MayFail: true,
 		Command: []string{macLaunchctl, "bootout", "system/" + macLabel}})
+	// launchd takes a booted-out service away after bootout returns: a bootstrap before then fails (5: Input/output
+	// error).
+	add(Step{What: "Wait until launchd has let the Skalet that ran go",
+		Gone: []string{macLaunchctl, "print", "system/" + macLabel}})
 	p.Steps = append(p.Steps, oldLogs(l)...)
 	add(Step{What: "Start Skalet now and at every boot",
 		Command: []string{macLaunchctl, "bootstrap", "system", l.Service}})
