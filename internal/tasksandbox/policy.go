@@ -15,8 +15,9 @@ import (
 )
 
 // A runtime's Seatbelt profile on macOS is made of parts, each a file in profiles/: seatbelt.sb, what any of its programs
-// needs to start; task.sb, a session's task folder and its turn's gateway; own.sb, the runtime's own folder and its
-// maker's servers, and callback.sb, a sign-in's page calling it back on this computer, for its errands (runner.go).
+// needs to start; task.sb, a session's task folder, the runtime's home beside it, its turn's temporary folder and
+// gateway, and Apple's developer tools; own.sb, the runtime's own folder and its maker's servers, and callback.sb, a
+// sign-in's page calling it back on this computer, for its errands (runner.go).
 var (
 	//go:embed profiles/seatbelt.sb
 	seatbelt string
@@ -42,6 +43,8 @@ func Backend() string {
 
 type launch struct {
 	task, program, control string
+	home                   string // the runtime's home, beside the task folder (home.go)
+	temp                   string // the turn's own temporary folder (home.go)
 	reads                  string // the folder a turn answering another reads, as its working folder (reading.go)
 	own                    string // the runtime's own folder, when it runs on its own sign-in, in its own sandbox
 	args                   []string
@@ -49,10 +52,12 @@ type launch struct {
 	port                   int      // This turn's authenticated gateway.
 }
 
+// environment is a turn's: the runtime's home as its HOME, never the task folder, whose files are the work's, and the
+// turn's temporary folder as its own.
 func (l launch) environment() []string {
-	env := []string{"HOME=" + l.task, "TMPDIR=" + l.task, "TMP=" + l.task, "TEMP=" + l.task}
+	env := []string{"HOME=" + l.home, "TMPDIR=" + l.temp, "TMP=" + l.temp, "TEMP=" + l.temp}
 	if runtime.GOOS == "windows" {
-		env = append(env, "USERPROFILE="+l.task, "LOCALAPPDATA="+l.task, "SystemRoot="+os.Getenv("SystemRoot"))
+		env = append(env, "USERPROFILE="+l.home, "LOCALAPPDATA="+l.home, "SystemRoot="+os.Getenv("SystemRoot"))
 	} else {
 		env = append(env, "PATH=/usr/bin:/bin")
 	}
@@ -61,15 +66,15 @@ func (l launch) environment() []string {
 
 func (l launch) macArgs() []string {
 	profile, reading, _ := l.reading()
-	args := append([]string{"-D", "TASK=" + l.task, "-D", "PROGRAM=" + l.program, "-D", "PACKAGE=" + packageOf(l.program),
-		"-D", "GATEWAY=localhost:" + strconv.Itoa(l.port)}, reading...)
+	args := append([]string{"-D", "TASK=" + l.task, "-D", "HOME=" + l.home, "-D", "TEMP=" + l.temp, "-D", "PROGRAM=" + l.program,
+		"-D", "PACKAGE=" + packageOf(l.program), "-D", "GATEWAY=localhost:" + strconv.Itoa(l.port)}, reading...)
 	args = append(args, "-p", profile, "--", l.program)
 	return append(args, l.args...)
 }
 
 func (l launch) command(ctx context.Context) (*exec.Cmd, error) {
-	if !filepath.IsAbs(l.task) || !filepath.IsAbs(l.program) || l.port < 1 || l.port > 65535 || (l.reads != "" && !filepath.IsAbs(l.reads)) ||
-		(l.own != "" && !filepath.IsAbs(l.own)) {
+	if !filepath.IsAbs(l.task) || !filepath.IsAbs(l.home) || !filepath.IsAbs(l.temp) || !filepath.IsAbs(l.program) || l.port < 1 ||
+		l.port > 65535 || (l.reads != "" && !filepath.IsAbs(l.reads)) || (l.own != "" && !filepath.IsAbs(l.own)) {
 		return nil, errors.New("invalid native task launch")
 	}
 	var program string

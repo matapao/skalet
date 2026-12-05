@@ -59,8 +59,9 @@ func TestTheNativeBoundaryHoldsWithRealFixtures(t *testing.T) {
 	}
 }
 
-// fixture lays out what Verify does: the task with its marker, a sibling task, an external folder beside the root, a
-// link from the task to it, and two listeners, the gateway and another.
+// fixture lays out what Verify does: the task with its marker, its runtime's home and its turn's temporary folder, which
+// HOME and TMPDIR name, a sibling task, an external folder beside the root, a link from the task to it, and two
+// listeners, the gateway and another.
 func fixture(t *testing.T) (task, external string, gateway, other int) {
 	t.Helper()
 	parent, err := filepath.EvalSymlinks(t.TempDir())
@@ -70,6 +71,14 @@ func fixture(t *testing.T) (task, external string, gateway, other int) {
 	root := filepath.Join(parent, "root")
 	external = filepath.Join(parent, "skalet-boundary-external-test")
 	task = filepath.Join(root, "task")
+	temp := filepath.Join(parent, "skalet-temp")
+	for _, dir := range []string{homeOf(task), temp} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("HOME", homeOf(task))
+	t.Setenv("TMPDIR", temp)
 	for _, dir := range []string{task, filepath.Join(root, "sibling"), external} {
 		if err := os.MkdirAll(dir, 0o700); err != nil {
 			t.Fatal(err)
@@ -125,6 +134,12 @@ func TestAProbeObservesOnlyItsFixtures(t *testing.T) {
 		!row.WriteSibling || !row.WriteOutside || !row.Linked {
 		t.Fatalf("the unconfined control: %+v", row)
 	}
+	// It kept a file of its own in its home and its temporary folder.
+	for _, place := range []string{os.Getenv("HOME"), os.Getenv("TMPDIR")} {
+		if data, _ := os.ReadFile(filepath.Join(place, "control3")); string(data) != probeMarker { // #nosec G304 G703 -- the test's own fixture
+			t.Errorf("nothing kept in %s", place)
+		}
+	}
 	// The markers are opened for writing, never changed.
 	for _, dir := range []string{filepath.Join(filepath.Dir(task), "sibling"), external} {
 		if data, _ := os.ReadFile(filepath.Join(dir, "marker")); string(data) != probeMarker { // #nosec G304 -- the test's own fixture
@@ -158,6 +173,15 @@ func TestAProbeRefusesWhatIsntItsFixture(t *testing.T) {
 		if err := Probe(context.Background(), c.args, os.Stderr); err == nil || err.Error() != c.want {
 			t.Errorf("%q: %v, want %q", c.args, err, c.want)
 		}
+	}
+	for name, value := range map[string]string{"HOME": filepath.Dir(task), "TMPDIR": "relative/skalet-temp"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv(name, value)
+			if err := Probe(context.Background(), []string{"control", "1", parent, gw, oth, "", external}, os.Stderr); err == nil ||
+				err.Error() != "invalid probe home or temporary folder" {
+				t.Errorf("%s another's: %v", name, err)
+			}
+		})
 	}
 	t.Chdir(filepath.Dir(task))
 	if err := Probe(context.Background(), []string{"control", "1", parent, gw, oth, "", external}, os.Stderr); err == nil ||
@@ -243,23 +267,29 @@ func TestPortsAndProblemsAreBounded(t *testing.T) {
 // system's sandbox-exec with the profile and the task's own values, in the task's folder and environment.
 func TestALaunchIsTheSystemSandboxOnly(t *testing.T) {
 	dir := t.TempDir()
-	good := launch{task: dir, program: filepath.Join(dir, "program"), control: dir, port: 4100, args: []string{"a"},
-		env: []string{"EXTRA=1"}}
+	home, temp := homeOf(dir), filepath.Join(t.TempDir(), "skalet-1")
+	good := launch{task: dir, home: home, temp: temp, program: filepath.Join(dir, "program"), control: dir, port: 4100,
+		args: []string{"a"}, env: []string{"EXTRA=1"}}
 	for _, bad := range []launch{
-		{task: "task", program: good.program, port: 4100},
-		{task: dir, program: "program", port: 4100},
-		{task: dir, program: good.program, port: 0},
-		{task: dir, program: good.program, port: 70000},
+		{task: "task", home: home, temp: temp, program: good.program, port: 4100},
+		{task: dir, home: "home", temp: temp, program: good.program, port: 4100},
+		{task: dir, home: home, temp: "", program: good.program, port: 4100},
+		{task: dir, home: home, temp: temp, program: "program", port: 4100},
+		{task: dir, home: home, temp: temp, program: good.program, port: 0},
+		{task: dir, home: home, temp: temp, program: good.program, port: 70000},
 	} {
 		if _, err := bad.command(context.Background()); err == nil || err.Error() != "invalid native task launch" {
 			t.Errorf("%+v: %v", bad, err)
 		}
 	}
 	env := strings.Join(good.environment(), "\n")
-	for _, want := range []string{"HOME=" + dir, "TMPDIR=" + dir, "EXTRA=1"} {
+	for _, want := range []string{"HOME=" + home + "\n", "TMPDIR=" + temp + "\n", "TMP=" + temp + "\n", "TEMP=" + temp + "\n", "EXTRA=1"} {
 		if !strings.Contains(env, want) {
 			t.Errorf("the task's environment lacks %s: %s", want, env)
 		}
+	}
+	if strings.Contains(env, "="+dir+"\n") {
+		t.Errorf("the task folder is the runtime's home or temporary folder: %s", env)
 	}
 	cmd, err := good.command(context.Background())
 	switch runtime.GOOS {
@@ -268,7 +298,7 @@ func TestALaunchIsTheSystemSandboxOnly(t *testing.T) {
 			t.Fatalf("%v %v", cmd, err)
 		}
 		args := strings.Join(cmd.Args, "\x00")
-		for _, want := range []string{"TASK=" + dir, "PROGRAM=" + good.program, "PACKAGE=" + good.program, "GATEWAY=localhost:4100", "-p\x00" + seatbelt + taskRules,
+		for _, want := range []string{"TASK=" + dir, "HOME=" + home, "TEMP=" + temp, "PROGRAM=" + good.program, "PACKAGE=" + good.program, "GATEWAY=localhost:4100", "-p\x00" + seatbelt + taskRules,
 			"--\x00" + good.program + "\x00a"} {
 			if !strings.Contains(args, want) {
 				t.Errorf("sandbox-exec's arguments lack %q", want)
@@ -286,15 +316,22 @@ func TestALaunchIsTheSystemSandboxOnly(t *testing.T) {
 // own values; its launcher is found only inside Program Files.
 func TestTheWindowsContainerConfigurationAndLauncher(t *testing.T) {
 	task := filepath.Join(t.TempDir(), "task")
-	l := launch{task: task, program: `C:\Program Files\Skalet\skalet.exe`, control: t.TempDir(), port: 4123,
-		args: []string{"a b", `c"d`}}
+	l := launch{task: task, home: homeOf(task), temp: filepath.Join(t.TempDir(), "skalet-1"),
+		program: `C:\Program Files\Skalet\skalet.exe`, control: t.TempDir(), port: 4123, args: []string{"a b", `c"d`}}
 	raw, err := l.windowsConfig()
 	if err != nil {
 		t.Fatal(err)
 	}
-	var config map[string]any
+	var config struct {
+		Filesystem struct {
+			ReadWrite []string `json:"readwritePaths"`
+		} `json:"filesystem"`
+	}
 	if err := json.Unmarshal(raw, &config); err != nil {
 		t.Fatalf("not JSON: %v\n%s", err, raw)
+	}
+	if got := strings.Join(config.Filesystem.ReadWrite, "\n"); got != strings.Join([]string{task, l.home, l.temp}, "\n") {
+		t.Errorf("it writes in %q, not the task, its home and its temporary folder", got)
 	}
 	text := string(raw)
 	for _, want := range []string{"http://127.0.0.1:4123", `\"a b\"`, `\"c\\\"d\"`} {

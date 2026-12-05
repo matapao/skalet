@@ -9,7 +9,7 @@
     "timeout": {{ .Timeout }}
   },
   "filesystem": {
-    "readwritePaths": [{{ json .Task }}],
+    "readwritePaths": [{{ json .Task }}, {{ json .Home }}, {{ json .Temp }}],
     "readonlyPaths": [{{ json .Program }}],
     "deniedPaths": [{{ json .TaskParent }}, {{ json .Control }}]
   },

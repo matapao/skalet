@@ -12,12 +12,14 @@ import (
 	"time"
 )
 
-// Folders is the folder that holds apps' folders, as it is now: for a page to show, as nothing finds a folder by it.
+// Folders is the folder that holds apps' folders, each with its runtime's home beside it (homeOf), as it is now: for a
+// page to show, as nothing finds a folder by it.
 func (r *Runner) Folders() string { return filepath.Join(r.home, "tasks") }
 
 // PageWritable says whether an app's page may write name, a relative path, in one of its folders: nothing hidden,
-// where runtimes keep their state and find their settings (.config, .claude, .codex, .agents, .mcp.json), which a page
-// would otherwise set for the runtimes its turns start.
+// where runtimes find settings for the folder they work in (.claude, .codex, .agents, .mcp.json), which a page would
+// otherwise set for the runtimes its turns start. Their state, and their home's settings, are beside the folder, in
+// the runtime's home, which no page reaches.
 func PageWritable(name string) bool {
 	for part := range strings.SplitSeq(name, "/") {
 		if strings.HasPrefix(part, ".") {
@@ -46,7 +48,8 @@ func Linked(root *os.Root, name string) bool {
 
 // OpenFolder opens an app's named folder, for its files to be reached: found only by the records the runner
 // wrote when a turn made it (OpenWorkspace with that key), never made here, and only when the folder's own record names
-// the same app and folder. The caller closes the root, and goes through it, so nothing outside the folder is reached.
+// the same app and folder. The caller closes the root, and goes through it, so nothing outside the folder is reached,
+// the runtime's home beside it included.
 func (r *Runner) OpenFolder(app, key string) (*os.Root, error) {
 	if app == "" || !sessionID.MatchString(key) {
 		return nil, ErrUnknownSession
@@ -92,13 +95,14 @@ const folderStopWait = 5 * time.Second
 // sessionRecord is the name of a session's record: its id's digest (Bind).
 var sessionRecord = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// RemoveFolder removes an app's named folder outright, with all the runner keeps for it: its files, what the runtimes
-// keep in their own folders (own, by runtime) of its sessions on their own sign-in (ownSessions), the records of its
-// sessions, which no turn resumes after, and the record of its name, which a later turn or page makes anew. Nothing is
-// followed out of it: the folder goes through a root at the runner's folders, a link in it as a link, and what a
-// runtime keeps through a root at its own folder. A turn ending there is waited for (folderStopWait); one whose request
-// still goes, or a runtime another service runs there, refuses it (ErrWorkspaceBusy). A name the app has no folder by
-// is ErrUnknownSession. What fails part way leaves the name and its sessions' records, and removing it again goes on.
+// RemoveFolder removes an app's named folder outright, with all the runner keeps for it: its files, the runtime's home
+// beside it, what the runtimes keep in their own folders (own, by runtime) of its sessions on their own sign-in
+// (ownSessions), the records of its sessions, which no turn resumes after, and the record of its name, which a later
+// turn or page makes anew. Nothing is followed out of it: the folder and its home go through a root at the runner's
+// folders, a link in them as a link, and what a runtime keeps through a root at its own folder. A turn ending there is
+// waited for (folderStopWait); one whose request still goes, or a runtime another service runs there, refuses it
+// (ErrWorkspaceBusy). A name the app has no folder by is ErrUnknownSession. What fails part way leaves the name and its
+// sessions' records, and removing it again goes on.
 func (r *Runner) RemoveFolder(ctx context.Context, app, key string, own map[string]string) error {
 	if app == "" || !sessionID.MatchString(key) {
 		return ErrUnknownSession
@@ -141,7 +145,7 @@ func (r *Runner) RemoveFolder(ctx context.Context, app, key string, own map[stri
 	if err != nil {
 		return err
 	}
-	err = tasks.RemoveAll(folder)
+	err = errors.Join(tasks.RemoveAll(folder), tasks.RemoveAll(homeOf(folder)))
 	_ = tasks.Close()
 	if err != nil {
 		return err

@@ -23,17 +23,28 @@ func TestASessionOnItsOwnSignInRunsInTheRuntimesOwnSandbox(t *testing.T) {
 			return strings.Contains(strings.Join(l.args, "\n"), `default_permissions = "task"`) &&
 				!strings.Contains(strings.Join(l.args, "\n"), "sandbox_mode")
 		}
-		// Its file tools run outside its sandbox: its own rules keep them in the task, where Skalet's sandbox doesn't.
+		// Its file tools run outside its sandbox: its own rules keep them in the task and the runtime's home, where
+		// Skalet's sandbox doesn't; its shell writes those and the turn's temporary folder, and not the home's state.
 		var settings struct {
-			Sandbox     struct{ Enabled bool }
-			Permissions struct{ BlockReadsOutsideWorkingDirectories, BlockWritesOutsideWorkingDirectories bool }
+			Sandbox struct {
+				Enabled    bool
+				Filesystem struct{ AllowWrite, DenyWrite []string }
+			}
+			Permissions struct {
+				BlockReadsOutsideWorkingDirectories, BlockWritesOutsideWorkingDirectories bool
+				AdditionalDirectories                                                     []string
+			}
 		}
 		at := slices.Index(l.args, "--settings")
 		return at > 0 && json.Unmarshal([]byte(l.args[at+1]), &settings) == nil && settings.Sandbox.Enabled &&
-			settings.Permissions.BlockReadsOutsideWorkingDirectories && settings.Permissions.BlockWritesOutsideWorkingDirectories
+			settings.Permissions.BlockReadsOutsideWorkingDirectories && settings.Permissions.BlockWritesOutsideWorkingDirectories &&
+			slices.Equal(settings.Permissions.AdditionalDirectories, []string{l.home}) &&
+			slices.Equal(settings.Sandbox.Filesystem.AllowWrite, []string{l.task, l.home, l.temp}) &&
+			slices.Equal(settings.Sandbox.Filesystem.DenyWrite, []string{filepath.Join(l.home, ".config")})
 	}
 	for _, c := range []struct{ runtime, variable string }{{"claude-code", "CLAUDE_CONFIG_DIR"}, {"codex", "CODEX_HOME"}} {
-		l := launch{program: "/test/program", task: t.TempDir(), port: 12345}
+		task := t.TempDir()
+		l := launch{program: "/test/program", task: task, home: homeOf(task), temp: t.TempDir(), port: 12345}
 		if err := l.configure(Turn{Runtime: c.runtime, Session: fixtureID}, Model{Own: own}, token); err != nil {
 			t.Fatal(err)
 		}
@@ -49,7 +60,7 @@ func TestASessionOnItsOwnSignInRunsInTheRuntimesOwnSandbox(t *testing.T) {
 		if cmd.Path != l.program || !slices.Equal(cmd.Args[1:], l.args) || cmd.Dir != l.task {
 			t.Errorf("%s on its own sign-in starts %q in %s", c.runtime, cmd.Args, cmd.Dir)
 		}
-		endpoint := launch{program: "/test/program", task: l.task, port: 12345}
+		endpoint := launch{program: "/test/program", task: l.task, home: l.home, temp: l.temp, port: 12345}
 		if err := endpoint.configure(Turn{Runtime: c.runtime, Session: fixtureID}, Model{Name: "model"}, token); err != nil {
 			t.Fatal(err)
 		}
@@ -64,7 +75,7 @@ func TestASessionOnItsOwnSignInRunsInTheRuntimesOwnSandbox(t *testing.T) {
 			t.Errorf("%s on an endpoint's model, its profile: %q", c.runtime, mac)
 		}
 	}
-	relative := launch{program: "/test/program", task: t.TempDir(), port: 12345, own: "runtimes/codex"}
+	relative := launch{program: "/test/program", task: t.TempDir(), home: "/home", temp: "/temp", port: 12345, own: "runtimes/codex"}
 	if _, err := relative.command(t.Context()); err == nil {
 		t.Error("a session launched with a relative own folder")
 	}
@@ -107,8 +118,8 @@ func TestARuntimesOwnFolderIsPrivate(t *testing.T) {
 			t.Errorf("%+v: %v", model, err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(r.home, "tasks", standInTask, ".config")); err == nil {
-		t.Error("a turn refused its model and still prepared its task")
+	if _, err := os.Stat(homeOf(filepath.Join(r.home, "tasks", standInTask))); err == nil {
+		t.Error("a turn refused its model and still prepared its runtime's home")
 	}
 }
 

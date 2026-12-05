@@ -13,9 +13,24 @@
     },
     "filesystem": {
       "denyRead": ["/"],
-      "allowRead": ["~/", "/System/Library", "/usr/lib", "/usr/bin", "/bin", "/dev/null", "/dev/urandom", "/dev/random"],
-      "allowWrite": ["~/"],
-      "denyWrite": ["~/.config"]
+      "allowRead": [
+        "{{.Task}}",
+        "{{.Home}}",
+        "{{.Temp}}",
+        "/System/Library",
+        "/usr/lib",
+        "/usr/bin",
+        "/bin",
+        "/dev/null",
+        "/dev/urandom",
+        "/dev/random",
+        "/private/var/select",
+        "/private/var/db/xcode_select_link",
+        "/Library/Developer/CommandLineTools",
+        "/Applications/Xcode*.app/Contents/Developer"
+      ],
+      "allowWrite": ["{{.Task}}", "{{.Home}}", "{{.Temp}}"],
+      "denyWrite": ["{{.Home}}/.config"]
     },
     "credentials": {
       "envVars": [
@@ -25,6 +40,7 @@
     }
   },
   "permissions": {
+    "additionalDirectories": ["{{.Home}}"],
     "blockReadsOutsideWorkingDirectories": true,
     "blockWritesOutsideWorkingDirectories": true
   }

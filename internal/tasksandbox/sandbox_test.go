@@ -42,7 +42,8 @@ func TestVerificationRequiresEveryGenerationAndAnEffectiveControl(t *testing.T) 
 func TestLauncherUsesOnlyTheTaskAndPrivateListener(t *testing.T) {
 	t.Setenv("CREDENTIAL_IN_SERVICE", "service-secret-fixture")
 	for _, runtime := range []string{"claude-code", "codex"} {
-		l := launch{program: "/test/program", task: t.TempDir(), port: 12345}
+		task := t.TempDir()
+		l := launch{program: "/test/program", task: task, home: homeOf(task), temp: t.TempDir(), port: 12345}
 		const token = "temporary-local-token-for-this-turn"
 		turn := Turn{Runtime: runtime, Session: fixtureID, Prompt: "unaltered user input"}
 		if err := l.configure(turn, Model{Name: "model"}, token); err != nil {
@@ -51,10 +52,14 @@ func TestLauncherUsesOnlyTheTaskAndPrivateListener(t *testing.T) {
 		args, env := strings.Join(l.macArgs(), "\n"), strings.Join(l.environment(), "\n")
 		if !strings.Contains(args, "localhost:12345") || !strings.Contains(env, "SKALET_TASK_GATEWAY=http://127.0.0.1:12345") || !slices.Contains(l.macArgs(), seatbelt+taskRules) ||
 			strings.Contains(args, token) || strings.Contains(args, turn.Prompt) || strings.Contains(env, "service-secret-fixture") ||
-			!strings.Contains(env, "SKALET_TASK_TOKEN="+token) || !strings.Contains(env, filepath.Join(l.task, ".config")) {
+			!strings.Contains(env, "SKALET_TASK_TOKEN="+token) || !strings.Contains(env, filepath.Join(l.home, ".config")) ||
+			strings.Contains(env, filepath.Join(l.task, ".config")) {
 			t.Fatal("incorrect task arguments, gateway or environment")
 		}
-		offline := launch{task: l.task, program: l.program}
+		if runtime == "claude-code" && !slices.Contains(l.environment(), "CLAUDE_CODE_TMPDIR="+l.temp) {
+			t.Fatal("Claude Code's temporary files aren't the turn's")
+		}
+		offline := launch{task: l.task, home: l.home, temp: l.temp, program: l.program}
 		if _, err := offline.command(t.Context()); err == nil {
 			t.Fatal("task launched without its gateway binding")
 		}

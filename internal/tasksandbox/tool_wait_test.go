@@ -42,9 +42,10 @@ func TestWindowsContainerEndsATurnWhenTheRunnerDoes(t *testing.T) {
 	}
 }
 
-// On its own sign-in, neither runtime's tools write where the runtimes keep their state in the task (.config/claude,
-// .config/codex): an agent can't rewrite its sessions or what its runtime reads at the next start. On an endpoint's
-// model, Skalet's sandbox holds the runtime and its tools alike, so only Claude Code's own rules keep its file tools out.
+// On its own sign-in, neither runtime's tools write where the runtimes keep their state in the runtime's home
+// (.config/claude, .config/codex): an agent can't rewrite its sessions or what its runtime reads at the next start. On an
+// endpoint's model, Skalet's sandbox holds the runtime and its tools alike, so only Claude Code's own rules keep its file
+// tools out, by its home, ~.
 func TestAgentsToolsLeaveTheRuntimesStateAlone(t *testing.T) {
 	var settings struct {
 		Permissions struct{ Deny []string } `json:"permissions"`
@@ -58,12 +59,12 @@ func TestAgentsToolsLeaveTheRuntimesStateAlone(t *testing.T) {
 	if json.Unmarshal([]byte(claudeSettings), &settings) != nil || json.Unmarshal([]byte(claudeOwn), &own) != nil {
 		t.Fatal("Claude Code's settings don't read")
 	}
-	if !slices.Contains(sandbox.Filesystem.DenyWrite, "~/.config") || !slices.Contains(settings.Permissions.Deny, "Edit(~/.config/**)") ||
+	if !slices.Equal(sandbox.Filesystem.DenyWrite, []string{"{{.Home}}/.config"}) || !slices.Contains(settings.Permissions.Deny, "Edit(~/.config/**)") ||
 		!slices.Contains(settings.Permissions.Deny, "Write(~/.config/**)") {
 		t.Fatal("Claude Code's tools may write its state", settings, sandbox)
 	}
 	for _, folder := range []string{"codex", "claude"} {
-		if !strings.Contains(codexOwn, `"**/.config/`+folder+`/**" = "deny"`) || !strings.Contains(codexReading, `"**/.config/`+folder+`/**" = "deny"`) {
+		if !strings.Contains(codexOwn, `"{{.Home}}/.config/`+folder+`" = "deny"`) || !strings.Contains(codexReading, `"{{.Home}}/.config/`+folder+`" = "deny"`) {
 			t.Fatal("Codex's tools may write", folder)
 		}
 	}

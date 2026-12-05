@@ -17,8 +17,10 @@ import (
 
 // A runtime's settings for a session: those every session has, and those of its kind. On an endpoint's model, Skalet's
 // sandbox holds the runtime and all it does, with the runtime's own sandbox off (claude-settings.json,
-// codex-endpoint.toml); on its own sign-in, the runtime's own sandbox holds its shell, set to the task folder, and its own
-// rules its file tools (claude-own.json, codex-own.toml), and Skalet's sandbox doesn't hold it (policy.go).
+// codex-endpoint.toml); on its own sign-in, the runtime's own sandbox holds its shell, set to the task folder, the
+// runtime's home and the turn's temporary folder, and its own rules its file tools (claude-own.json, codex-own.toml), and
+// Skalet's sandbox doesn't hold it (policy.go). A profile names a turn's own places by {{.Task}}, {{.Home}} and
+// {{.Temp}}, and its gateway's port by {{.Port}}, which the launch binds (bind).
 //
 //go:embed profiles/claude-settings.json
 var claudeSettings string
@@ -51,20 +53,20 @@ var codexArguments string
 const claudeInstructions = "app-instructions.md"
 
 // instructions is where Claude Code reads an app's instructions for the turn. On an endpoint's model it runs in
-// Skalet's sandbox, which follows no link out of the task, and reads them from its own folder in the task. On its own
-// sign-in it runs outside, and reads them from the turn's control folder, which no agent reaches: a process an
-// earlier turn left in the task could swap a file there for a link to anything the service may read.
+// Skalet's sandbox, which follows no link out of the task and the home, and reads them from its own folder in the home.
+// On its own sign-in it runs outside, and reads them from the turn's control folder, which no agent reaches: a process
+// an earlier turn left in the home could swap a file there for a link to anything the service may read.
 func (l launch) instructions() string {
 	if l.own != "" {
 		return filepath.Join(l.control, claudeInstructions)
 	}
-	return filepath.Join(l.task, ".config", "claude", claudeInstructions)
+	return filepath.Join(l.home, ".config", "claude", claudeInstructions)
 }
 
 // writeInstructions writes an app's instructions where Claude Code reads them: its documented flag for a file keeps
-// them off the command line, which every local account can read. In the task, the file is written through the task's
+// them off the command line, which every local account can read. In the home, the file is written through the home's
 // handle, as a previous turn can make links there, and a turn without instructions takes the last turn's away.
-func (l launch) writeInstructions(workspace *os.Root, instructions []string) error {
+func (l launch) writeInstructions(home *os.Root, instructions []string) error {
 	data := []byte(strings.Join(instructions, "\n\n"))
 	if l.own != "" {
 		if len(instructions) == 0 {
@@ -74,18 +76,18 @@ func (l launch) writeInstructions(workspace *os.Root, instructions []string) err
 	}
 	name := filepath.Join(".config", "claude", claudeInstructions)
 	if len(instructions) == 0 {
-		if err := workspace.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		if err := home.Remove(name); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
 		return nil
 	}
-	return workspace.WriteFile(name, data, 0600)
+	return home.WriteFile(name, data, 0600)
 }
 
 // input is what a turn gives its runtime on standard input, never its command line, where every process of the same
 // user could read it: the prompt, with the links to its files on a session's first turn (told), and for Codex an
 // app's instructions ahead of it, as it has no file form for them (model_instructions_file would replace its own).
-// Claude Code reads its instructions from a file in the task.
+// Claude Code reads its instructions from a file (instructions).
 func input(t Turn, task string) string {
 	if t.Runtime == "codex" && len(t.Instructions) > 0 {
 		return strings.Join(t.Instructions, "\n\n") + "\n\n" + told(t, task)
@@ -105,13 +107,14 @@ func (l *launch) configure(t Turn, m Model, token string) error {
 	base := "http://127.0.0.1:" + port
 	l.env = []string{"SKALET_TASK_TOKEN=" + token, "SKALET_TASK_GATEWAY=" + base}
 	l.own = m.Own
-	state := filepath.Join(l.task, ".config")
+	state := filepath.Join(l.home, ".config")
 	if t.Effort != "" && !slices.Contains([]string{"low", "medium", "high", "xhigh", "max", "minimal"}, t.Effort) {
 		return errors.New("invalid runtime effort")
 	}
 	if t.Runtime == "claude-code" {
-		// Its own temporary files go in the task, where it may write, rather than the system's temporary folder.
-		l.env = append(l.env, "CLAUDE_CODE_TMPDIR="+l.task, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1")
+		// Its own temporary files, and its commands', go in the turn's, rather than in a folder under /tmp that every
+		// turn would share (tempPathMax).
+		l.env = append(l.env, "CLAUDE_CODE_TMPDIR="+l.temp, "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1", "DISABLE_AUTOUPDATER=1")
 		if m.Own != "" {
 			l.env = append(l.env, "CLAUDE_CONFIG_DIR="+m.Own)
 		} else {
@@ -153,8 +156,8 @@ func (l *launch) configure(t Turn, m Model, token string) error {
 	} else {
 		l.env = append(l.env, "CODEX_HOME="+filepath.Join(state, "codex"))
 	}
-	// Each checked-in line is one complete native TOML assignment. The only interpolation is a numeric localhost port.
-	for line := range strings.SplitSeq(strings.ReplaceAll(config, "{{.Port}}", port), "\n") {
+	// Each checked-in line is one complete native TOML assignment, with the launch's values bound in its strings.
+	for line := range strings.SplitSeq(l.bind(config), "\n") {
 		line = strings.TrimSpace(line)
 		if line != "" && !strings.HasPrefix(line, "#") {
 			l.args = append(l.args, "--config", line)
@@ -182,6 +185,17 @@ func (l *launch) configure(t Turn, m Model, token string) error {
 	return nil
 }
 
+// bind puts the launch's own values in a profile: its gateway's port, and its task folder, home and temporary folder,
+// each as a JSON string's content, which is a TOML string's too.
+func (l launch) bind(profile string) string {
+	quoted := func(s string) string {
+		data, _ := json.Marshal(s)
+		return string(data[1 : len(data)-1])
+	}
+	return strings.NewReplacer("{{.Port}}", strconv.Itoa(l.port), "{{.Task}}", quoted(l.task), "{{.Home}}", quoted(l.home),
+		"{{.Temp}}", quoted(l.temp)).Replace(profile)
+}
+
 // claudeConfig is Claude Code's settings for the session: claude-settings.json, with claude-own.json's over them on its
 // own sign-in, each section setting by setting, and set to read for a reading session (readingClaude).
 func (l *launch) claudeConfig() (string, error) {
@@ -194,7 +208,7 @@ func (l *launch) claudeConfig() (string, error) {
 	}
 	if l.own != "" {
 		var own map[string]any
-		if err := json.Unmarshal([]byte(claudeOwn), &own); err != nil {
+		if err := json.Unmarshal([]byte(l.bind(claudeOwn)), &own); err != nil {
 			return "", err
 		}
 		for name, value := range own {

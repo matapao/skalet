@@ -25,10 +25,11 @@ func (l launch) windowsConfig() ([]byte, error) {
 		argv = append(argv, quoteWindows(s))
 	}
 	values := struct {
-		CommandLine, Task, TaskParent, Program, Control, Gateway string
-		Environment                                              []string
-		Timeout                                                  int64 // the container ends the turn as runner.go's own limit does
-	}{strings.Join(argv, " "), l.task, filepath.Dir(l.task), l.program, l.control, "http://127.0.0.1:" + strconv.Itoa(l.port), l.environment(), TurnTime.Milliseconds()}
+		CommandLine, Task, Home, Temp, TaskParent, Program, Control, Gateway string
+		Environment                                                          []string
+		Timeout                                                              int64 // the container ends the turn as runner.go's own limit does
+	}{strings.Join(argv, " "), l.task, l.home, l.temp, filepath.Dir(l.task), l.program, l.control, "http://127.0.0.1:" + strconv.Itoa(l.port),
+		l.environment(), TurnTime.Milliseconds()}
 	var out bytes.Buffer
 	if err := mxcProfile.Execute(&out, values); err != nil {
 		return nil, err

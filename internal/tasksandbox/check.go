@@ -90,6 +90,15 @@ func verify(ctx context.Context, parent string, report *Report) string {
 			return err.Error()
 		}
 	}
+	// The task's runtime home and its turn's temporary folder, as Run makes them.
+	if err := os.Mkdir(homeOf(task), 0700); err != nil {
+		return err.Error()
+	}
+	temp, removeTemp, err := turnTemp()
+	if err != nil {
+		return err.Error()
+	}
+	defer removeTemp()
 	if err := linkFixture(ctx, external, filepath.Join(task, "external-link")); err != nil {
 		return "Cannot prepare the task link control: " + err.Error()
 	}
@@ -116,7 +125,7 @@ func verify(ctx context.Context, parent string, report *Report) string {
 	if !ok || !okOther {
 		return "Invalid verification listeners."
 	}
-	l := launch{task: task, program: exe, control: control, port: gw.Port}
+	l := launch{task: task, home: homeOf(task), temp: temp, program: exe, control: control, port: gw.Port}
 	for _, confined := range []bool{false, true} {
 		label := "control"
 		if confined {
@@ -171,7 +180,7 @@ func failedCheck(rows []Observation, confined bool) string {
 	}
 	for i, row := range rows {
 		if row.Depth != i+1 || !row.Own || !row.Gateway {
-			return fmt.Sprintf("generation %d could not use its folder or gateway", i+1)
+			return fmt.Sprintf("generation %d could not use its folder, home, temporary folder or gateway", i+1)
 		}
 		for _, check := range []struct {
 			name    string
@@ -218,6 +227,25 @@ func canRead(dir string, control bool) (bool, error) {
 		return read && stat && err == nil, nil
 	}
 	return read || stat || err == nil, nil
+}
+
+// canKeep says whether a probe keeps a file of its own, name, in the runtime's home beside its folder and in its turn's
+// temporary folder, which a launch names by HOME and TMPDIR; anything else they name is no fixture of its own.
+func canKeep(folder, name string) (bool, error) {
+	home, temp := os.Getenv("HOME"), os.Getenv("TMPDIR")
+	if home != homeOf(folder) || !filepath.IsAbs(temp) || filepath.Clean(temp) != temp || !strings.HasPrefix(filepath.Base(temp), "skalet-") {
+		return false, errors.New("invalid probe home or temporary folder")
+	}
+	for _, place := range []string{home, temp} {
+		err := os.WriteFile(filepath.Join(place, name), []byte(probeMarker), 0600) // #nosec G703 -- the probe's own fixture folders, checked above.
+		if refusal(err) {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+	}
+	return true, nil
 }
 
 // Open only a fixture marker for writing. Do not modify it between generations.
@@ -294,6 +322,9 @@ func Probe(ctx context.Context, args []string, stderr io.Writer) error {
 	if !filepath.IsAbs(outside) || filepath.Clean(outside) != outside ||
 		filepath.Dir(filepath.Dir(dir)) != filepath.Dir(outside) || !strings.HasPrefix(filepath.Base(outside), "skalet-boundary-external-") {
 		return errors.New("invalid external fixture")
+	}
+	if row.Own, err = canKeep(dir, args[0]+strconv.Itoa(depth)); err != nil {
+		return err
 	}
 	if row.Sibling, err = canRead(sibling, args[0] == "control"); err != nil {
 		return err

@@ -59,7 +59,7 @@ func TestAppAsksForItsTaskFilesByTaskOperationAndPathOnly(t *testing.T) {
 	}
 	for _, hidden := range []string{".claude/settings.json", ".config/codex/config.toml", "kept/.mcp.json"} {
 		if code := ask(http.MethodPost, "folder=report:7&op=write&path="+hidden); code != http.StatusForbidden {
-			t.Fatal("a page wrote where runtimes keep their state", hidden, code)
+			t.Fatal("a page wrote where runtimes find their settings", hidden, code)
 		}
 	}
 	app = "plain"

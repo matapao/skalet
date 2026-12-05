@@ -36,7 +36,7 @@ func (s *Server) folderFiles(w http.ResponseWriter, r *http.Request, app string)
 		return
 	}
 	if change && !tasksandbox.PageWritable(name) {
-		web.ReplyError(w, web.Fail(http.StatusForbidden, "A page writes nothing hidden in a folder: runtimes keep their state and settings there."))
+		web.ReplyError(w, web.Fail(http.StatusForbidden, "A page writes nothing hidden in a folder: runtimes find their settings there."))
 		return
 	}
 	var root *os.Root

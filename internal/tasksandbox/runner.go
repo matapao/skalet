@@ -224,15 +224,29 @@ func (r *Runner) Run(ctx context.Context, t Turn, candidate string, m Model, tok
 	if err := CheckFiles(workspace, t.Files); err != nil {
 		return err
 	}
+	home, err := runtimeHome(ctx, task)
+	if err != nil {
+		return err
+	}
+	kept, err := os.OpenRoot(home)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = kept.Close() }()
 	state := "codex"
 	if t.Runtime == "claude-code" {
 		state = "claude"
 	}
-	// A previous turn can create links inside its own task. The trusted service may
-	// create cache directories only through a traversal-resistant handle to that task.
-	if err := workspace.MkdirAll(filepath.Join(".config", state), 0700); err != nil {
+	// A previous turn can create links inside the runtime's home. The trusted service may
+	// create cache directories only through a traversal-resistant handle to that home.
+	if err := kept.MkdirAll(filepath.Join(".config", state), 0700); err != nil {
 		return err
 	}
+	temp, removeTemp, err := turnTemp()
+	if err != nil {
+		return err
+	}
+	defer removeTemp()
 	control, err := os.MkdirTemp(filepath.Join(r.home, ".skalet-task-records"), "launch-")
 	if err != nil {
 		return err
@@ -240,9 +254,9 @@ func (r *Runner) Run(ctx context.Context, t Turn, candidate string, m Model, tok
 	defer func() { _ = os.RemoveAll(control) }()
 	ctx, cancel := context.WithTimeout(ctx, TurnTime)
 	defer cancel()
-	l := launch{program: program, task: task, control: control, port: port, reads: reads, own: m.Own}
+	l := launch{program: program, task: task, home: home, temp: temp, control: control, port: port, reads: reads, own: m.Own}
 	if t.Runtime == "claude-code" {
-		if err := l.writeInstructions(workspace, t.Instructions); err != nil {
+		if err := l.writeInstructions(kept, t.Instructions); err != nil {
 			return err
 		}
 	}

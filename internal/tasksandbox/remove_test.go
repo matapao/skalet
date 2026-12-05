@@ -38,10 +38,10 @@ func bindSession(t *testing.T, r *Runner, app, key, id string) string {
 	return w.Folder
 }
 
-// An app removes one of its named folders outright: its files, its runtimes' state there and the records of its
-// sessions go, a link in it goes as a link, and nothing the runner keeps names it after. Its sessions resume nowhere,
-// and the name makes a new, empty folder. Another app's folder by the same name, the app's other folders and their
-// sessions, and what a link led to, all stay.
+// An app removes one of its named folders outright: its files, the runtime's home beside it with its runtimes' state,
+// and the records of its sessions go, a link in them goes as a link, and nothing the runner keeps names it after. Its
+// sessions resume nowhere, and the name makes a new, empty folder. Another app's folder by the same name, the app's
+// other folders, their homes and their sessions, and what a link led to, all stay.
 func TestAnAppRemovesItsNamedFolderAndAllKeptForIt(t *testing.T) {
 	home, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {
@@ -56,9 +56,11 @@ func TestAnAppRemovesItsNamedFolderAndAllKeptForIt(t *testing.T) {
 	task := filepath.Join(home, "tasks", folder)
 	writeFile(t, task, "out.md", "# Result")
 	writeFile(t, task, "kept/mail.pdf", "%PDF")
-	writeFile(t, task, ".config/codex/sessions/rollout.jsonl", "{}")
+	writeFile(t, homeOf(task), ".config/codex/sessions/rollout.jsonl", "{}")
+	writeFile(t, homeOf(filepath.Join(home, "tasks", kept)), ".config/codex/sessions/rollout.jsonl", "{}")
 	writeFile(t, home, "outside/secret", "not the app's")
-	for link, target := range map[string]string{"escape": "../../outside/secret", "kept/away": filepath.Join(home, "outside")} {
+	for link, target := range map[string]string{"escape": "../../outside/secret", "kept/away": filepath.Join(home, "outside"),
+		filepath.Join("..", folder+".home", "away"): filepath.Join(home, "outside")} {
 		if err := os.Symlink(target, filepath.Join(task, link)); err != nil {
 			t.Fatal(err)
 		}
@@ -75,8 +77,13 @@ func TestAnAppRemovesItsNamedFolderAndAllKeptForIt(t *testing.T) {
 	if err := r.RemoveFolder(t.Context(), "notes", "report:7", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := os.Lstat(task); !errors.Is(err, os.ErrNotExist) {
-		t.Fatal("the folder stayed", err)
+	for _, gone := range []string{task, homeOf(task)} {
+		if _, err := os.Lstat(gone); !errors.Is(err, os.ErrNotExist) {
+			t.Fatal("the folder or its home stayed", err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(homeOf(filepath.Join(home, "tasks", kept)), ".config")); err != nil {
+		t.Fatal("the app's other folder lost its runtime's home", err)
 	}
 	if data, err := os.ReadFile(filepath.Join(home, "outside", "secret")); err != nil || string(data) != "not the app's" { // #nosec G304 -- the test's own file
 		t.Fatal("removing the folder followed a link out of it", err)

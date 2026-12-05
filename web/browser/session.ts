@@ -127,7 +127,7 @@ type FolderOperation = 'list' | 'read' | 'write' | 'mkdir';
 /**
  * A named folder (`folder` as its turns name it: one no turn has used is not found to read, and a write or mkdir makes
  * it, for files its first turn finds), below it only: a listing's `{name, directory}[]`, a file's bytes, 8 MiB at
- * most, or 204 for a write, which puts `body` in its place whole, or a mkdir, each in a folder that is there. A page writes nothing hidden: runtimes keep their state and settings there.
+ * most, or 204 for a write, which puts `body` in its place whole, or a mkdir, each in a folder that is there. A page writes nothing hidden: runtimes find their settings there.
  * Rejects with Skalet's reason when it refused, or found nothing.
  */
 type FolderFiles = (folder: string, op: FolderOperation, path: string, body?: BodyInit, signal?: AbortSignal) => Promise<Response>;

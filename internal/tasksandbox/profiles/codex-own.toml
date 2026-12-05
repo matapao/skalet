@@ -1,6 +1,8 @@
-# A session on Codex's own sign-in runs in Codex's own sandbox, set to the task folder: its tools read and write there
-# and reach no network, and no runtime's state is in their reach (policy.go says why Skalet's sandbox doesn't hold it).
+# A session on Codex's own sign-in runs in Codex's own sandbox, set to the task folder: its tools read and write there,
+# in the runtime's home beside it and in the turn's temporary folder, read and run Apple's developer tools (task.sb says
+# which), and reach no network. No runtime's state is in their reach: Codex keeps its own in its own folder, and the
+# sessions on an endpoint's model are in the home's .config (policy.go says why Skalet's sandbox doesn't hold it).
 default_permissions = "task"
-permissions.task.filesystem = { ":minimal" = "read", ":workspace_roots" = { "." = "write", "**/.codex" = "deny", "**/.codex/**" = "deny", "**/.agents" = "deny", "**/.agents/**" = "deny", "**/.claude" = "deny", "**/.claude/**" = "deny", "**/.mcp.json" = "deny", "**/.config/codex" = "deny", "**/.config/codex/**" = "deny", "**/.config/claude" = "deny", "**/.config/claude/**" = "deny" } }
+permissions.task.filesystem = { ":minimal" = "read", ":tmpdir" = "write", "{{.Home}}" = "write", "{{.Home}}/.config/codex" = "deny", "{{.Home}}/.config/claude" = "deny", "/private/var/select" = "read", "/Library/Developer/CommandLineTools" = "read", "/Applications/Xcode.app/Contents/Developer" = "read", ":workspace_roots" = { "." = "write", "**/.codex" = "deny", "**/.codex/**" = "deny", "**/.agents" = "deny", "**/.agents/**" = "deny", "**/.claude" = "deny", "**/.claude/**" = "deny", "**/.mcp.json" = "deny" } }
 permissions.task.network.enabled = false
 windows.sandbox = "mxc"

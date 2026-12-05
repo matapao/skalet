@@ -32,6 +32,14 @@ func TestFolderFilesAreTheAppsOwnNamedFoldersOnly(t *testing.T) {
 	if err := os.Symlink(secret, filepath.Join(folder, "escape")); err != nil {
 		t.Fatal(err)
 	}
+	// The runtime's home beside the folder, with its state.
+	kept, err := runtimeHome(t.Context(), folder)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(kept, "state"), []byte("the runtime's"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	w.Close()
 
 	root, err := r.OpenFolder("notes", "report:7")
@@ -45,8 +53,10 @@ func TestFolderFilesAreTheAppsOwnNamedFoldersOnly(t *testing.T) {
 	if _, err := root.ReadFile("escape"); err == nil {
 		t.Fatal("a link out of the task's folder was followed")
 	}
-	if _, err := root.ReadFile("../secret"); err == nil {
-		t.Fatal("a path out of the task's folder was followed")
+	for _, out := range []string{"../secret", "../" + filepath.Base(kept) + "/state"} {
+		if _, err := root.ReadFile(out); err == nil {
+			t.Fatal("a path out of the task's folder was followed:", out)
+		}
 	}
 	for _, other := range [][2]string{{"other", "report:7"}, {"notes", "report:8"}, {"notes", "../report:7"}, {"", "report:7"}} {
 		if root, err := r.OpenFolder(other[0], other[1]); !errors.Is(err, ErrUnknownSession) {

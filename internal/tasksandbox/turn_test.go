@@ -47,11 +47,11 @@ func TestATurnsInputIsBounded(t *testing.T) {
 func TestInstructionsGoThroughEachRuntimesOwnSetting(t *testing.T) {
 	task := t.TempDir()
 	instructions := []string{"First.", `Second, "quoted".`}
-	claude := launch{task: task, port: 4100}
+	claude := launch{task: task, home: homeOf(task), port: 4100}
 	if err := claude.configure(Turn{Runtime: "claude-code", Session: "s", Instructions: instructions}, Model{Name: "opus"}, "token"); err != nil {
 		t.Fatal(err)
 	}
-	file := filepath.Join(task, ".config", "claude", claudeInstructions)
+	file := filepath.Join(homeOf(task), ".config", "claude", claudeInstructions)
 	at := slices.Index(claude.args, "--append-system-prompt-file")
 	if at < 0 || at+1 >= len(claude.args) || claude.args[at+1] != file || slices.Contains(claude.args, "--append-system-prompt") {
 		t.Fatalf("Claude Code's arguments: %q", claude.args)
@@ -103,9 +103,9 @@ func TestInstructionsGoThroughEachRuntimesOwnSetting(t *testing.T) {
 	}
 }
 
-// Run writes Claude Code's instructions into the task's own folder for the turn, and takes them away for a turn
-// without; input over its limits starts nothing.
-func TestRunWritesClaudeCodesInstructionsInTheTask(t *testing.T) {
+// Run writes Claude Code's instructions into its own folder in the runtime's home for the turn, and takes them away for
+// a turn without; input over its limits starts nothing.
+func TestRunWritesClaudeCodesInstructionsInItsHome(t *testing.T) {
 	r, program := standIn(t)
 	home := r.home
 	turn := Turn{Runtime: "claude-code", Folder: standInTask, Session: "session-1", Prompt: "Work.", Instructions: []string{"One.", "Two."}}
@@ -114,8 +114,8 @@ func TestRunWritesClaudeCodesInstructionsInTheTask(t *testing.T) {
 		return r.Run(t.Context(), turn, program, Model{Name: "opus"}, token, 4100, func(Event) error { return nil })
 	}
 	_ = run(turn) // the stand-in can't complete the turn; what it was given is what's checked
-	file := filepath.Join(home, "tasks", standInTask, ".config", "claude", claudeInstructions)
-	data, err := os.ReadFile(file) // #nosec G304 -- the test's own task folder
+	file := filepath.Join(homeOf(filepath.Join(home, "tasks", standInTask)), ".config", "claude", claudeInstructions)
+	data, err := os.ReadFile(file) // #nosec G304 -- the test's own runtime home
 	if err != nil || string(data) != "One.\n\nTwo." {
 		t.Fatalf("%q %v", data, err)
 	}

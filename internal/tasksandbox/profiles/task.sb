@@ -1,4 +1,12 @@
-; A session on an endpoint's model: its task folder, and its turn's gateway, the one address it reaches.
+; A session on an endpoint's model: its task folder, the runtime's home beside it, its turn's own temporary folder, and
+; its turn's gateway, the one address it reaches.
 (allow network-outbound (remote ip (param "GATEWAY")))
-(allow file-read* file-write* file-map-executable (subpath (param "TASK")))
-(allow file-read-metadata (path-ancestors (param "TASK")))
+(allow file-read* file-write* file-map-executable (subpath (param "TASK")) (subpath (param "HOME")) (subpath (param "TEMP")))
+(allow file-read-metadata (path-ancestors (param "TASK")) (path-ancestors (param "HOME")) (path-ancestors (param "TEMP")))
+; Apple's developer tools, read and run, never written: /usr/bin's stubs (python3, git, clang) read the system's link to
+; the tools it selected, and run them from the Command Line Tools or an Xcode in Applications. The system keeps its
+; selections in /private/var/select (/bin/sh's too), and an older macOS the developer tools' in /private/var/db.
+(allow file-read* (subpath "/private/var/select") (literal "/private/var/db/xcode_select_link"))
+(allow file-read* file-map-executable (subpath "/Library/Developer/CommandLineTools")
+    (regex #"^/Applications/Xcode[^/]*\.app/Contents/Developer(/|$)"))
+(allow file-read-metadata (literal "/Library/Developer") (regex #"^/Applications(/Xcode[^/]*\.app(/Contents)?)?$"))

@@ -260,6 +260,7 @@ func (w *Workspace) Close() {
 	}
 	if w.unboundDir != "" && w.bound == "" {
 		_ = os.RemoveAll(w.unboundDir)
+		_ = os.RemoveAll(homeOf(w.unboundDir))
 		_ = os.Remove(filepath.Join(w.records, w.Folder+".json"))
 	}
 	_ = w.lock.Close()
