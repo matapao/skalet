@@ -61,7 +61,26 @@ func (l launch) environment() []string {
 	} else {
 		env = append(env, "PATH=/usr/bin:/bin")
 	}
+	if dir := developerDir(); dir != "" {
+		env = append(env, "DEVELOPER_DIR="+dir)
+	}
 	return append(env, l.env...)
+}
+
+// commandLineTools are Apple's developer tools apart from Xcode. Where they are installed, a turn's tools use them
+// (DEVELOPER_DIR), whichever the system selected: /usr/bin's stubs (python3, git, clang) run them in the sandbox, while
+// through an Xcode they ask xcodebuild, which needs far more of the system than a turn is given (task.sb).
+const commandLineTools = "/Library/Developer/CommandLineTools"
+
+// developerDir is the developer tools a turn's tools use, or none where the system's choice stands.
+func developerDir() string {
+	if runtime.GOOS != "darwin" {
+		return ""
+	}
+	if info, err := os.Stat(commandLineTools); err == nil && info.IsDir() {
+		return commandLineTools
+	}
+	return ""
 }
 
 func (l launch) macArgs() []string {

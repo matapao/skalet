@@ -258,7 +258,7 @@ echo x 2>/dev/null > /Library/Developer/CommandLineTools/written && echo wrote-t
 	want := []string{"wrote-temp", "wrote-home"}
 	// Each developer tool this Mac has: where it is, and what runs it.
 	for _, tool := range []struct{ path, run, says string }{
-		{"/Library/Developer/CommandLineTools/usr/bin/python3", "DEVELOPER_DIR=/Library/Developer/CommandLineTools /usr/bin/python3", "python"},
+		{"/Library/Developer/CommandLineTools/usr/bin/python3", "/usr/bin/python3", "python"}, // the turn's DEVELOPER_DIR
 		{"/Applications/Xcode.app/Contents/Developer/usr/bin/python3", "/Applications/Xcode.app/Contents/Developer/usr/bin/python3", "xcode-python"},
 	} {
 		if _, err := os.Stat(tool.path); err == nil {
@@ -278,6 +278,22 @@ echo x 2>/dev/null > /Library/Developer/CommandLineTools/written && echo wrote-t
 	for _, marker := range []string{filepath.Join(other.temp, "marker"), filepath.Join(other.home, "marker")} {
 		if data, _ := os.ReadFile(marker); string(data) != probeMarker { // #nosec G304 -- the test's own fixture
 			t.Error("another turn's file changed:", marker)
+		}
+	}
+}
+
+// Where the Command Line Tools are, a turn's tools use them, each runtime's commands too: Codex gives its commands the
+// core of its environment alone, so it sets them there.
+func TestATurnsToolsUseTheCommandLineTools(t *testing.T) {
+	tools := developerDir() != ""
+	for _, id := range []string{"claude-code", "codex"} {
+		l := launch{program: "/test/program", task: t.TempDir(), home: t.TempDir(), temp: t.TempDir(), port: 12345}
+		if err := l.configure(Turn{Runtime: id, Session: fixtureID, Prompt: "p"}, Model{Name: "m"}, "token"); err != nil {
+			t.Fatal(err)
+		}
+		set := slices.Contains(l.args, "shell_environment_policy.set.DEVELOPER_DIR="+strconv.Quote(commandLineTools))
+		if slices.Contains(l.environment(), "DEVELOPER_DIR="+commandLineTools) != tools || set != (tools && id == "codex") {
+			t.Fatal(id, l.environment(), l.args)
 		}
 	}
 }

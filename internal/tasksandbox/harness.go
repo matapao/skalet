@@ -166,6 +166,10 @@ func (l *launch) configure(t Turn, m Model, token string) error {
 	if t.Effort != "" {
 		l.args = append(l.args, "--config", "model_reasoning_effort="+strconv.Quote(t.Effort))
 	}
+	if dir := developerDir(); dir != "" {
+		// Codex's commands get the core of its environment alone (codex.toml): the developer tools they use, set.
+		l.args = append(l.args, "--config", "shell_environment_policy.set.DEVELOPER_DIR="+strconv.Quote(dir))
+	}
 	var args []string
 	if err := json.Unmarshal([]byte(codexArguments), &args); err != nil {
 		return err
