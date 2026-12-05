@@ -85,10 +85,10 @@ func TestInstructionsGoThroughEachRuntimesOwnSetting(t *testing.T) {
 			t.Fatalf("Codex's instructions are on its command line: %q", codex.args)
 		}
 	}
-	if got := input(Turn{Runtime: "codex", Prompt: "Do it.", Instructions: instructions}); got != "First.\n\nSecond, \"quoted\".\n\nDo it." {
+	if got := input(Turn{Runtime: "codex", Prompt: "Do it.", Instructions: instructions}, task); got != "First.\n\nSecond, \"quoted\".\n\nDo it." {
 		t.Fatalf("Codex's input: %q", got)
 	}
-	if got := input(Turn{Runtime: "claude-code", Prompt: "Do it.", Instructions: instructions}); got != "Do it." {
+	if got := input(Turn{Runtime: "claude-code", Prompt: "Do it.", Instructions: instructions}, task); got != "Do it." {
 		t.Fatalf("Claude Code's input carries its instructions: %q", got)
 	}
 	for _, runtime := range []string{"claude-code", "codex"} {

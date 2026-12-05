@@ -62,6 +62,34 @@ func (s *Server) folderFiles(w http.ResponseWriter, r *http.Request, app string)
 	resource.ServeChange(w, root, op, name, r.Body)
 }
 
+// turnFiles checks the files an app's page gives its turn (schemas/assistant-turn): each a regular file in the turn's
+// named folder, by a path below it that goes through no link, as folderFiles reaches it. Skalet's own turns, and a
+// turn with no named folder, have none.
+func (s *Server) turnFiles(app, folder string, files []tasksandbox.File) error {
+	switch {
+	case app == "":
+		return web.Fail(http.StatusBadRequest, "Skalet's own turns take no files: what you ask goes to the runtime as it is.")
+	case folder == "" || folder == "none":
+		return web.Fail(http.StatusBadRequest, "A turn's files are in its named folder: name the turn's folder.")
+	case s.taskRunner == nil:
+		return web.Fail(http.StatusServiceUnavailable, taskIsolationRequired)
+	}
+	root, err := s.taskRunner.OpenFolder(app, folder)
+	if err != nil {
+		return web.Fail(http.StatusNotFound, "This app has no folder by that name.")
+	}
+	defer func() { _ = root.Close() }()
+	return givenFiles(root, files)
+}
+
+// givenFiles refuses files a turn can't be given from the folder root holds, saying which and why.
+func givenFiles(root *os.Root, files []tasksandbox.File) error {
+	if err := tasksandbox.CheckFiles(root, files); err != nil {
+		return web.Fail(http.StatusBadRequest, "A turn is given files of its folder only: "+err.Error()+".")
+	}
+	return nil
+}
+
 // removeFolder removes one of an app's named folders outright, at its page's request: DELETE
 // /.skalet/host/session?folder=NAME (schemas/folder-remove), answered 204. All Skalet keeps for it goes with it: its
 // files, its sessions, which no turn resumes after, with what the runtimes keep of those on their own sign-in in their

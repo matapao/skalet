@@ -142,12 +142,15 @@ type engineTurn struct {
 	// Folder is the app's name for where the turn works: its sessions resume there, and its held calls and grants are
 	// keyed by it. none is a turn with no folder of its own: a new scratch folder, removed after, no tools, no resuming.
 	Folder string `json:"folder,omitempty"`
+	// Files are files of the turn's named folder its app's page gives it, told on a session's first turn (turnFiles).
+	Files []tasksandbox.File `json:"files,omitempty"`
 }
 
-// turnBodyBytes is a turn request's whole body: its prompt and an app's instructions at their limits
-// (tasksandbox.MaxPromptBytes and MaxInstructionsBytes), every byte escaped as JSON may write it (\u0000 is six), and
-// room for its other fields.
-const turnBodyBytes = 6*(tasksandbox.MaxPromptBytes+tasksandbox.MaxInstructionsBytes) + turnFunctionsBytes + toolgraph.MaxBytes + 8<<10
+// turnBodyBytes is a turn request's whole body: its prompt, an app's instructions and its files at their limits
+// (tasksandbox.MaxPromptBytes, MaxInstructionsBytes and the files'), every byte escaped as JSON may write it (\u0000 is
+// six), and room for its other fields.
+const turnBodyBytes = 6*(tasksandbox.MaxPromptBytes+tasksandbox.MaxInstructionsBytes) + turnFunctionsBytes + toolgraph.MaxBytes +
+	6*tasksandbox.MaxFiles*(tasksandbox.MaxFilePathBytes+tasksandbox.MaxFileNameBytes+tasksandbox.MaxFileTypeBytes) + 8<<10
 
 func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string) {
 	data, err := web.ReadJSON(r, turnBodyBytes)
@@ -189,6 +192,12 @@ func (s *Server) sessionTurn(w http.ResponseWriter, r *http.Request, app string)
 	if problem := s.taskRuntimeProblem(); problem != "" {
 		web.ReplyError(w, web.Fail(http.StatusServiceUnavailable, problem))
 		return
+	}
+	if len(body.Files) > 0 {
+		if err := s.turnFiles(app, body.Folder, body.Files); err != nil {
+			web.ReplyError(w, err)
+			return
+		}
 	}
 	turn := newTurn()
 	body.Turn = turn

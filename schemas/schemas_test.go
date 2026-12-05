@@ -61,6 +61,16 @@ func TestExamples(t *testing.T) {
 		{"folder-remove", `{"folder":"../report:7"}`, false},
 		{"folder-remove", `{"folder":"report:7","path":"."}`, false},
 		{"folder-remove", `{"folder":null}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","folder":"bills","files":[{"path":"kept/Bill (May).pdf","name":"Bill [May]","type":"application/pdf"},{"path":"scan.png","type":"image/png"},{"path":"a","type":""}]}`, true},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"bill.pdf","type":"application/vnd.openxmlformats-officedocument.wordprocessingml.document"}]}`, true},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"name":"bill.pdf"}]}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"bill.pdf","type":"pdf"}]}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"bill.pdf","type":"text/plain; charset=utf-8"}]}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"bill.pdf","name":"Bill\n[x](file:///etc/hosts)"}]}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"bill\u0085.pdf"}]}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"bill.pdf","url":"https://example.invalid"}]}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"` + strings.Repeat("p", 1025) + `"}]}`, false},
+		{"assistant-turn", `{"runtime":"codex","prompt":"Pay it.","files":[{"path":"a","name":"` + strings.Repeat("n", 256) + `"}]}`, false},
 	}
 	for _, c := range cases {
 		_, err := Parse(c.schema, []byte(c.value))

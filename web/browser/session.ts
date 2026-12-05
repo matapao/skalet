@@ -42,6 +42,16 @@ type SessionRequest = {
    */
   folder?: string;
   /**
+   * Files of the turn's named `folder` (put there with `folderFiles`) the turn is given, at most 32: each a regular
+   * file reached through no link, by its `path` below the folder as `folderFiles` names one (1,024 bytes at most),
+   * shown by its `name` (255 bytes at most, its path's last part when none), of its MIME `type` (255 bytes at most, no
+   * parameters). On a session's first turn the runtime gets the prompt, a blank line, then each file as a Markdown
+   * link to it, `[name](file:///…)`, a line each, and Codex each picture (`image/png`, `image/jpeg`, `image/gif`,
+   * `image/webp`) as an image too. A resumed turn is told none. A file the turn can't be given, or no named folder,
+   * refuses the turn.
+   */
+  files?: readonly TurnFile[];
+  /**
    * Every event of the turn's stream but its function calls, as it comes: `turn` (`{turn, unavailable?}`, its id and
    * the tools left out of it), `text`, `ask` (a node an
    * agent asked: `{id, node, state: 'started' | 'text' | 'done', from?, arguments?, text?, ok?, error?}`, `from` the
@@ -84,6 +94,8 @@ type GraphNode = {
    */
   input?: Record<string, unknown>;
 };
+/** A file of the turn's folder: its path below the folder, the name it is shown by, and its MIME type. */
+type TurnFile = { path: string; name?: string; type?: string };
 type TurnFunction = {
   name: string;
   description: string;

@@ -144,7 +144,8 @@ func (s *Server) runEngineTurn(ctx context.Context, t engineTurn, token string, 
 	}
 	defer work.Close()
 	s.owner.working(access, work.Folder)
-	task := tasksandbox.Turn{Runtime: t.Runtime, Prompt: t.Prompt, Instructions: t.Instructions, Session: work.Session, Folder: work.Folder, Effort: t.Effort, Resume: t.Session != ""}
+	task := tasksandbox.Turn{Runtime: t.Runtime, Prompt: t.Prompt, Instructions: t.Instructions, Session: work.Session, Folder: work.Folder, Effort: t.Effort,
+		Resume: t.Session != "", Files: t.Files}
 	text := ""
 	err = s.runIsolated(ctx, t.Turn, token, access, task, program, &work.Own, func(e tasksandbox.Event) error {
 		switch e.Type {

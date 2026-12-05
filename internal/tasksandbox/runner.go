@@ -173,6 +173,8 @@ type Turn struct {
 	Instructions []string `json:"instructions,omitempty"`
 	// Reads is the task folder of the turn this one answers: its working folder, read-only (reading.go).
 	Reads string `json:"reads,omitempty"`
+	// Files are files of the task an app's page gives the turn, told on a session's first turn (turn_files.go).
+	Files []File `json:"files,omitempty"`
 }
 
 type Event struct {
@@ -219,6 +221,9 @@ func (r *Runner) Run(ctx context.Context, t Turn, candidate string, m Model, tok
 		return err
 	}
 	defer func() { _ = workspace.Close() }()
+	if err := CheckFiles(workspace, t.Files); err != nil {
+		return err
+	}
 	state := "codex"
 	if t.Runtime == "claude-code" {
 		state = "claude"
@@ -248,7 +253,7 @@ func (r *Runner) Run(ctx context.Context, t Turn, candidate string, m Model, tok
 	if err != nil {
 		return err
 	}
-	cmd.Stdin = strings.NewReader(input(t))
+	cmd.Stdin = strings.NewReader(input(t, task))
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return err

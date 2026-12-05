@@ -83,13 +83,14 @@ func (l launch) writeInstructions(workspace *os.Root, instructions []string) err
 }
 
 // input is what a turn gives its runtime on standard input, never its command line, where every process of the same
-// user could read it: the prompt, and for Codex an app's instructions ahead of it, as it has no file form for them
-// (model_instructions_file would replace its own). Claude Code reads its instructions from a file in the task.
-func input(t Turn) string {
+// user could read it: the prompt, with the links to its files on a session's first turn (told), and for Codex an
+// app's instructions ahead of it, as it has no file form for them (model_instructions_file would replace its own).
+// Claude Code reads its instructions from a file in the task.
+func input(t Turn, task string) string {
 	if t.Runtime == "codex" && len(t.Instructions) > 0 {
-		return strings.Join(t.Instructions, "\n\n") + "\n\n" + t.Prompt
+		return strings.Join(t.Instructions, "\n\n") + "\n\n" + told(t, task)
 	}
-	return t.Prompt
+	return told(t, task)
 }
 
 // Model is what a turn's runtime runs on: a model of an endpoint the owner added, through the turn's gateway, or the
@@ -172,6 +173,10 @@ func (l *launch) configure(t Turn, m Model, token string) error {
 	}
 	if t.Resume {
 		l.args = append(l.args, "resume", t.Session)
+	}
+	for _, picture := range pictures(t, l.task) {
+		// Its value attached: one apart would take the "-" after it as another picture, not the prompt on stdin.
+		l.args = append(l.args, "--image="+picture)
 	}
 	l.args = append(l.args, "-")
 	return nil

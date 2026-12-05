@@ -192,6 +192,37 @@ test('a page hears its turn’s session before the turn ends, and sends its own 
   assert.deepEqual(heardEvents.slice(0, 3), ['session:0b5c', 'ask:started<r1', 'tool:gw___mail__send<r2']);
 });
 
+test('a page gives its turn files of its named folder as they are, and hears why Skalet refused one', async (t) => {
+  const files = [
+    { path: 'kept/mail from the bank.pdf', name: 'Mail from the bank.pdf', type: 'application/pdf' },
+    { path: 'scans/receipt.png', type: 'image/png' },
+  ];
+  const sent: unknown[] = [];
+  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+    assert.equal(url, '/.skalet/host/session');
+    assert.equal(init.method, 'POST');
+    const body = JSON.parse(String(init.body)) as { files: unknown };
+    sent.push(body);
+    if (JSON.stringify(body.files).includes('..')) {
+      return Response.json(
+        { error: 'A turn is given files of its folder only: "../secret.pdf" isn\'t a clean path below the turn\'s folder.' },
+        { status: 400 },
+      );
+    }
+    return new Response('event: done\ndata: {"ok":true,"text":"Paid"}\n\n', { headers: { 'content-type': 'text/event-stream' } });
+  });
+  const result = await runSession({ runtime: 'codex', prompt: 'Pay the bill.', folder: 'bills', files });
+  assert.equal(result.text, 'Paid');
+  await assert.rejects(
+    runSession({ runtime: 'claude-code', prompt: 'Pay it.', folder: 'bills', files: [{ path: '../secret.pdf' }] }),
+    /clean path below the turn's folder/,
+  );
+  assert.deepEqual(sent, [
+    { runtime: 'codex', prompt: 'Pay the bill.', folder: 'bills', files },
+    { runtime: 'claude-code', prompt: 'Pay it.', folder: 'bills', files: [{ path: '../secret.pdf' }] },
+  ]);
+});
+
 test('the page holds, lists, decides and settles its held calls, and learns its listeners', async (t) => {
   const sent: { url: string; body?: unknown }[] = [];
   const call = { id: 'AAAAAAAAAAAAAAAAAAAAAAAAAA', status: 'pending' };
