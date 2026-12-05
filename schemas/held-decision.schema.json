@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://skalet.app/schemas/held-decision.json",
-  "title": "The person's answer to a held call, from the app's page (POST /.skalet/host/held/decision): approved, it goes once, as sent when given",
+  "title": "The person's answer to a held call, from the app's page (POST /.skalet/host/held/decision): approved, it goes once, as sent when given, and the reply comes at once, with the call sending",
   "type": "object",
   "properties": {
     "id": { "type": "string", "pattern": "^[A-Z2-7]{26}$" },

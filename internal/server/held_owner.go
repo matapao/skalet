@@ -18,7 +18,8 @@ func (s *Server) heldOwnerRoutes() {
 	s.Launcher.Handle("POST /api/connectors/{id}/rules", s.connectionRule)
 }
 
-// ownerDecision is the owner's answer to a call their rule held: approved, it goes once, as it was asked for.
+// ownerDecision is the owner's answer to a call their rule held: approved, it goes once, as it was asked for, and the
+// reply comes at once, with the call sending.
 func (s *Server) ownerDecision(w http.ResponseWriter, r *http.Request) {
 	var b struct {
 		ID      string
@@ -32,10 +33,7 @@ func (s *Server) ownerDecision(w http.ResponseWriter, r *http.Request) {
 		web.ReplyError(w, web.Fail(http.StatusBadRequest, "The owner approves a call as it was asked for."))
 		return
 	}
-	c, send, err := s.Held.Decide(b.ID, b.Approve, nil, time.Now())
-	if err == nil && send {
-		c = s.releaseHeld(r.Context(), c)
-	}
+	c, err := s.decideHeld(r.Context(), b.ID, b.Approve, nil)
 	s.replyHeld(w, c, err)
 }
 

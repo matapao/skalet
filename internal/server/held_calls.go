@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"skalet.app/skalet/internal/apps"
@@ -15,8 +16,8 @@ import (
 	"skalet.app/skalet/internal/web"
 )
 
-// heldSendTime bounds an approved call's send. The person's request may end first: the send goes on, and what came of
-// it is still recorded. It is the gateway transport's own minute, and a minute more for an app's Door to pass the reply.
+// heldSendTime bounds an approved call's send, which goes apart from the request that approved it: the gateway
+// transport's own minute, and a minute more for an app's Door to pass the reply.
 const heldSendTime = 2 * time.Minute
 
 // heldBody bounds a request that carries a call's arguments: the gateway's limit on them (held.MaxArguments), escaped
@@ -144,10 +145,47 @@ func heldResult(c held.Call, err error) map[string]any {
 		"structuredContent": map[string]any{"held": map[string]any{"id": c.ID, "status": c.Status}}}
 }
 
-// releaseHeld sends an approved call, once, and records what came of it. A record that cannot be written leaves the
-// attempt on disk, which the next start reads as uncertain.
-func (s *Server) releaseHeld(ctx context.Context, c held.Call) held.Call {
-	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), heldSendTime)
+// errStopping refuses an approval while Skalet stops: the call waits for the person, pending, until Skalet is back.
+var errStopping = errors.New("skalet is stopping")
+
+// heldSends are the approved calls on their way, each sent apart from the request that approved it.
+type heldSends struct {
+	mu       sync.Mutex
+	stopping bool
+	going    sync.WaitGroup
+}
+
+// stop refuses approvals from now on and waits for the sends on their way: the gateway's Close cut them, and each
+// records what came of it before Skalet lets its data folder go.
+func (h *heldSends) stop() {
+	h.mu.Lock()
+	h.stopping = true
+	h.mu.Unlock()
+	h.going.Wait()
+}
+
+// decideHeld records the person's answer to call id. An approval that sends starts the send apart from ctx's request,
+// and the call comes back sending, at once: nobody waits for the connector, and a page that closes or reloads cuts
+// nothing. Only the answer that moved the call from pending sends (held.Store.Decide).
+func (s *Server) decideHeld(ctx context.Context, id string, approve bool, sent json.RawMessage) (held.Call, error) {
+	s.heldSends.mu.Lock()
+	defer s.heldSends.mu.Unlock()
+	if approve && s.heldSends.stopping {
+		return held.Call{}, errStopping
+	}
+	c, send, err := s.Held.Decide(id, approve, sent, time.Now())
+	if err == nil && send {
+		going := context.WithoutCancel(ctx)
+		s.heldSends.going.Go(func() { s.releaseHeld(going, c) })
+	}
+	return c, err
+}
+
+// releaseHeld sends an approved call, once, within heldSendTime, and records what came of it: a turn waiting for the
+// call hears it there, and a page reads it in the calls. A record that cannot be written leaves the attempt on disk,
+// which the next start reads as uncertain.
+func (s *Server) releaseHeld(ctx context.Context, c held.Call) {
+	ctx, cancel := context.WithTimeout(ctx, heldSendTime)
 	defer cancel()
 	outcome, result := held.Refused, json.RawMessage(nil)
 	app := c.App
@@ -169,8 +207,7 @@ func (s *Server) releaseHeld(ctx context.Context, c held.Call) held.Call {
 			outcome = held.Unknown
 		}
 	}
-	done, _ := s.Held.Delivered(c.ID, c.Attempt, outcome, result, time.Now())
-	return done
+	_, _ = s.Held.Delivered(c.ID, c.Attempt, outcome, result, time.Now())
 }
 
 // heldRoutes are an app page's held calls, on its own listener (browserAPI): the front proved the owner and chose the
@@ -220,10 +257,7 @@ func (s *Server) heldRoutes(mux *http.ServeMux, a *apps.App) {
 			web.Reply(w, http.StatusConflict, map[string]any{"error": "The owner's rule for this tool now asks first: the owner decides it in Skalet.", "call": c.Shown()})
 			return
 		}
-		c, send, err := s.Held.Decide(b.ID, b.Approve, b.Sent, time.Now())
-		if err == nil && send {
-			c = s.releaseHeld(r.Context(), c)
-		}
+		c, err := s.decideHeld(r.Context(), b.ID, b.Approve, b.Sent)
 		s.replyHeld(w, c, err)
 	})
 	mux.HandleFunc("POST /.skalet/host/held/settle", func(w http.ResponseWriter, r *http.Request) {
@@ -279,6 +313,8 @@ func (s *Server) replyHeld(w http.ResponseWriter, c held.Call, err error) {
 		web.ReplyError(w, web.Fail(http.StatusBadRequest, "Invalid held call."))
 	case errors.Is(err, gateway.ErrUnavailable):
 		web.ReplyError(w, web.Fail(http.StatusConflict, "This connector tool is unavailable."))
+	case errors.Is(err, errStopping):
+		web.ReplyError(w, web.Fail(http.StatusServiceUnavailable, "Skalet is stopping: the call waits for the person until it is back."))
 	default:
 		web.ReplyError(w, web.Fail(http.StatusInternalServerError, "The held call could not be recorded."))
 	}

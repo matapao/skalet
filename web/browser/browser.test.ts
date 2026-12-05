@@ -202,12 +202,12 @@ test('the page holds, lists, decides and settles its held calls, and learns its 
     if (!init.method) return Response.json({ calls: [call] });
     assert.equal(new Headers(init.headers).get('content-type'), 'application/json');
     if (url.endsWith('/settle')) return Response.json({ error: 'nothing about this call is uncertain', call }, { status: 409 });
-    return Response.json({ call: { ...call, status: url.endsWith('/decision') ? 'sent' : 'pending' } });
+    return Response.json({ call: { ...call, status: url.endsWith('/decision') ? 'sending' : 'pending' } });
   });
   assert.deepEqual(await listeners(), { main: 'http://127.0.0.1:4110' });
   assert.equal((await held.hold({ tool: 'gw___mail__send', arguments: {}, key: 'card:1' })).status, 'pending');
   assert.equal((await held.list({ folder: 'report:7' }))[0]?.id, call.id);
-  assert.equal((await held.decide(call.id, 'approve', { sent: { body: 'as shown' } })).status, 'sent');
+  assert.equal((await held.decide(call.id, 'approve', { sent: { body: 'as shown' } })).status, 'sending');
   await assert.rejects(held.settle(call.id, true), /uncertain/);
   assert.deepEqual(sent, [
     { url: '/.skalet/host/listeners' },

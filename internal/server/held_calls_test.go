@@ -12,6 +12,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"skalet.app/skalet/internal/apps"
 	"skalet.app/skalet/internal/gateway"
@@ -28,16 +29,25 @@ type heldFixture struct {
 	app   *apps.App
 	sends *atomic.Int32
 	fail  *atomic.Bool
+	// slow, while set, keeps each call at the connector until the test closes it, or the call is cut.
+	slow  *atomic.Pointer[chan struct{}]
 	entry gateway.Entry
 }
 
 // newHeldFixture is a Skalet with an app installed, an enabled connector whose calls are counted, and held calls.
 func newHeldFixture(t *testing.T) heldFixture {
 	t.Helper()
-	f := heldFixture{sends: &atomic.Int32{}, fail: &atomic.Bool{}}
-	store, err := gateway.Open(paths.Account(t.TempDir()), func(_ context.Context, r gateway.Request) (json.RawMessage, error) {
+	f := heldFixture{sends: &atomic.Int32{}, fail: &atomic.Bool{}, slow: &atomic.Pointer[chan struct{}]{}}
+	store, err := gateway.Open(paths.Account(t.TempDir()), func(ctx context.Context, r gateway.Request) (json.RawMessage, error) {
 		if r.Action == "call" {
 			f.sends.Add(1)
+			if slow := f.slow.Load(); slow != nil {
+				select {
+				case <-*slow:
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				}
+			}
 			if f.fail.Load() {
 				return nil, errors.New("the connection dropped")
 			}
@@ -71,7 +81,23 @@ func newHeldFixture(t *testing.T) heldFixture {
 	}
 	f.s = &Server{Apps: m, Connectors: store, Held: hold, Runtimes: runtimes.New(runtimes.Options{Account: paths.Account(t.TempDir())})}
 	f.s.owner = &ownerTools{s: f.s}
+	t.Cleanup(func() {
+		store.Close() // cuts a send the test left at the connector
+		f.s.heldSends.stop()
+	})
 	return f
+}
+
+// ended is call id once what came of its send is recorded.
+func (f heldFixture) ended(t *testing.T, id string) held.Call {
+	t.Helper()
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	c, err := f.s.Held.Wait(ctx, id)
+	if err != nil {
+		t.Fatal("the call's send didn't end", c.Status, err)
+	}
+	return c
 }
 
 // page sends a request to an app's page API, as its front passes it on.
@@ -188,7 +214,7 @@ func TestAnAppsPageDecidesItsHeldCalls(t *testing.T) {
 			t.Fatal("an approval did not go", c.Status)
 		}
 	}
-	got, _ := f.s.Held.Get(first.ID)
+	got := f.ended(t, first.ID)
 	if f.sends.Load() != 1 || got.Status != held.Sent || !strings.Contains(string(got.Sent), "as the card showed it") || !strings.Contains(string(got.Result), "Sent") {
 		t.Fatal("an approval from two tabs did not go once, as approved", f.sends.Load(), got.Status)
 	}
@@ -213,7 +239,7 @@ func TestAHeldCallThatMayHaveLeftIsNeverResent(t *testing.T) {
 	_, reply := page(t, h, "POST", "", `{"tool":"`+heldTool+`","arguments":{}}`)
 	lost := callOf(t, reply)
 	f.fail.Store(true)
-	if _, reply := page(t, h, "POST", "/decision", `{"id":"`+lost.ID+`","approve":true}`); callOf(t, reply).Status != held.Uncertain || f.sends.Load() != 1 {
+	if _, reply := page(t, h, "POST", "/decision", `{"id":"`+lost.ID+`","approve":true}`); callOf(t, reply).Status != held.Sending || f.ended(t, lost.ID).Status != held.Uncertain || f.sends.Load() != 1 {
 		t.Fatal("a send that lost its answer was not uncertain")
 	}
 	f.fail.Store(false)
@@ -231,7 +257,7 @@ func TestAHeldCallThatMayHaveLeftIsNeverResent(t *testing.T) {
 	if err := f.s.Connectors.Change(f.entry.ID, f.entry.Revision, false, false); err != nil {
 		t.Fatal(err)
 	}
-	if _, reply := page(t, h, "POST", "/decision", `{"id":"`+changed.ID+`","approve":true}`); callOf(t, reply).Status != held.NotSent || f.sends.Load() != 1 {
+	if _, reply := page(t, h, "POST", "/decision", `{"id":"`+changed.ID+`","approve":true}`); callOf(t, reply).Status != held.Sending || f.ended(t, changed.ID).Status != held.NotSent || f.sends.Load() != 1 {
 		t.Fatal("a call left through a connector that changed")
 	}
 	if code, _ := page(t, h, "POST", "", `{"tool":"`+heldTool+`","arguments":{}}`); code != 409 {

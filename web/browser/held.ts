@@ -42,7 +42,10 @@ type HoldRequest = {
 type HeldCalls = {
   list(options?: { folder?: string }, signal?: AbortSignal): Promise<HeldCall[]>;
   hold(request: HoldRequest, signal?: AbortSignal): Promise<HeldCall>;
-  /** Approved, the call goes once, as `sent` when given; the same answer again is what was done. */
+  /**
+   * Approved, the call goes once, as `sent` when given, and comes back at once as `sending`: list the calls again to
+   * see it end. The same answer again is what was done.
+   */
   decide(
     id: string,
     verdict: 'approve' | 'decline',

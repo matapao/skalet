@@ -1,6 +1,7 @@
 package server
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -101,14 +102,15 @@ func TestTheOwnersAskIsDecidedInSkaletAlone(t *testing.T) {
 		t.Fatal("the owner's approval changed what goes", code)
 	}
 	code, reply := asOwner(t, f.s.ownerDecision, "/api/held/decision", `{"id":"`+held1.ID+`","approve":true}`)
-	if code != 200 || callOf(t, reply).Status != held.Sent || f.sends.Load() != 1 {
+	if code != 200 || callOf(t, reply).Status != held.Sending || f.ended(t, held1.ID).Status != held.Sent || f.sends.Load() != 1 {
 		t.Fatal("the owner's approval didn't send the call once", code)
 	}
 	if code, _ := asOwner(t, f.s.ownerDecision, "/api/held/decision", `{"id":"`+held1.ID+`","approve":true}`); code != 200 || f.sends.Load() != 1 {
 		t.Fatal("approving again sent it again", code)
 	}
 	_, reply = page(t, h, "POST", "", `{"tool":"`+heldTool+`","arguments":{}}`)
-	if code, _ := asOwner(t, f.s.ownerDecision, "/api/held/decision", `{"id":"`+callOf(t, reply).ID+`","approve":true}`); code != 200 {
+	pagesCall := callOf(t, reply)
+	if code, _ := asOwner(t, f.s.ownerDecision, "/api/held/decision", `{"id":"`+pagesCall.ID+`","approve":true}`); code != 200 || f.ended(t, pagesCall.ID).Status != held.Sent {
 		t.Fatal("the owner couldn't decide a page's call their rule held", code)
 	}
 	f.rule(t, gateway.RuleOn)
@@ -118,7 +120,7 @@ func TestTheOwnersAskIsDecidedInSkaletAlone(t *testing.T) {
 		t.Fatal("the owner decided a call that is the app's page's", code)
 	}
 	f.rule(t, gateway.RuleOff)
-	if _, reply := page(t, h, "POST", "/decision", `{"id":"`+appHeld.ID+`","approve":true}`); callOf(t, reply).Status != held.NotSent || f.sends.Load() != 2 {
+	if code, _ := page(t, h, "POST", "/decision", `{"id":"`+appHeld.ID+`","approve":true}`); code != 200 || f.ended(t, appHeld.ID).Status != held.NotSent || f.sends.Load() != 2 {
 		t.Fatal("a call left through a tool the owner turned off since it was held")
 	}
 	// Skalet's own turn's call, which the Door reviews when it goes unheld, goes once the owner approves it, without
@@ -131,17 +133,12 @@ func TestTheOwnersAskIsDecidedInSkaletAlone(t *testing.T) {
 	if len(own) != 1 {
 		t.Fatal("Skalet's own call wasn't held for the owner", own)
 	}
-	decided := make(chan int, 1)
-	go func() {
-		code, _ := asOwner(t, f.s.ownerDecision, "/api/held/decision", `{"id":"`+own[0].ID+`","approve":true}`)
-		decided <- code
-	}()
-	select {
-	case code := <-decided:
-		if code != 200 || f.sends.Load() != 3 {
-			t.Fatal("Skalet's own approved call didn't go", code, f.sends.Load())
-		}
-	case <-time.After(10 * time.Second):
-		t.Fatal("the Door asked the owner again for a call they approved")
+	if code, _ := asOwner(t, f.s.ownerDecision, "/api/held/decision", `{"id":"`+own[0].ID+`","approve":true}`); code != 200 {
+		t.Fatal("the owner couldn't approve Skalet's own call", code)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if c, err := f.s.Held.Wait(ctx, own[0].ID); err != nil || c.Status != held.Sent || f.sends.Load() != 3 {
+		t.Fatal("the Door asked the owner again for a call they approved, or it didn't go", c.Status, f.sends.Load())
 	}
 }

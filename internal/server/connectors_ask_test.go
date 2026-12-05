@@ -88,6 +88,7 @@ func newConnectionFixture(t *testing.T) *connectionFixture {
 	}
 	f.s = &Server{Apps: m, Connectors: store, Held: hold}
 	f.page = f.s.browserAPI(f.app)
+	t.Cleanup(f.s.heldSends.stop)
 	return f
 }
 
@@ -210,7 +211,12 @@ func TestAHeldCallThatGoesDeclinesItsServersQuestion(t *testing.T) {
 		t.Fatal("not held", code, reply)
 	}
 	code, reply = exchange(t, f.page.ServeHTTP, "POST", "/.skalet/host/held/decision", `{"id":"`+c.ID+`","approve":true}`)
-	if code != 200 || json.Unmarshal(reply["call"], &c) != nil || c.Status != held.Sent || !strings.Contains(string(c.Result), `"text":"decline"`) || <-f.asked {
+	if code != 200 || json.Unmarshal(reply["call"], &c) != nil || c.Status != held.Sending {
 		t.Fatal("the held call", code, reply)
+	}
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if c, err := f.s.Held.Wait(ctx, c.ID); err != nil || c.Status != held.Sent || !strings.Contains(string(c.Result), `"text":"decline"`) || <-f.asked {
+		t.Fatal("the held call", c.Status, err)
 	}
 }

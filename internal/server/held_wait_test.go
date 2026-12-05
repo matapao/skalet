@@ -103,7 +103,7 @@ func TestAHeldCallThatWaitsAnswersWithTheDecision(t *testing.T) {
 		t.Fatal("a call outlived its turn", got)
 	}
 	sends := f.sends.Load()
-	if _, reply := page(t, h, "POST", "/decision", `{"id":"`+c.ID+`","approve":true}`); callOf(t, reply).Status != held.Sent || f.sends.Load() != sends+1 {
+	if code, _ := page(t, h, "POST", "/decision", `{"id":"`+c.ID+`","approve":true}`); code != 200 || f.ended(t, c.ID).Status != held.Sent || f.sends.Load() != sends+1 {
 		t.Fatal("the page couldn't decide a call whose turn ended")
 	}
 }

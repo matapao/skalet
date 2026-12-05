@@ -108,6 +108,8 @@ type Server struct {
 	resources resourceSet
 	// questions are connections' questions waiting for the caller's answer (connectors_ask.go).
 	questions questionBook
+	// heldSends are the approved held calls on their way (held_calls.go), which shutdown waits for.
+	heldSends heldSends
 	// restart is the owner's request to start again from Skalet's program (Restart), which ends Run.
 	restart chan struct{}
 
@@ -318,6 +320,7 @@ func (s *Server) shutdown(ctx context.Context) {
 	if s.Connectors != nil {
 		s.Connectors.Close()
 	}
+	s.heldSends.stop() // what the gateway cut is recorded, and no approval sends from now on
 	if s.Door != nil {
 		s.Door.Close()
 	}
